@@ -40,14 +40,15 @@ static func _payload(_l0: Variant) -> Dictionary:
 		return _l0["data"]
 	return _l0 if _l0 is Dictionary else {}
 
-static func persona_of(_l0: Dictionary) -> Dictionary:
-	var _l1: Variant = _l0.get("avatar", "")
-	if _l1 is Dictionary:
-		_l1 = str(_l1.get("url", ""))
+static func persona_of(_l0: Dictionary, _l1 := false) -> Dictionary:
+	var _l2: Variant = _l0.get("avatar", "")
+	if _l2 is Dictionary:
+		_l2 = str(_l2.get("url", ""))
 	return {
 		"personaKey": str(_l0.get("personaKey", "")), "handle": str(_l0.get("handle", "")),
 		"displayName": str(_l0.get("displayName", "")), "country": str(_l0.get("country", "")), "clan": str(_l0.get("clan", "")),
-		"band": int(_l0.get("band", 0)), "avatar": str(_l1) if _l1 != null else "", "npcId": str(_l0.get("npcId", "")),
+		"band": int(_l0.get("band", 0)), "avatar": str(_l2) if _l2 != null else "", "npcId": str(_l0.get("npcId", "")),
+		"isSeed": _l0["isSeed"] == true if _l0.get("isSeed") is bool else _l1,
 	}
 
 static func envelope_of(_l0: Variant) -> Dictionary:
@@ -96,7 +97,7 @@ static func page_of(_l0: Dictionary) -> Dictionary:
 	var _l7: Array = []
 	for _l8 in _l4:
 		if _l8 is Dictionary:
-			_l7.append(persona_of(_l8))
+			_l7.append(persona_of(_l8, _l1["isSeed"]))
 	_l1["personas"] = _l7
 	for _l5 in ["nextCursor", "next_cursor", "cursor"]:
 		var _l9 := str(_l2.get(_l5, ""))
