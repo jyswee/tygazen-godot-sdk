@@ -1,0 +1,125 @@
+class_name TygaZenWishlistClient
+extends RefCounted
+
+const PREFIX := "/api/v1/wishlist"
+const HANDLE_MAX := 24
+const SOURCE_MAX := 32
+
+var client: TygaZenGameCenterClient
+
+func _init(_l0: TygaZenGameCenterClient) -> void:
+	client = _l0
+
+static func is_wishlist_id(_l0: String) -> bool:
+	if _l0.length() != 10:
+		return false
+	for _l1 in _l0:
+		if not "0123456789abcdef".contains(_l1):
+			return false
+	return true
+
+static func is_wishlist_handle(_l0: String) -> bool:
+	if _l0.is_empty() or _l0.length() > HANDLE_MAX:
+		return false
+	for _l1 in _l0:
+		var _l2 := _l1.unicode_at(0)
+		var _l3 := (_l2 >= 65 and _l2 <= 90) or (_l2 >= 97 and _l2 <= 122)
+		if not (_l3 or (_l2 >= 48 and _l2 <= 57) or _l1 == " " or _l1 == "-"):
+			return false
+	return true
+
+func _ready_to_send() -> Dictionary:
+	if client == null or client.config == null:
+		return TygaZenGameCenterClient.fail("wishlist-not-configured", "TygaZen.Init was not called")
+	if client.config.title_slug.is_empty():
+		return TygaZenGameCenterClient.fail("title-required", "TygaZenGameCenterConfig.title_slug names the game")
+	return {}
+
+func _call(_l0: int, _l1: String, _l2 := "") -> Dictionary:
+	var _l3 := _ready_to_send()
+	if not _l3.is_empty():
+		return _l3
+	var _l4 := client.config.base_url() + PREFIX + _l1
+	var _l5 := await client.send(_l0, _l4, _l2)
+	_l5["httpStatus"] = _l5["status"]
+	if not _l5["ok"] and _l5["status"] != 0:
+		var _l6: Variant = JSON.parse_string(client.last_text) if client.last_text.strip_edges().begins_with("{") else null
+		if _l6 is Dictionary and _l6.get("error") is String and not _l6["error"].is_empty():
+			_l5["error"] = _l6["error"]
+	elif _l5["ok"] and not (_l5["data"] is Dictionary):
+		return TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l5["status"])
+	return _l5
+
+func _read(_l0: String, _l1: PackedStringArray = PackedStringArray()) -> Dictionary:
+	var _l2 := _ready_to_send()
+	if not _l2.is_empty():
+		return _l2
+	var _l3 := PackedStringArray(["title=" + client.config.title_slug.uri_encode()])
+	_l3.append_array(_l1)
+	return await _call(HTTPClient.METHOD_GET, _l0 + "?" + "&".join(_l3))
+
+func signup(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+	var _l2 := _l0.strip_edges()
+	if _l2.is_empty():
+		return TygaZenExtensionTransport.refuse("email-required")
+	var _l3 := {"email": _l2}
+	var _l4 := str(_l1.get("country", "")).strip_edges().to_upper()
+	if not _l4.is_empty():
+		if not TygaZenProgressClient.is_country_code(_l4):
+			return TygaZenExtensionTransport.refuse("country-invalid")
+		_l3["country"] = _l4
+	var _l5 := str(_l1.get("source", ""))
+	if not _l5.is_empty():
+		if _l5.length() > SOURCE_MAX:
+			return TygaZenExtensionTransport.refuse("source-invalid")
+		_l3["source"] = _l5
+	var _l6 := str(_l1.get("ref", "")).strip_edges().to_lower()
+	if not _l6.is_empty():
+		if not is_wishlist_id(_l6):
+			return TygaZenExtensionTransport.refuse("ref-invalid")
+		_l3["ref"] = _l6
+	var _l7 := str(_l1.get("handle", "")).strip_edges()
+	if not _l7.is_empty():
+		if not is_wishlist_handle(_l7):
+			return TygaZenExtensionTransport.refuse("handle-invalid")
+		_l3["handle"] = _l7
+	var _l8 := str(_l1.get("planted", ""))
+	if not _l8.is_empty():
+		_l3["planted"] = _l8
+	var _l9 := await _call(HTTPClient.METHOD_POST, "", JSON.stringify(_l3))
+	if _l9["ok"]:
+		_l9["data"]["mailed"] = _l9["data"].get("mailed") == true
+	return _l9
+
+func count() -> Dictionary:
+	var _l0 := await _read("/count")
+	if _l0["ok"]:
+		var _l1: Dictionary = _l0["data"]
+		for _l2 in ["count", "confirmed", "goal"]:
+			_l1[_l2] = int(_l1[_l2]) if _l1.get(_l2) is float or _l1.get(_l2) is int else 0
+		if not (_l1.get("milestones") is Array):
+			_l1["milestones"] = []
+		for _l3 in _l1["milestones"]:
+			if _l3 is Dictionary:
+				_l3["reached"] = _l3.get("reached") == true
+	return _l0
+
+func tree(_l0 := "") -> Dictionary:
+	var _l1 := PackedStringArray()
+	if not _l0.is_empty():
+		_l1.append("node=" + _l0.uri_encode())
+	var _l2 := await _read("/tree", _l1)
+	if _l2["ok"]:
+		for _l3 in ["path", "children", "harvesters"]:
+			if not (_l2["data"].get(_l3) is Array):
+				_l2["data"][_l3] = []
+	return _l2
+
+func me(_l0: String) -> Dictionary:
+	var _l1 := _l0.strip_edges().to_lower()
+	if not is_wishlist_id(_l1):
+		return TygaZenExtensionTransport.refuse("id-invalid")
+	var _l2 := await _read("/me", PackedStringArray(["id=" + _l1]))
+	if _l2["ok"] and not (_l2["data"].get("branch") is Array):
+		_l2["data"]["branch"] = []
+	return _l2

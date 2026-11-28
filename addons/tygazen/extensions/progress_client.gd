@@ -48,6 +48,7 @@ func board_list() -> Dictionary:
 
 func player(persona_key: String) -> Dictionary:
 	return await _run("/players/" + persona_key.uri_encode(), "", func(d):
+		_handle(d)
 		_list(d, "boards")
 		if not (d.get("achievements") is Dictionary):
 			d["achievements"] = {"unlocked": 0, "total": 0})
@@ -247,6 +248,63 @@ func clan_gift_claim(gift_id: String, persona_key: String) -> Dictionary:
 	return await _write(HTTPClient.METHOD_POST, "/clans/gifts/" + gift_id.uri_encode() + "/claim",
 		{"personaKey": persona_key}, ["personaKey"], {"giftId": gift_id})
 
+const VOID_REASON_MAX := 200
+
+static func _only_one(_l0: Dictionary, _l1: Array) -> String:
+	var _l2 := ""
+	for _l3 in _l1:
+		var _l4: Variant = _l0.get(_l3)
+		if _l4 != null and not (_l4 is String and _l4.is_empty()):
+			if not _l2.is_empty():
+				return ""
+			_l2 = _l3
+	return _l2
+
+static func is_void_id(_l0: String) -> bool:
+	if _l0.length() != 21 or not _l0.begins_with("void_"):
+		return false
+	for _l1 in _l0.substr(5):
+		if not "0123456789abcdef".contains(_l1):
+			return false
+	return true
+
+func _fair_play(_l0: String, _l1: Dictionary, _l2: Array, _l3: String, by_persona_key: String) -> Dictionary:
+	var _l4 := _only_one(_l1, _l2)
+	if _l4.is_empty():
+		return TygaZenExtensionTransport.refuse("-or-".join(_l2) + "-required")
+	if _l4 == "voidId" and not is_void_id(str(_l1["voidId"])):
+		return TygaZenExtensionTransport.refuse("voidId-invalid")
+	if _l3.length() > VOID_REASON_MAX:
+		return TygaZenExtensionTransport.refuse("reason-too-long")
+	var _l5 := {_l4: _l1[_l4]}
+	if not _l3.is_empty():
+		_l5["reason"] = _l3
+	if not by_persona_key.is_empty():
+		_l5["byPersonaKey"] = by_persona_key
+	var _l6 := await _write(HTTPClient.METHOD_POST, _l0, _l5, [])
+	if _l6["ok"] and _l6["data"] is Dictionary:
+		_int(_l6["data"], "rows")
+		_l6["data"]["alreadyVoided"] = _l6["data"].get("alreadyVoided") == true
+	return _l6
+
+func void_score(_l0: Dictionary, _l1 := "", by_persona_key := "") -> Dictionary:
+	return await _fair_play("/scores/void", _l0, ["matchId", "personaKey"], _l1, by_persona_key)
+
+func unvoid_score(_l0: Dictionary, _l1 := "", by_persona_key := "") -> Dictionary:
+	return await _fair_play("/scores/unvoid", _l0, ["voidId", "matchId", "personaKey"], _l1, by_persona_key)
+
+func voided(persona_key := "", _l0 := DEFAULT_LIMIT) -> Dictionary:
+	var _l1: PackedStringArray = []
+	_add(_l1, "personaKey", persona_key)
+	_add(_l1, "limit", clampi(_l0, 1, 200))
+	return await _run("/scores/voided", _qs(_l1), func(d):
+		_int(d, "count")
+		_list(d, "voided")
+		for _l2 in d["voided"]:
+			if _l2 is Dictionary:
+				_int(_l2, "score")
+				_int(_l2, "durationMs"))
+
 static func _clan(clan_id: String) -> String:
 	return "/clans/" + clan_id.uri_encode()
 
@@ -284,8 +342,25 @@ static func _int(d: Dictionary, _l0: String, _l1 := 0) -> void:
 	var _l2: Variant = d.get(_l0)
 	d[_l0] = int(_l2) if _l2 is float or _l2 is int else _l1
 
+static func _handle(_l0: Variant) -> void:
+	if _l0 is Dictionary and not (_l0.get("handle") is String and not _l0["handle"].is_empty()):
+		_l0["handle"] = null
+
+static func _handles(_l0: Variant) -> void:
+	if _l0 is Array:
+		for _l1 in _l0:
+			_handle(_l1)
+
+static func shown_name(_l0: Variant) -> String:
+	if not (_l0 is Dictionary):
+		return ""
+	if _l0.get("handle") is String and not _l0["handle"].is_empty():
+		return _l0["handle"]
+	return str(_l0["displayName"]) if _l0.get("displayName") is String else ""
+
 static func normalise_board(d: Dictionary) -> void:
 	_list(d, "entries")
+	_handles(d["entries"])
 	for _l0 in ["count", "total", "seededCount", "schemaVersion"]:
 		_int(d, _l0)
 	if not (d.get("paging") is Dictionary):
@@ -300,14 +375,17 @@ static func normalise_nations(d: Dictionary) -> void:
 			for _l0 in ["runners", "topScore", "nationalScore", "nationRank"]:
 				_int(_l1, _l0)
 			_list(_l1, "topContributors")
+			_handles(_l1["topContributors"])
 
 static func normalise_nation(d: Dictionary) -> void:
 	for _l0 in ["nationalScore", "nationRank", "countries", "runners", "topScore", "seededCount", "count"]:
 		_int(d, _l0)
 	_list(d, "contributors")
+	_handles(d["contributors"])
 	if d.get("me") is Dictionary:
 		for _l0 in ["rank", "contributed", "toNext"]:
 			_int(d["me"], _l0)
+		_handle(d["me"])
 	if not (d.get("paging") is Dictionary):
 		d["paging"] = {"limit": 0, "nextCursor": null, "hasMore": false}
 
@@ -336,6 +414,7 @@ static func normalise_clan(d: Dictionary) -> void:
 	for _l0 in ["score", "rank", "members", "level", "stars", "memberCap"]:
 		_int(d, _l0)
 	_list(d, "roster")
+	_handles(d["roster"])
 	_list(d, "can")
 	_list(d, "positions")
 	if d.get("silo") is Dictionary:

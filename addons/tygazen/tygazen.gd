@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.15.4"
+const VERSION := "0.16.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -17,6 +17,7 @@ var Graph: GraphApi
 var Presence: PresenceApi
 var Progress: ProgressApi
 var News: NewsApi
+var Wishlist: WishlistApi
 var Care: CareApi
 var Rooms: RoomsApi
 var Capture: CaptureApi
@@ -44,6 +45,7 @@ func _init() -> void:
 	Presence = PresenceApi.new(self)
 	Progress = ProgressApi.new(self)
 	News = NewsApi.new(self)
+	Wishlist = WishlistApi.new(self)
 	Care = CareApi.new(self)
 	Rooms = RoomsApi.new(self)
 	Capture = CaptureApi.new(self)
@@ -709,10 +711,33 @@ class ProgressApi:
 		return await _p().clan_gift_send(_l0, _l1, _l2, _l3)
 	func ClanGiftClaim(_l0: String, _l1: String) -> Dictionary:
 		return await _p().clan_gift_claim(_l0, _l1)
+	func VoidScore(_l0: Dictionary, _l1 := "", _l2 := "") -> Dictionary:
+		return await _p().void_score(_l0, _l1, _l2)
+	func UnvoidScore(_l0: Dictionary, _l1 := "", _l2 := "") -> Dictionary:
+		return await _p().unvoid_score(_l0, _l1, _l2)
+	func Voided(_l0 := "", _l1 := 50) -> Dictionary:
+		return await _p().voided(_l0, _l1)
+	static func ShownName(_l0: Variant) -> String:
+		return TygaZenProgressClient.shown_name(_l0)
 	static func InClan(_l0: Variant) -> bool:
 		return TygaZenProgressClient.in_clan(_l0)
 	static func Can(_l0: Variant, _l1: String) -> bool:
 		return TygaZenProgressClient.can(_l0, _l1)
+
+class WishlistApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _w() -> TygaZenWishlistClient:
+		return TygaZenWishlistClient.new(_z.Client)
+	func Signup(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _w().signup(_l0, _l1)
+	func Count() -> Dictionary:
+		return await _w().count()
+	func Tree(_l0 := "") -> Dictionary:
+		return await _w().tree(_l0)
+	func Me(_l0: String) -> Dictionary:
+		return await _w().me(_l0)
 
 class NewsApi:
 	var _z

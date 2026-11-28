@@ -13,7 +13,7 @@ The SDK is free to download, but it does nothing for a game the game center does
 - **a game key (`vgk_…`) for YOUR SERVER**, never for the game build. Your backend holds it and forwards the calls
   that need it (clips, the persona pool, faces by handle, progress and clans, news, the sign-in code exchange).
 
-The sign-up wizard and the player's own face run without a key. **A key in the build is refused:** the release gate
+The sign-up wizard, the player's own face and the wishlist run without a key. **A key in the build is refused:** the release gate
 fails any export that contains one.
 
 ## Install
@@ -43,7 +43,8 @@ func _ready() -> void:
 | `TygaZen.Events` | `faceChanged`, `signedIn`, `signedOut`, `signInCode` (also as signals on the autoload) |
 | `TygaZen.Clips` | clip-moment telemetry through your server |
 | `TygaZen.Roster` | the persona pool through your server |
-| `TygaZen.Graph`, `Progress`, `News`, `Care`, `Rooms`, `Presence` | friends, boards and clans, news, care, rooms and presence, through your server |
+| `TygaZen.Wishlist` | your pre-launch list: `Signup(email, opts)`, `Count()`, `Tree(node)`, `Me(id)`; no key needed |
+| `TygaZen.Graph`, `Progress`, `News`, `Care`, `Rooms`, `Presence` | friends, boards and clans (draw a row with `Progress.ShownName(row)`), news, care, rooms and presence, through your server |
 
 `TygaZenTheme` styles the wizard to your game: colours, fonts, corner radii, art slots, your own words for every
 string (`words`), and click and refuse sounds.
