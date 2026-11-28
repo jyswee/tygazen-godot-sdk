@@ -305,6 +305,117 @@ func voided(persona_key := "", _l0 := DEFAULT_LIMIT) -> Dictionary:
 				_int(_l2, "score")
 				_int(_l2, "durationMs"))
 
+const SUSPENSION_SCOPES := ["scores", "clans", "all"]
+
+static func is_future_date(_l0: String) -> bool:
+	if _l0.is_empty():
+		return true
+	var _l1 := RegEx.create_from_string(
+		"^(\\d{4})-(\\d{2})-(\\d{2})(?:[T ](\\d{2}):(\\d{2})(?::(\\d{2}))?(?:\\.\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?)?$")
+	var _l2 := _l1.search(_l0)
+	if _l2 == null:
+		return false
+	var _l3 := int(_l2.get_string(1))
+	var _l4 := int(_l2.get_string(2))
+	var d := int(_l2.get_string(3))
+	var _l5 := int(_l2.get_string(4))
+	var _l6 := int(_l2.get_string(5))
+	var _l7 := int(_l2.get_string(6))
+	var _l8 := (_l3 % 4 == 0 and _l3 % 100 != 0) or _l3 % 400 == 0
+	var _l9 := [31, 29 if _l8 else 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+	if _l4 < 1 or _l4 > 12 or d < 1 or d > _l9[_l4 - 1] or _l5 > 23 or _l6 > 59 or _l7 > 59:
+		return false
+	var _l10 := Time.get_unix_time_from_datetime_dict({"year": _l3, "month": _l4, "day": d, "hour": _l5, "minute": _l6, "second": _l7})
+	return _l10 > Time.get_unix_time_from_system()
+
+static func _suspension(_l0: Variant) -> void:
+	if _l0 is Dictionary and not (_l0.get("until") is String and not _l0["until"].is_empty()):
+		_l0["until"] = null
+
+func suspend(persona_key: String, _l0: String, _l1 := "", _l2 := "", by_persona_key := "") -> Dictionary:
+	if persona_key.is_empty():
+		return TygaZenExtensionTransport.refuse("personaKey-required")
+	if not SUSPENSION_SCOPES.has(_l0):
+		return TygaZenExtensionTransport.refuse("scope-invalid")
+	if not is_future_date(_l1):
+		return TygaZenExtensionTransport.refuse("until-invalid")
+	if _l2.length() > VOID_REASON_MAX:
+		return TygaZenExtensionTransport.refuse("reason-too-long")
+	var _l3 := {"personaKey": persona_key, "scope": _l0, "until": _l1 if not _l1.is_empty() else null}
+	if not _l2.is_empty():
+		_l3["reason"] = _l2
+	if not by_persona_key.is_empty():
+		_l3["byPersonaKey"] = by_persona_key
+	var _l4 := await _write(HTTPClient.METHOD_POST, "/suspensions", _l3, [])
+	if _l4["ok"] and _l4["data"] is Dictionary:
+		_l4["data"]["created"] = _l4["data"].get("created") == true
+		_suspension(_l4["data"].get("suspension"))
+	return _l4
+
+func lift(persona_key: String, _l0 := "", by_persona_key := "") -> Dictionary:
+	if persona_key.is_empty():
+		return TygaZenExtensionTransport.refuse("personaKey-required")
+	if _l0.length() > VOID_REASON_MAX:
+		return TygaZenExtensionTransport.refuse("reason-too-long")
+	var _l1 := {}
+	if not _l0.is_empty():
+		_l1["reason"] = _l0
+	if not by_persona_key.is_empty():
+		_l1["byPersonaKey"] = by_persona_key
+	var _l2 := await _write(HTTPClient.METHOD_DELETE, "/suspensions/" + persona_key.uri_encode(), _l1, [])
+	if _l2["ok"] and _l2["data"] is Dictionary:
+		_l2["data"]["lifted"] = _l2["data"].get("lifted") == true
+	return _l2
+
+func suspensions(persona_key := "", _l0 := false, _l1 := DEFAULT_LIMIT) -> Dictionary:
+	var _l2: PackedStringArray = []
+	_add(_l2, "personaKey", persona_key)
+	if _l0:
+		_add(_l2, "active", "true")
+	_add(_l2, "limit", clampi(_l1, 1, 200))
+	return await _run("/suspensions", _qs(_l2), func(d):
+		_int(d, "count")
+		_list(d, "suspensions")
+		for _l3 in d["suspensions"]:
+			_suspension(_l3))
+
+func suspects(_l0: Dictionary = {}) -> Dictionary:
+	var _l1: PackedStringArray = []
+	for _l2 in ["boardKey", "days", "near", "limit"]:
+		_add(_l1, _l2, _l0.get(_l2))
+	return await _run("/suspects", _qs(_l1), func(d):
+		_int(d, "count")
+		_list(d, "suspects")
+		for _l3 in d["suspects"]:
+			if _l3 is Dictionary:
+				_handle(_l3)
+				for _l2 in ["runs", "near", "voided"]:
+					_int(_l3, _l2)
+				if not (_l3.get("suspended") is Dictionary):
+					_l3["suspended"] = null
+				else:
+					_suspension(_l3["suspended"]))
+
+func audit(_l0: Dictionary = {}) -> Dictionary:
+	var _l1 := str(_l0.get("act", ""))
+	if not _l1.is_empty() and not ["void", "unvoid", "suspend", "lift"].has(_l1):
+		return TygaZenExtensionTransport.refuse("act-invalid")
+	var _l2: PackedStringArray = []
+	for _l3 in ["personaKey", "act", "limit", "cursor"]:
+		_add(_l2, _l3, _l0.get(_l3))
+	return await _run("/audit", _qs(_l2), func(d):
+		_int(d, "count")
+		_list(d, "entries")
+		for _l4 in d["entries"]:
+			if _l4 is Dictionary:
+				_int(_l4, "rows")
+				if not (_l4.get("by") is Dictionary):
+					_l4["by"] = {}
+		if not (d.get("paging") is Dictionary):
+			d["paging"] = {}
+		d["paging"]["hasMore"] = d["paging"].get("hasMore") == true
+		d["paging"]["nextCursor"] = str(d["paging"].get("nextCursor")) if d["paging"].get("nextCursor") != null else "")
+
 static func _clan(clan_id: String) -> String:
 	return "/clans/" + clan_id.uri_encode()
 

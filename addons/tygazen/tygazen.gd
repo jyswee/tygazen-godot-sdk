@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.16.1"
+const VERSION := "0.17.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -717,6 +717,16 @@ class ProgressApi:
 		return await _p().unvoid_score(_l0, _l1, _l2)
 	func Voided(_l0 := "", _l1 := 50) -> Dictionary:
 		return await _p().voided(_l0, _l1)
+	func Suspend(_l0: String, _l1: String, _l2 := "", _l3 := "", _l4 := "") -> Dictionary:
+		return await _p().suspend(_l0, _l1, _l2, _l3, _l4)
+	func Lift(_l0: String, _l1 := "", _l2 := "") -> Dictionary:
+		return await _p().lift(_l0, _l1, _l2)
+	func Suspensions(_l0 := "", _l1 := false, _l2 := 50) -> Dictionary:
+		return await _p().suspensions(_l0, _l1, _l2)
+	func Suspects(_l0: Dictionary = {}) -> Dictionary:
+		return await _p().suspects(_l0)
+	func Audit(_l0: Dictionary = {}) -> Dictionary:
+		return await _p().audit(_l0)
 	static func ShownName(_l0: Variant) -> String:
 		return TygaZenProgressClient.shown_name(_l0)
 	static func InClan(_l0: Variant) -> bool:
