@@ -1,0 +1,752 @@
+extends Node
+
+const VERSION := "0.15.4"
+const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
+
+var Config: TygaZenGameCenterConfig
+var Client: TygaZenGameCenterClient
+var Style: TygaZenTheme
+var _listener: TygaZenHandoffListener
+var Session: SessionApi
+var Events: EventsApi
+var Signup: SignupApi
+var Avatar: AvatarApi
+var Clips: ClipsApi
+var Roster: RosterApi
+var Graph: GraphApi
+var Presence: PresenceApi
+var Progress: ProgressApi
+var News: NewsApi
+var Care: CareApi
+var Rooms: RoomsApi
+var Capture: CaptureApi
+var Speech: SpeechApi
+
+signal face_changed(handle: String)
+signal signed_in(player)
+signal sign_in_code(player, code: String)
+
+var _session := TygaZenSession.new()
+var _clips: TygaZenClipsRuntime
+var _roster: TygaZenRoster
+var _capture: TygaZenCaptureRecorder
+var _speech: TygaZenSpeech
+var _player_token: Callable
+
+func _init() -> void:
+	Session = SessionApi.new(self)
+	Events = EventsApi.new(self)
+	Signup = SignupApi.new(self)
+	Avatar = AvatarApi.new(self)
+	Clips = ClipsApi.new(self)
+	Roster = RosterApi.new(self)
+	Graph = GraphApi.new(self)
+	Presence = PresenceApi.new(self)
+	Progress = ProgressApi.new(self)
+	News = NewsApi.new(self)
+	Care = CareApi.new(self)
+	Rooms = RoomsApi.new(self)
+	Capture = CaptureApi.new(self)
+	Speech = SpeechApi.new(self)
+
+func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
+	Config = _l0
+	Client = TygaZenGameCenterClient.new(_l0, self)
+	Style = _l1 if _l1 != null else TygaZenTheme.default_theme()
+	_player_token = _l2
+	if _l2.is_valid():
+		_l0.player_token = _l2
+	_roster = TygaZenRoster.new(_l0, self)
+	if _clips == null and TygaZenClipsRuntime.configured(_l0):
+		_clips = TygaZenClipsRuntime.new()
+		_clips.name = "Clips"
+		add_child(_clips)
+		if not _clips.start(_l0, _l2):
+			_clips.queue_free()
+			_clips = null
+
+func Initialised() -> bool:
+	return Config != null
+
+func _require() -> void:
+	if Config == null:
+		push_error("[TygaZen] TygaZen.Init(config) has not been called")
+
+class SessionApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Current() -> TygaZenSession.PlayerRef:
+		return _z._session.current()
+	func IsGuest() -> bool:
+		return _z._session.is_guest()
+	func SignIn(_l0) -> TygaZenSession.PlayerRef:
+		var p: TygaZenSession.PlayerRef = _l0 if _l0 is TygaZenSession.PlayerRef else TygaZenSession.PlayerRef.from_dict(_l0)
+		if p.persona_key.is_empty():
+			p.persona_key = p.id
+		_z._session.set_player(p)
+		_z.Events.Emit("signedIn", p)
+		return p
+	func SignOut() -> void:
+		_z._session.sign_out()
+		_z.Avatar._mine = null
+		_z.Events.Emit("signedOut", null)
+	func ReadHandoffCode(_l0: PackedStringArray = PackedStringArray()) -> String:
+		if _l0.is_empty():
+			_l0 = OS.get_cmdline_args()
+		for _l1 in _l0:
+			if _l1.begins_with("--tygazen-code="):
+				return _l1.trim_prefix("--tygazen-code=").strip_edges()
+			var _l2: String = _z.Config.deep_link_scheme if _z.Config != null else ""
+			if _l1.contains("://") and (_l2.is_empty() or _l1.begins_with(_l2 + "://")):
+				var _l3 := _l1.get_slice("?", 1)
+				for _l4 in _l3.split("&"):
+					if _l4.begins_with("code="):
+						return _l4.trim_prefix("code=").uri_decode().strip_edges()
+		return ""
+	func Handoff(_l0: String) -> Dictionary:
+		_z._require()
+		if _z.Config == null or _z.Config.handoff_url.strip_edges().is_empty():
+			return TygaZenGameCenterClient.fail("handoff-not-configured", "Config.handoff_url is empty: the title's server exchanges the code, never the SDK")
+		if _l0.strip_edges().is_empty():
+			return TygaZenGameCenterClient.fail("handoff-no-code", "no one-time code")
+		var _l1 := JSON.stringify({"code": _l0.strip_edges(), "title": _z.Config.title_slug})
+		var _l2: Dictionary = await _z.Client.send(HTTPClient.METHOD_POST, _z.Config.handoff_url.strip_edges(), _l1)
+		if not _l2["ok"] or not (_l2["data"] is Dictionary):
+			return _l2
+		var _l3: Dictionary = _l2["data"]
+		if _l3.has("data") and _l3["data"] is Dictionary:
+			_l3 = _l3["data"]
+		var _l4 := str(_l3.get("personaKey", _l3.get("persona_key", "")))
+		if _l4.is_empty():
+			_l2["ok"] = false
+			_l2["error"] = "handoff-no-persona-key"
+			_l2["detail"] = "the exchange answered without a personaKey: nothing to key the member on"
+			return _l2
+		var p := SignIn({"id": _l4, "handle": str(_l3.get("handle", "")), "personaKey": _l4,
+				"profileUrl": str(_l3.get("profileUrl", ""))})
+		p.email_verified = bool(_l3.get("email_verified", _l3.get("emailVerified", false)))
+		if _l3.get("avatar") is Dictionary:
+			_z.Avatar.Remember(_l4, _l3["avatar"])
+		_l2["data"] = {"player": p, "personaKey": _l4, "handle": p.handle, "email_verified": p.email_verified,
+				"avatar": _l3.get("avatar")}
+		return _l2
+	func ListenForHandoff(_l0: Callable = Callable(), _l1: Dictionary = {}) -> Dictionary:
+		_z._require()
+		StopListening()
+		var _l2 := TygaZenHandoffListener.new()
+		_l2.name = "HandoffListener"
+		_l2.title = _z.Style.brand if _z.Style != null else ""
+		_l2.timeout_seconds = float(_l1.get("timeoutSeconds", 120.0))
+		_l2.expected_state = str(_l1.get("state", ""))
+		_l2.path = str(_l1.get("path", TygaZenHandoffListener.DEFAULT_PATH))
+		_z.add_child(_l2)
+		var _l3 := _l2.start(int(_l1.get("port", 0)))
+		if not _l3["ok"]:
+			_l2.queue_free()
+			return _l3
+		_z._listener = _l2
+		var _l4 := _l2.timeout_seconds
+		_l2.code_received.connect(func(c: String, _l5: Dictionary) -> void:
+			var _l6: Dictionary = await Handoff(c)
+			_z.Events.Emit("handoff", _l6)
+			StopListening()
+			if _l0.is_valid():
+				_l0.call(_l6))
+		_l2.failed.connect(func(e: String, _l7: Dictionary) -> void:
+			StopListening()
+			if _l0.is_valid():
+				_l0.call(TygaZenGameCenterClient.fail("handoff-" + e, str(_l7))))
+		_l2.timed_out.connect(func() -> void:
+			StopListening()
+			if _l0.is_valid():
+				_l0.call(TygaZenGameCenterClient.fail("handoff-timeout", "no redirect within " + str(_l4) + " s")))
+		return _l3
+	func Listening() -> bool:
+		return _z._listener != null and _z._listener.listening()
+	func StopListening() -> void:
+		if _z._listener != null:
+			_z._listener.stop()
+			_z._listener.queue_free()
+			_z._listener = null
+	func SignInViaHub(_l0: Callable = Callable(), _l1: Dictionary = {}) -> Dictionary:
+		var _l2 := ListenForHandoff(_l0, _l1)
+		if not _l2["ok"]:
+			return _l2
+		var _l3: Dictionary = _z.Signup.OpenHub({"returnTo": _l2["returnTo"]})
+		if not _l3["ok"]:
+			StopListening()
+			return _l3
+		_l2["detail"] = _l3["detail"]
+		return _l2
+
+class EventsApi:
+	var _z
+	var _handlers: Dictionary = {}
+	func _init(_l0) -> void:
+		_z = _l0
+	func On(_l0: String, _l1: Callable) -> void:
+		if not _handlers.has(_l0):
+			_handlers[_l0] = []
+		_handlers[_l0].append(_l1)
+	func Off(_l0: String, _l1: Callable) -> void:
+		if _handlers.has(_l0):
+			_handlers[_l0].erase(_l1)
+	func Emit(_l0: String, _l1 = null, _l2 = null) -> void:
+		if _l0 == "faceChanged":
+			_z.face_changed.emit(str(_l1))
+		elif _l0 == "signedIn":
+			_z.signed_in.emit(_l1)
+		elif _l0 == "signInCode":
+			_z.sign_in_code.emit(_l1, str(_l2))
+		for h in _handlers.get(_l0, []).duplicate():
+			if h.is_valid():
+				if _l0 == "signInCode":
+					h.call(_l1, str(_l2))
+				else:
+					h.call(_l1)
+
+class SignupApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Show(_l0: Callable = Callable()) -> TygaZenWizardScreen:
+		_z._require()
+		var _l1 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		_wire(_l1)
+		return _l1
+	func Edit(_l0: Callable = Callable()) -> TygaZenWizardScreen:
+		_z._require()
+		var _l1: TygaZenPixelConfig = _z.Avatar.MineConfig()
+		var _l2 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		_wire(_l2)
+		return _l2
+	func PasteCode(_l0: Callable = Callable()) -> TygaZenWizardScreen:
+		_z._require()
+		var _l1 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		_l1.handoff = _z.Session.Handoff
+		_l1.ctl.start_code()
+		_wire(_l1)
+		return _l1
+	func _wire(_l0: TygaZenWizardScreen) -> void:
+		_l0.face_changed.connect(func(h: String) -> void:
+			_z.Avatar._mine = null
+			_z.Events.Emit("faceChanged", h))
+		_l0.signed_in.connect(func(p) -> void: _z.Events.Emit("signedIn", p))
+		_l0.sign_in_code.connect(func(p, _l1: String) -> void: _z.Events.Emit("signInCode", p, _l1))
+	func Mount(_l0: Control) -> TygaZenSignupBuilder:
+		_z._require()
+		return TygaZenSignupBuilder.new(_z, _l0)
+	const HUB_HONOURS_RETURN_TO := false
+	func OpenHub(_l0: Dictionary = {}) -> Dictionary:
+		_z._require()
+		var _l1 := str(_l0.get("returnTo", ""))
+		if not _l1.is_empty() and not HUB_HONOURS_RETURN_TO:
+			var _l2 := "OpenHub returnTo refused: the hub does not read return_to yet; " \
+				+ "drop the option or wait for the hub release that honours it"
+			push_error("[TygaZen] " + _l2)
+			return {"ok": false, "error": "return-to-unsupported", "detail": _l2}
+		var _l3: String = _z.Config.base_url() + "/auth/join"
+		var _l4: PackedStringArray = []
+		if not _z.Config.title_slug.is_empty():
+			_l4.append("title=" + _z.Config.title_slug.uri_encode())
+		if not _l1.is_empty():
+			_l4.append("returnTo=" + _l1.uri_encode())
+		if _l4.size() > 0:
+			_l3 += "?" + "&".join(_l4)
+		OS.shell_open(_l3)
+		return {"ok": true, "error": "", "detail": _l3}
+	func NewConfig() -> TygaZenPixelConfig:
+		return TygaZenPixelConfig.make(TygaZenWizardController.new_seed())
+	func Claim(_l0: Dictionary) -> Dictionary:
+		_z._require()
+		var _l1: Variant = _l0.get("pixel")
+		var _l2 := ""
+		if _l1 is TygaZenPixelConfig:
+			_l2 = _l1.hub_json()
+		elif _l1 is String:
+			_l2 = _l1
+		var _l3 := _check_of(_l0)
+		return await _z.Client.claim(str(_l0.get("handle", "")), str(_l0.get("country", "")), str(_l0.get("email", "")),
+			str(_l0.get("dateOfBirth", _l0.get("date_of_birth", ""))), _l2, str(_l0.get("returnUrl", "")),
+			_l3[0], _l3[1])
+	func Resend(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		_z._require()
+		var _l2 := _check_of(_l1)
+		return await _z.Client.resend(_l0, _l2[0], _l2[1])
+	func HumanCheck() -> Dictionary:
+		_z._require()
+		return await _z.Client.human_check()
+	func Login(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		_z._require()
+		var _l2 := _check_of(_l1)
+		return await _z.Client.login(_l0, str(_l1.get("returnUrl", "")), _l2[0], _l2[1])
+	static func Refusal(_l0: Dictionary) -> Dictionary:
+		return TygaZenGameCenterClient.refusal(_l0)
+	static func _check_of(_l0: Dictionary) -> Array:
+		var c: Variant = _l0.get("check")
+		if c is Dictionary and not str(c.get("token", "")).is_empty():
+			return [str(c["token"]), str(c.get("answer", ""))]
+		return ["", ""]
+	func CheckHandle(_l0: String) -> Dictionary:
+		_z._require()
+		return await _z.Client.check_handle(_l0)
+	func Board() -> Dictionary:
+		_z._require()
+		return await _z.Client.board()
+	func Status(_l0: String) -> Dictionary:
+		_z._require()
+		return await _z.Client.claim_status(_l0)
+
+class AvatarApi:
+	var _z
+	var _faces: Dictionary = {}
+	var _by_handle: Dictionary = {}
+	const FACE := "face"
+	const FACELESS := "faceless"
+	const NOT_FOUND := "not_found"
+	const NOT_LIVE := "not_live"
+	const ERROR := "error"
+	const FACE_NOT_SET := "face-not-set"
+	const PERSONA_NOT_FOUND := "persona-not-found"
+	const FACE_NOT_CONFIGURED := "face-not-configured"
+	var _textures: Dictionary = {}
+	var _mine: Texture2D
+	var _mine_json := ""
+	var _nobody: Texture2D
+	func _init(_l0) -> void:
+		_z = _l0
+	func FromConfig(_l0: TygaZenPixelConfig) -> String:
+		return TygaZenPixelArtRenderer.render_svg_config(_l0)
+	func DataUri(_l0: TygaZenPixelConfig) -> String:
+		return TygaZenPixelArtRenderer.svg_data_uri(_l0)
+	func Texture(_l0: TygaZenPixelConfig) -> ImageTexture:
+		return TygaZenPixelArtRenderer.texture(_l0)
+	func OpenEditor(_l0: TygaZenPixelConfig = null, _l1: Callable = Callable(), _l2: Callable = Callable()) -> Control:
+		return TygaZenAvatarLook.open_editor(_z, _l0, _l1, _l2)
+	func Look() -> Dictionary:
+		return TygaZenAvatarLook.load_draft()
+	func BodyKinds() -> Array[Dictionary]:
+		return TygaZenAvatarLook.BODY_KINDS
+	func Body(_l0: TygaZenPixelConfig, _l1: String = TygaZenAvatarLook.VOXEL, _l2: Dictionary = {}) -> Dictionary:
+		return TygaZenAvatarLook.body(TygaZenAvatarLook.recipe_of(_l0), _l1, _l2)
+	func Placeholder() -> Texture2D:
+		if _nobody == null:
+			_nobody = TygaZenPixelArtRenderer.texture(PlaceholderConfig())
+		return _nobody
+	func PlaceholderConfig() -> TygaZenPixelConfig:
+		return TygaZenPixelArtRenderer.placeholder_config()
+	func Mine() -> Texture2D:
+		if _z._session.current() == null:
+			return null
+		var _l0 := TygaZenWizardScreen.load_my_face()
+		if _l0.is_empty():
+			return null
+		if _mine == null or _l0 != _mine_json:
+			_mine = TygaZenPixelArtRenderer.texture(TygaZenPixelConfig.parse(_l0))
+			_mine_json = _l0
+		return _mine
+	func MineConfig() -> TygaZenPixelConfig:
+		var _l0 := TygaZenWizardScreen.load_my_face()
+		return null if _l0.is_empty() else TygaZenPixelConfig.parse(_l0)
+	func ByPersonaKey(_l0: String, _l1: int = 256) -> Dictionary:
+		var _l2 := {"state": ERROR, "texture": null, "block": null, "status": 0, "error": ""}
+		if _z.Config == null or _z.Config.base_url().is_empty():
+			_z._require()
+			_l2["error"] = FACE_NOT_CONFIGURED
+			return _l2
+		if _l0.is_empty():
+			_l2["error"] = "no personaKey"
+			return _l2
+		if not _faces.has(_l0):
+			var _l3: Dictionary = await _z.Client.face_by_persona(_l0)
+			var c: Dictionary = classify(_l3)
+			_l2["status"] = _l3["status"]
+			_l2["state"] = c["state"]
+			_l2["error"] = c["error"]
+			if c["state"] != FACE:
+				return _l2
+			Remember(_l0, c["block"])
+		_l2["block"] = _faces[_l0]
+		_l2["texture"] = await _render(_faces[_l0], _l1)
+		if _l2["texture"] == null:
+			_l2["state"] = ERROR
+			_l2["error"] = "face block not renderable"
+		else:
+			_l2["state"] = FACE
+			_l2["error"] = ""
+		return _l2
+	static func classify(_l0: Dictionary) -> Dictionary:
+		var _l1 := {"state": ERROR, "error": "", "block": null}
+		var _l2: Variant = _l0.get("data")
+		var _l3: Dictionary = _l2 if _l2 is Dictionary else {}
+		var _l4: Variant = _l3.get("error")
+		var _l5 := "" if _l4 == null else str(_l4)
+		if _l5 == PERSONA_NOT_FOUND or _l5 in ["not_found", "unknown_member", "no_such_member"]:
+			_l1["state"] = NOT_FOUND
+			_l1["error"] = PERSONA_NOT_FOUND
+			return _l1
+		if _l5 == FACE_NOT_SET:
+			_l1["state"] = FACELESS
+			_l1["error"] = FACE_NOT_SET
+			return _l1
+		if str(_l0.get("error", "")) == TygaZenGameCenterClient.NOT_LIVE:
+			_l1["state"] = NOT_LIVE
+			_l1["error"] = TygaZenGameCenterClient.NOT_LIVE
+			return _l1
+		if not _l0.get("ok", false):
+			if int(_l0.get("status", 0)) == 404 and not _l3.is_empty():
+				_l1["state"] = NOT_FOUND
+				_l1["error"] = PERSONA_NOT_FOUND
+			else:
+				_l1["error"] = _l5 if not _l5.is_empty() else str(_l0.get("error", "http"))
+			return _l1
+		if _l3.has("data") and _l3["data"] is Dictionary:
+			_l3 = _l3["data"]
+		var _l6: Variant = _l3.get("avatar", null)
+		if _l6 == null or (_l6 is Dictionary and _l6.is_empty()):
+			_l1["state"] = FACELESS
+			_l1["error"] = FACE_NOT_SET
+			return _l1
+		if not (_l6 is Dictionary):
+			_l1["error"] = "avatar block of an unexpected shape"
+			return _l1
+		_l1["state"] = FACE
+		_l1["block"] = _l6
+		return _l1
+	func Get(_l0: String, _l1: int = 256) -> Texture2D:
+		if _l0.is_empty():
+			return null
+		_z._require()
+		if not _by_handle.has(_l0):
+			var _l2: Dictionary = await _z.Client.face(_l0)
+			if not _l2["ok"] or _l2.get("face") == null:
+				return null
+			_by_handle[_l0] = face_block(_l2["face"]["avatar"])
+		return await _render(_by_handle[_l0], _l1)
+	func GetMany(_l0: Array, _l1: int = 256) -> Dictionary:
+		var _l2 := {}
+		for h in _l0:
+			_l2[str(h)] = await Get(str(h), _l1)
+		return _l2
+	static func face_block(_l0: Dictionary) -> Dictionary:
+		var _l1 := {"family": _l0.get("family", ""), "url": _l0.get("url", ""), "configJson": _l0.get("configJson", ""),
+			"catalogVersion": _l0.get("catalogVersion", "")}
+		var _l2 := {}
+		for _l3 in ["64", "128", "256", "512"]:
+			if not str(_l0.get("u" + _l3, "")).is_empty():
+				_l2[_l3] = _l0["u" + _l3]
+		if not _l2.is_empty():
+			_l1["urls"] = _l2
+		return _l1
+	func Remember(_l0: String, _l1: Dictionary) -> void:
+		if not _l0.is_empty():
+			_faces[_l0] = _l1
+	func Remembered(_l0: String, _l1: int = 256) -> Texture2D:
+		if not _faces.has(_l0):
+			return null
+		return await _render(_faces[_l0], _l1)
+	static func _can_render_locally(_l0: Dictionary) -> bool:
+		var _l1 := str(_l0.get("catalogVersion", ""))
+		return str(_l0.get("family", "")) == "pixel" and not str(_l0.get("configJson", _l0.get("config", ""))).is_empty() \
+			and (_l1.is_empty() or _l1 == TygaZenPixelArtCatalog.STYLE_VERSION)
+	static func _url_for(_l0: Dictionary, _l1: int) -> String:
+		var _l2: Variant = _l0.get("urls")
+		if _l2 is Dictionary and not str(_l2.get(str(_l1), "")).is_empty():
+			return str(_l2[str(_l1)])
+		for _l3 in ["u" + str(_l1), "url"]:
+			if not str(_l0.get(_l3, "")).is_empty():
+				return str(_l0[_l3])
+		return ""
+	func _render(_l0: Dictionary, _l1: int) -> Texture2D:
+		var _l2: String
+		if _can_render_locally(_l0):
+			var _l3: Variant = _l0.get("configJson", _l0.get("config"))
+			var _l4 := TygaZenPixelConfig.parse(_l3 if _l3 is String else JSON.stringify(_l3))
+			_l2 = _l4.key() + "@local"
+			if not _textures.has(_l2):
+				_textures[_l2] = TygaZenPixelArtRenderer.texture(_l4)
+			return _textures[_l2]
+		var _l5 := _url_for(_l0, _l1)
+		if _l5.is_empty():
+			return null
+		_l2 = _l5
+		if _textures.has(_l2):
+			return _textures[_l2]
+		var _l6 := HTTPRequest.new()
+		_l6.timeout = 20.0
+		_z.add_child(_l6)
+		if _l6.request(_l5) != OK:
+			_l6.queue_free()
+			return null
+		var _l7: Array = await _l6.request_completed
+		_l6.queue_free()
+		if _l7[0] != HTTPRequest.RESULT_SUCCESS or _l7[1] != 200:
+			push_warning("[TygaZen] face fetch failed " + _l5 + ": " + str(_l7[1]))
+			return null
+		var _l8 := Image.new()
+		if _l8.load_png_from_buffer(_l7[3]) != OK:
+			return null
+		_textures[_l2] = ImageTexture.create_from_image(_l8)
+		return _textures[_l2]
+
+class ClipsApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	var Enabled: bool:
+		get:
+			return _z._clips != null and _z._clips.enabled()
+	func Track(_l0: String, _l1: Dictionary = {}) -> bool:
+		if _z._clips == null:
+			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
+			return false
+		return _z._clips.track(_l0, _l1)
+	func ClipMoment(_l0: String, _l1: float, _l2: float, _l3: Dictionary = {}) -> bool:
+		if _z._clips == null:
+			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
+			return false
+		return _z._clips.clip_moment(_l0, _l1, _l2, _l3)
+	func Flush() -> int:
+		if _z._clips == null:
+			return TygaZenClipsRuntime.Outcome.DELIVERED
+		return await _z._clips.flush()
+	func Rates() -> Dictionary:
+		if _z._clips == null:
+			return TygaZenGameCenterClient.fail("tooling-only", "telemetry is off")
+		return await _z._clips.rates()
+	func Pending() -> int:
+		return 0 if _z._clips == null else _z._clips.queue.count()
+
+func _recorder() -> TygaZenCaptureRecorder:
+	if _capture == null:
+		_capture = TygaZenCaptureRecorder.new()
+		_capture.name = "Capture"
+		add_child(_capture)
+	return _capture
+
+class CaptureApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	var Events: TygaZenCaptureRecorder:
+		get:
+			return _z._recorder()
+	var Recording: bool:
+		get:
+			return _z._capture != null and _z._capture.recording()
+	func Available() -> bool:
+		return _z._recorder().available()
+	func UnavailableReason() -> String:
+		return "" if Available() else _z._recorder().backend.unavailable_reason()
+	func Start(_l0: Dictionary = {}) -> Dictionary:
+		return _z._recorder().start(_l0)
+	func Stop() -> Dictionary:
+		return await _z._recorder().stop()
+	func Cancel() -> void:
+		if _z._capture != null:
+			_z._capture.cancel()
+	func Share(_l0: String) -> Dictionary:
+		return await _present(_l0, false)
+	func SaveToPhotos(_l0: String) -> Dictionary:
+		return await _present(_l0, true)
+	func Delete(_l0: String) -> bool:
+		return TygaZenCaptureRecorder.delete_clip(_l0)
+	func _present(_l0: String, _l1: bool) -> Dictionary:
+		var _l2: TygaZenCaptureBackend = _z._recorder().backend
+		if not _l2.has_share():
+			var _l3 := _l2.unavailable_reason()
+			return TygaZenGameCenterClient.fail("unavailable", _l3 if not _l3.is_empty() else
+				"this platform's encoder has no share sheet or Photos yet")
+		if not FileAccess.file_exists(_l0):
+			return TygaZenGameCenterClient.fail("bad_option", "path: no such clip")
+		var _l4 := ProjectSettings.globalize_path(_l0)
+		var _l5: Dictionary = await (_l2.save_to_photos(_l4) if _l1 else _l2.share(_l4))
+		return {"ok": bool(_l5["ok"]), "status": 0, "error": "" if _l5["ok"] else "native:" + str(_l5["action"]),
+			"detail": "", "data": {"action": _l5["action"]}}
+
+class SpeechApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _node() -> TygaZenSpeech:
+		if _z._speech == null:
+			_z._speech = TygaZenSpeech.new()
+			_z._speech.name = "Speech"
+			_z.add_child(_z._speech)
+		return _z._speech
+	func Synthesize(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _node().synthesize(_l0, _l1)
+	func Play(_l0: PackedFloat32Array, _l1: int, _l2: String = "Master") -> AudioStreamPlayer:
+		return _node().play(_l0, _l1, _l2)
+
+class RosterApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _roster() -> TygaZenRoster:
+		if _z._roster == null:
+			_z._roster = TygaZenRoster.new(_z.Config, _z)
+		return _z._roster
+	func List(_l0: Dictionary = {}) -> Dictionary:
+		return await _roster().list(_l0)
+	func Get(_l0: String) -> Dictionary:
+		return await _roster().get_persona(_l0)
+	func All(_l0: Dictionary = {}) -> Dictionary:
+		return await _roster().all(_l0)
+	func Scaffolding(_l0: String) -> bool:
+		return TygaZenRules.scaffolding(_l0)
+
+class GraphApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _g() -> TygaZenGraphClient:
+		return TygaZenGraphClient.new(_z.Client)
+	func Follow(_l0: String, _l1: String) -> Dictionary:
+		return await _g().follow(_l0, _l1)
+	func Unfollow(_l0: String, _l1: String) -> Dictionary:
+		return await _g().unfollow(_l0, _l1)
+	func Friends(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _g().friends(_l0, int(_l1.get("limit", 0)), str(_l1.get("cursor", "")))
+	func Followers(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _g().followers(_l0, int(_l1.get("limit", 0)), str(_l1.get("cursor", "")))
+	func Following(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _g().following(_l0, int(_l1.get("limit", 0)), str(_l1.get("cursor", "")))
+	func Relation(_l0: String, _l1: String) -> Dictionary:
+		return await _g().relation(_l0, _l1)
+	func Changes(_l0: String = "") -> Dictionary:
+		return await _g().changes(_l0)
+	static func HasMore(_l0: Variant) -> bool:
+		return TygaZenGraphClient.has_more(_l0)
+
+class PresenceApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Start(_l0: Dictionary) -> Dictionary:
+		return await TygaZenPresenceSession.start(_z.Config, _l0, _z)
+
+class ProgressApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _p() -> TygaZenProgressClient:
+		return TygaZenProgressClient.new(_z.Client)
+	func Boards(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _p().boards(_l0, _l1)
+	func BoardList() -> Dictionary:
+		return await _p().board_list()
+	func Player(_l0: String) -> Dictionary:
+		return await _p().player(_l0)
+	func Nations(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _p().nations(_l0, _l1)
+	func Nation(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
+		return await _p().nation(_l0, _l1, _l2)
+	func Catalogue() -> Dictionary:
+		return await _p().catalogue()
+	func Achievements(_l0: String) -> Dictionary:
+		return await _p().achievements(_l0)
+	func Clan(_l0: String) -> Dictionary:
+		return await _p().clan(_l0)
+	func ClanTop(_l0: Dictionary = {}) -> Dictionary:
+		return await _p().clan_top(_l0)
+	func ClanBrowse(_l0: Dictionary = {}) -> Dictionary:
+		return await _p().clan_browse(_l0)
+	func ClanMine(_l0: String) -> Dictionary:
+		return await _p().clan_mine(_l0)
+	func ClanByTag(_l0: String) -> Dictionary:
+		return await _p().clan_by_tag(_l0)
+	func ClanMyRequests(_l0: String) -> Dictionary:
+		return await _p().clan_my_requests(_l0)
+	func ClanInvites(_l0: String) -> Dictionary:
+		return await _p().clan_invites(_l0)
+	func ClanRequests(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_requests(_l0, _l1)
+	func ClanPositions(_l0: String) -> Dictionary:
+		return await _p().clan_positions(_l0)
+	func ClanSilo(_l0: String, _l1: String = "") -> Dictionary:
+		return await _p().clan_silo(_l0, _l1)
+	func ClanGifts(_l0: String) -> Dictionary:
+		return await _p().clan_gifts(_l0)
+	func ClanCreate(_l0: String, _l1: String, _l2: String, _l3: Dictionary = {}) -> Dictionary:
+		return await _p().clan_create(_l0, _l1, _l2, _l3)
+	func ClanEdit(_l0: String, _l1: Dictionary) -> Dictionary:
+		return await _p().clan_edit(_l0, _l1)
+	func ClanJoin(_l0: String, _l1: String, _l2: String = "") -> Dictionary:
+		return await _p().clan_join(_l0, _l1, _l2)
+	func ClanSeat(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_seat(_l0, _l1)
+	func ClanLeave(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_leave(_l0, _l1)
+	func ClanTransfer(_l0: String, _l1: String, _l2: String = "") -> Dictionary:
+		return await _p().clan_transfer(_l0, _l1, _l2)
+	func ClanKick(_l0: String, _l1: String, _l2: String) -> Dictionary:
+		return await _p().clan_kick(_l0, _l1, _l2)
+	func ClanDisband(_l0: String, _l1: String = "") -> Dictionary:
+		return await _p().clan_disband(_l0, _l1)
+	func ClanRequestAccept(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_request_accept(_l0, _l1)
+	func ClanRequestDecline(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_request_decline(_l0, _l1)
+	func ClanRequestCancel(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_request_cancel(_l0, _l1)
+	func ClanInvite(_l0: String, _l1: String, _l2: String) -> Dictionary:
+		return await _p().clan_invite(_l0, _l1, _l2)
+	func ClanInviteRespond(_l0: String, _l1: String, _l2: bool) -> Dictionary:
+		return await _p().clan_invite_respond(_l0, _l1, _l2)
+	func ClanPositionCreate(_l0: String, _l1: String, _l2: Array, _l3: String) -> Dictionary:
+		return await _p().clan_position_create(_l0, _l1, _l2, _l3)
+	func ClanPositionEdit(_l0: String, _l1: String, _l2: String, _l3: Dictionary) -> Dictionary:
+		return await _p().clan_position_edit(_l0, _l1, _l2, _l3)
+	func ClanPositionRemove(_l0: String, _l1: String, _l2: String) -> Dictionary:
+		return await _p().clan_position_remove(_l0, _l1, _l2)
+	func ClanAppoint(_l0: String, _l1: String, _l2: String, _l3: String) -> Dictionary:
+		return await _p().clan_appoint(_l0, _l1, _l2, _l3)
+	func ClanSiloAdd(_l0: String, _l1: String, _l2: int, _l3: String = "") -> Dictionary:
+		return await _p().clan_silo_add(_l0, _l1, _l2, _l3)
+	func ClanGiftSend(_l0: String, _l1: String, _l2: String, _l3: String = "") -> Dictionary:
+		return await _p().clan_gift_send(_l0, _l1, _l2, _l3)
+	func ClanGiftClaim(_l0: String, _l1: String) -> Dictionary:
+		return await _p().clan_gift_claim(_l0, _l1)
+	static func InClan(_l0: Variant) -> bool:
+		return TygaZenProgressClient.in_clan(_l0)
+	static func Can(_l0: Variant, _l1: String) -> bool:
+		return TygaZenProgressClient.can(_l0, _l1)
+
+class NewsApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func _n() -> TygaZenNewsClient:
+		return TygaZenNewsClient.new(_z.Client)
+	func Recent(_l0: Dictionary = {}) -> Dictionary:
+		return await _n().recent(_l0)
+	func Mine(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _n().mine(_l0, _l1)
+	func Digest(_l0: String, _l1: String = "") -> Dictionary:
+		return await _n().digest(_l0, _l1)
+	func Polls(_l0: Dictionary = {}) -> Dictionary:
+		return await _n().polls(_l0)
+	func Poll(_l0: String) -> Dictionary:
+		return await _n().poll(_l0)
+
+class CareApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Get(_l0: String) -> Dictionary:
+		return await TygaZenCareClient.new(_z.Client).get_care(_l0)
+	static func MayWager(_l0: Variant) -> bool:
+		return TygaZenCareClient.may_wager(_l0)
+
+class RoomsApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Open(_l0: String) -> Dictionary:
+		return await TygaZenRoomsClient.new(_z.Client).open(_l0)
+	static func HasJoinUrl(_l0: Variant) -> bool:
+		return TygaZenRoomsClient.has_join_url(_l0)
+	static func IsPending(_l0: Variant) -> bool:
+		return TygaZenRoomsClient.is_pending(_l0)

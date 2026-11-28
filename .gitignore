@@ -1,0 +1,9 @@
+.godot/
+build/
+build.*.log
+tests/_planted_key.gd
+.DS_Store
+native/thirdparty/
+native/clips/build/
+native/clips/.sconsign.dblite
+native/clips/src/*.os

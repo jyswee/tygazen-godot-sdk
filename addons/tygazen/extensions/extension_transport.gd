@@ -1,0 +1,58 @@
+class_name TygaZenExtensionTransport
+extends RefCounted
+
+static func not_configured(_l0: String) -> Dictionary:
+	return TygaZenGameCenterClient.fail(_l0 + "-not-configured",
+		"set TygaZenGameCenterConfig." + _l0 + "_proxy_url to your backend, or run editor/server tooling with "
+		+ "TYGAZEN_GAME_KEY. A key must never ship in a player build.")
+
+static func refuse(_l0: String) -> Dictionary:
+	return TygaZenGameCenterClient.fail(_l0)
+
+static func esc(_l0: String) -> String:
+	return _l0.uri_encode()
+
+static func fetch(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: String,
+		path: String, body: String = "", method: int = -1) -> Dictionary:
+	if _l0 == null or _l0.config == null:
+		return TygaZenGameCenterClient.fail(_l1 + "-not-configured", "TygaZen.Init was not called")
+	var _l4 := _l0.config
+	var _l5 := ""
+	var _l6 := PackedStringArray()
+	var _l7 := _l2.strip_edges()
+	if not _l7.is_empty():
+		_l5 = _l7.trim_suffix("/") + path
+		var _l8 := str(_l4.player_token.call()) if _l4.player_token.is_valid() else ""
+		if not _l8.is_empty():
+			_l6.append("Authorization: Bearer " + _l8)
+	else:
+		var _l9 := TygaZenClipsRuntime.tooling_game_key()
+		if _l9.is_empty():
+			return not_configured(_l1)
+		_l5 = _l4.base_url() + _l3 + path
+		_l6.append("Authorization: Bearer " + _l9)
+	if method < 0:
+		method = HTTPClient.METHOD_POST if not body.is_empty() else HTTPClient.METHOD_GET
+	var _l10: Dictionary = await _l0.send(method, _l5, body, _l6)
+	if _l10["status"] == 202 and _l10["data"] != null:
+		_l10["ok"] = true
+		_l10["error"] = ""
+	if not _l10["ok"] and _l10["error"] == "http":
+		var _l11 := ""
+		if _l10["data"] is Dictionary and _l10["data"].get("error") is String:
+			_l11 = _l10["data"]["error"]
+		_l10["error"] = "http " + str(_l10["status"]) + (": " + _l11 if not _l11.is_empty() else "")
+	if _l10["ok"]:
+		_l10["data"] = integral(_l10["data"])
+	return _l10
+
+static func integral(_l0: Variant, _l1 := "") -> Variant:
+	if _l0 is float and _l1 != "lat" and _l1 != "lng" and is_equal_approx(_l0, roundf(_l0)) and absf(_l0) < 9.0e15:
+		return int(_l0)
+	if _l0 is Dictionary:
+		for _l2 in _l0.keys():
+			_l0[_l2] = integral(_l0[_l2], str(_l2))
+	elif _l0 is Array:
+		for _l3 in _l0.size():
+			_l0[_l3] = integral(_l0[_l3], _l1)
+	return _l0
