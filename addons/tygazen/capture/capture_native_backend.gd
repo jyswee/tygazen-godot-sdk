@@ -11,6 +11,11 @@ var _t0 := 0.0
 var _size := Vector2i.ZERO
 var _rate := 0
 var _error := ""
+var _pending := 0
+var _scaler := TygaZenClipScaler.new()
+var read_mode := ""
+var cost_ms := 0.0
+var pictures := 0
 
 static func present() -> bool:
 	return not TygaZenClipEncoders.name().is_empty()
@@ -64,10 +69,35 @@ func push_frame(_l0: Texture2D, _l1: Rect2i, _l2: Rect2i, _l3: float) -> int:
 		return ERR_UNAVAILABLE
 	if _shared:
 		return OK
-	var _l4 := TygaZenClipFrames.rgba(_l0.get_image() if _l0 != null else null, _l1, _l2, _size)
-	if _l4.is_empty():
-		return ERR_UNAVAILABLE
-	return OK if _enc.push_frame(_l4, _size.x * 4, false) else FAILED
+	if _pending > 2:
+		return ERR_BUSY
+	var _l4 := Time.get_ticks_usec()
+	if _l0 != null and TygaZenClipScaler.needed(Vector2i(_l0.get_size()), _l1, _l2, _size):
+		var _l5 := _scaler.texture((Engine.get_main_loop() as SceneTree).root, _l0, _l1, _l2, _size)
+		if _l5 != null:
+			_l0 = _l5
+			_l1 = Rect2i(Vector2i.ZERO, _size)
+			_l2 = _l1
+	var _l6 := _enc
+	_pending += 1
+	if TygaZenClipFrames.read_async(_l0, func(img: Image) -> void:
+		_pending -= 1
+		if _enc == _l6 and _opened and img != null:
+			_push(img, _l1, _l2, Time.get_ticks_usec())):
+		read_mode = "async"
+		cost_ms += (Time.get_ticks_usec() - _l4) / 1000.0
+		return OK
+	_pending -= 1
+	read_mode = "sync"
+	return _push(_l0.get_image() if _l0 != null else null, _l1, _l2, _l4)
+
+func _push(img: Image, _l0: Rect2i, _l1: Rect2i, _l2: int) -> int:
+	var _l3 := TygaZenClipFrames.rgba(img, _l0, _l1, _size)
+	var _l4 := not _l3.is_empty() and _enc.push_frame(_l3, _size.x * 4, false)
+	if _l4:
+		pictures += 1
+	cost_ms += (Time.get_ticks_usec() - _l2) / 1000.0
+	return OK if _l4 else (ERR_UNAVAILABLE if _l3.is_empty() else FAILED)
 
 func push_audio(_l0: PackedVector2Array, _l1: float) -> int:
 	if not _opened:
@@ -80,15 +110,20 @@ func finish() -> int:
 	if not _opened:
 		return ERR_UNAVAILABLE
 	var _l0 := _enc
-	var _l1 := _l0.save(_t0, maxf(0.0, _l0.now() - _t0), _path)
-	var _l2 := -1 if _l1 == 0 else 0
-	var _l3 := Engine.get_main_loop() as SceneTree
-	while _l2 == 0:
-		await _l3.process_frame
-		_l2 = _l0.job(_l1)
-	_error = _l0.error() if _l2 != 1 else ""
+	var _l1 := Engine.get_main_loop() as SceneTree
+	var _l2 := _l0.now()
+	var _l3 := 0
+	while _pending > 0 and _l3 < 10:
+		await _l1.process_frame
+		_l3 += 1
+	var _l4 := _l0.save(_t0, maxf(0.0, _l2 - _t0), _path)
+	var _l5 := -1 if _l4 == 0 else 0
+	while _l5 == 0:
+		await _l1.process_frame
+		_l5 = _l0.job(_l4)
+	_error = _l0.error() if _l5 != 1 else ""
 	_close()
-	return OK if _l2 == 1 else FAILED
+	return OK if _l5 == 1 else FAILED
 
 func cancel() -> void:
 	_close()
@@ -100,6 +135,8 @@ func has_share() -> bool:
 	return false
 
 func _close() -> void:
+	_pending = 0
+	_scaler.release()
 	if _enc != null and not _shared:
 		_enc.stop()
 	_enc = null

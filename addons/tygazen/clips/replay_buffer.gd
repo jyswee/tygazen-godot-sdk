@@ -19,8 +19,21 @@ var source: Viewport
 var read_frame: Callable = _default_read
 
 func _default_read() -> Image:
-	var _l0 := source.get_texture() if source != null else null
+	var _l0 := _picture()
 	return _l0.get_image() if _l0 != null else null
+
+var _scaler := TygaZenClipScaler.new()
+
+func _picture() -> Texture2D:
+	var _l0 := source.get_texture() if source != null else null
+	if _l0 == null:
+		return null
+	var _l1 := Rect2i(Vector2i.ZERO, Vector2i(_l0.get_size()))
+	var _l2 := Vector2i(width, height)
+	if not TygaZenClipScaler.needed(_l1.size, _l1, Rect2i(Vector2i.ZERO, _l2), _l2):
+		return _l0
+	var _l3 := _scaler.texture(self, _l0, _l1, Rect2i(Vector2i.ZERO, _l2), _l2)
+	return _l3 if _l3 != null else _l0
 var _why := OFF
 var _next := 0.0
 var _audio: AudioEffectCapture
@@ -83,6 +96,7 @@ func end() -> void:
 	if encoder != null:
 		encoder.stop()
 	encoder = null
+	_scaler.release()
 	if active == self:
 		active = null
 	_why = OFF
@@ -102,35 +116,22 @@ func pump() -> void:
 	read_mode = "sync"
 	_push(read_frame.call(), _l1)
 
-func _push(_l0: Image, _l1: int) -> void:
+func _push(img: Image, _l0: int) -> void:
 	if encoder == null:
 		return
-	var _l2 := TygaZenClipFrames.rgba(_l0, Rect2i(Vector2i.ZERO, _l0.get_size()) if _l0 != null else Rect2i(),
+	var _l1 := TygaZenClipFrames.rgba(img, Rect2i(Vector2i.ZERO, img.get_size()) if img != null else Rect2i(),
 		Rect2i(0, 0, width, height), Vector2i(width, height))
-	if not _l2.is_empty() and encoder.push_frame(_l2, width * 4, false):
+	if not _l1.is_empty() and encoder.push_frame(_l1, width * 4, false):
 		pictures += 1
-	cost_ms += (Time.get_ticks_usec() - _l1) / 1000.0
+	cost_ms += (Time.get_ticks_usec() - _l0) / 1000.0
 
 func _read_async() -> bool:
-	var _l0 := RenderingServer.get_rendering_device()
-	var _l1 := source.get_texture() if source != null else null
-	if _l0 == null or _l1 == null:
-		return false
-	var _l2 := RenderingServer.texture_get_rd_texture(_l1.get_rid())
-	if not _l2.is_valid():
-		return false
-	var _l3 := _l0.texture_get_format(_l2)
-	if _l3 == null or not _l3.format in [RenderingDevice.DATA_FORMAT_R8G8B8A8_UNORM, RenderingDevice.DATA_FORMAT_R8G8B8A8_SRGB]:
-		return false
-	var _l4 := int(_l3.width)
-	var _l5 := int(_l3.height)
-	var _l6 := encoder
+	var _l0 := encoder
 	_pending += 1
-	if _l0.texture_get_data_async(_l2, 0, func(data: PackedByteArray) -> void:
+	if not TygaZenClipFrames.read_async(_picture(), func(img: Image) -> void:
 		_pending -= 1
-		if encoder != _l6 or data.size() < _l4 * _l5 * 4:
-			return
-		_push(Image.create_from_data(_l4, _l5, false, Image.FORMAT_RGBA8, data), Time.get_ticks_usec())) != OK:
+		if encoder == _l0 and img != null:
+			_push(img, Time.get_ticks_usec())):
 		_pending -= 1
 		return false
 	read_mode = "async"

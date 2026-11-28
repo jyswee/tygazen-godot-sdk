@@ -150,15 +150,18 @@ func pump() -> void:
 	if _l2 >= _next_frame:
 		_dropped += _l2 - _next_frame
 		var _l3 := _source.get_texture()
-		if _l3 != null and backend.push_frame(_l3, _src, _dst, float(_l2) / _l1) == OK:
+		var _l4: int = backend.push_frame(_l3, _src, _dst, float(_l2) / _l1) if _l3 != null else ERR_UNAVAILABLE
+		if _l4 == OK:
 			_frames += 1
+		elif _l4 == ERR_BUSY:
+			_dropped += 1
 		_next_frame = _l2 + 1
 	_drain_audio()
-	var _l4: float = _opts["max_seconds"]
+	var _l5: float = _opts["max_seconds"]
 	if _l0 - _last_progress >= 0.25 or _last_progress < 0.0:
 		_last_progress = _l0
-		progress.emit(minf(_l0, _l4), clampf(_l0 / _l4, 0.0, 1.0))
-	if _l0 >= _l4:
+		progress.emit(minf(_l0, _l5), clampf(_l0 / _l5, 0.0, 1.0))
+	if _l0 >= _l5:
 		stop()
 
 func _drain_audio() -> void:
