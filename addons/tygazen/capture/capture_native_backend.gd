@@ -131,8 +131,31 @@ func cancel() -> void:
 func has_speech() -> bool:
 	return false
 
+const SHARE_ANSWERS := ["ok", "cancelled", "denied", "unavailable"]
+
 func has_share() -> bool:
-	return false
+	return ClassDB.class_exists("TygaZenShareApple")
+
+func share(_l0: String) -> Dictionary:
+	return await _share(_l0, false)
+
+func save_to_photos(_l0: String) -> Dictionary:
+	return await _share(_l0, true)
+
+func _share(_l0: String, _l1: bool) -> Dictionary:
+	if not has_share():
+		return {"ok": false, "action": "unavailable"}
+	var _l2: Object = ClassDB.instantiate("TygaZenShareApple")
+	var _l3: int = _l2.call("save_to_photos" if _l1 else "share", _l0)
+	if _l3 == 0:
+		return {"ok": false, "action": "unavailable"}
+	var _l4 := Engine.get_main_loop() as SceneTree
+	var _l5: int = _l2.call("answer", _l3)
+	while _l5 < 0:
+		await _l4.process_frame
+		_l5 = _l2.call("answer", _l3)
+	var _l6: String = SHARE_ANSWERS[_l5] if _l5 < SHARE_ANSWERS.size() else "unavailable"
+	return {"ok": _l6 == "ok", "action": _l6}
 
 func _close() -> void:
 	_pending = 0
