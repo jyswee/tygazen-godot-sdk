@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.20.1"
+const VERSION := "0.20.2"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -504,11 +504,19 @@ class ClipsApi:
 			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
 			return false
 		return _z._clips.track(_l0, _l1)
-	func ClipMoment(_l0: String, _l1: float, _l2: float, _l3: Dictionary = {}) -> bool:
+	func ClipMoment(_l0: String, _l1: Variant = null, _l2: Variant = null,
+			meta: Dictionary = {}) -> bool:
 		if _z._clips == null:
 			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
 			return false
-		return _z._clips.clip_moment(_l0, _l1, _l2, _l3)
+		if _l2 == null and (_l1 == null or _l1 is Dictionary):
+			return _z._clips.standard_moment(_l0, {} if _l1 == null else _l1)
+		var _l3 := func(v: Variant) -> bool: return v is float or v is int
+		if not _l3.call(_l1) or not _l3.call(_l2):
+			push_error("[TygaZen] ClipMoment('%s'): give (name), (name, meta) or (name, start, duration[, meta])"
+				% _l0)
+			return false
+		return _z._clips.clip_moment(_l0, float(_l1), float(_l2), meta)
 	func Flush() -> int:
 		if _z._clips == null:
 			return TygaZenClipsRuntime.Outcome.DELIVERED

@@ -58,3 +58,6 @@ func release() -> void:
 	viewport = null
 	_clip = null
 	_rect = null
+	_src = Rect2i()
+	_dst = Rect2i()
+	_source_size = Vector2i.ZERO

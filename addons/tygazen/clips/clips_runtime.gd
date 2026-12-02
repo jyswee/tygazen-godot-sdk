@@ -90,6 +90,12 @@ func enabled() -> bool:
 func track(_l0: String, _l1: Dictionary = {}) -> bool:
 	return not _enqueue(_l0, null, null, _l1).is_empty()
 
+const STANDARD_START := -3.0
+const STANDARD_DURATION := 5.0
+
+func standard_moment(_l0: String, _l1: Dictionary = {}) -> bool:
+	return clip_moment(_l0, STANDARD_START, STANDARD_DURATION, _l1)
+
 func clip_moment(_l0: String, start: float, _l1: float, _l2: Dictionary = {}) -> bool:
 	var _l3 := replay != null and replay.available()
 	if config != null and not _l3 and not _said_no_footage:
