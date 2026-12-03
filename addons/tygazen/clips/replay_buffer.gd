@@ -6,7 +6,7 @@ signal footage_failed(event_id: String, reason: String)
 
 const DIR := "user://tygazen/footage"
 const OFF := "recording is off (clips_record on the GameCenterConfig)"
-const SETTLE := 0.3
+const PICTURE_TIMEOUT := 10.0
 
 static var active: TygaZenReplayBuffer
 
@@ -41,6 +41,8 @@ var _pending := 0
 var read_mode := ""
 var cost_ms := 0.0
 var pictures := 0
+var last_picture_at := -1.0
+var picture_timeout := PICTURE_TIMEOUT
 var _audio_bus := -1
 
 func available() -> bool:
@@ -52,6 +54,7 @@ func unavailable_reason() -> String:
 func begin(_l0: TygaZenGameCenterConfig, _l1: Viewport = null, _l2: TygaZenClipEncoder = null) -> bool:
 	end()
 	sweep()
+	last_picture_at = -1.0
 	if _l0 == null or not _l0.clips_record:
 		_why = OFF
 		return false
@@ -121,8 +124,10 @@ func _push(img: Image, _l0: int) -> void:
 		return
 	var _l1 := TygaZenClipFrames.rgba(img, Rect2i(Vector2i.ZERO, img.get_size()) if img != null else Rect2i(),
 		Rect2i(0, 0, width, height), Vector2i(width, height))
+	var _l2 := encoder.now()
 	if not _l1.is_empty() and encoder.push_frame(_l1, width * 4, false):
 		pictures += 1
+		last_picture_at = _l2
 	cost_ms += (Time.get_ticks_usec() - _l0) / 1000.0
 
 func _read_async() -> bool:
@@ -143,33 +148,35 @@ func keep_moment(_l0: String, _l1: String, _l2: float, _l3: float, _l4: Dictiona
 	var _l5 := encoder
 	var _l6 := _l5.now() + _l2
 	var _l7 := clampf(_l3, 1.0, float(keep))
-	while encoder == _l5 and _l5.now() < _l6 + _l7 + SETTLE:
+	var end := _l6 + _l7
+	var _l8 := Time.get_ticks_msec() / 1000.0 + maxf(0.0, end - _l5.now()) + picture_timeout
+	while encoder == _l5 and last_picture_at < end and Time.get_ticks_msec() / 1000.0 < _l8:
 		await get_tree().process_frame
 	if encoder != _l5:
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
-	var _l8 := "%s/tygazen-clip-%s.mp4" % [DIR, _l0]
-	var _l9 := _l5.save(_l6, _l7, ProjectSettings.globalize_path(_l8))
-	var _l10 := -1 if _l9 == 0 else 0
-	while _l10 == 0:
+	var _l9 := "%s/tygazen-clip-%s.mp4" % [DIR, _l0]
+	var _l10 := _l5.save(_l6, _l7, ProjectSettings.globalize_path(_l9))
+	var _l11 := -1 if _l10 == 0 else 0
+	while _l11 == 0:
 		await get_tree().process_frame
 		if encoder != _l5:
-			_remove(_l8)
+			_remove(_l9)
 			return
-		_l10 = _l5.job(_l9)
-	if _l10 != 1:
-		var _l11 := _l5.error()
-		_remove(_l8)
-		push_warning("[TygaZen] ClipMoment('%s'): no footage kept (%s). The event is still sent." % [_l1, _l11])
-		footage_failed.emit(_l0, _l11)
+		_l11 = _l5.job(_l10)
+	if _l11 != 1:
+		var _l12 := _l5.error()
+		_remove(_l9)
+		push_warning("[TygaZen] ClipMoment('%s'): no footage kept (%s). The event is still sent." % [_l1, _l12])
+		footage_failed.emit(_l0, _l12)
 		return
-	var _l12 := {"file_path": _l8, "event_id": _l0, "event_name": _l1, "window_start": _l2,
+	var _l13 := {"file_path": _l9, "event_id": _l0, "event_name": _l1, "window_start": _l2,
 		"window_duration": _l7, "width": width, "height": height, "meta": _l4}
 	if footage_ready.get_connections().is_empty():
 		push_warning("[TygaZen] ClipMoment('%s'): footage recorded but nothing is set to send it; file removed." % _l1)
-		_remove(_l8)
+		_remove(_l9)
 		return
-	footage_ready.emit(_l12)
+	footage_ready.emit(_l13)
 
 static func sweep() -> void:
 	var _l0 := DirAccess.open(DIR)

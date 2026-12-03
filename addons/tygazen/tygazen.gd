@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.20.3"
+const VERSION := "0.20.4"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -55,17 +55,29 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 	Config = _l0
 	Client = TygaZenGameCenterClient.new(_l0, self)
 	Style = _l1 if _l1 != null else TygaZenTheme.default_theme()
-	_player_token = _l2
 	if _l2.is_valid():
-		_l0.player_token = _l2
+		_player_token = _l2
+	if _player_token.is_valid():
+		_l0.player_token = _player_token
 	_roster = TygaZenRoster.new(_l0, self)
 	if _clips == null and TygaZenClipsRuntime.configured(_l0):
 		_clips = TygaZenClipsRuntime.new()
 		_clips.name = "Clips"
 		add_child(_clips)
-		if not _clips.start(_l0, _l2):
+		if not _clips.start(_l0, _player_token):
 			_clips.queue_free()
 			_clips = null
+
+func SetPlayerToken(_l0: Variant) -> void:
+	if _l0 is Callable:
+		_player_token = _l0
+	elif _l0 == null or str(_l0).is_empty():
+		_player_token = Callable()
+	else:
+		var _l1 := str(_l0)
+		_player_token = func() -> String: return _l1
+	if Config != null:
+		Config.player_token = _player_token
 
 func Initialised() -> bool:
 	return Config != null
