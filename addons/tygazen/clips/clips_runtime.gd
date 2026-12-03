@@ -1,11 +1,16 @@
 class_name TygaZenClipsRuntime
 extends Node
 
-enum Outcome { DELIVERED, RETRY_LATER, REJECTED, NOT_LIVE }
+enum Outcome { DELIVERED, RETRY_LATER, REJECTED, NOT_LIVE, NOT_FORWARDED }
 enum Transport { NONE, PROXY, TOOLING, DIRECT }
 
 const ENV_KEY := "TYGAZEN_GAME_KEY"
 const FOOTAGE_GRACE := 150.0
+const FOOTAGE_RETRY := 30.0
+const FOOTAGE_WAITING_MAX := 20
+const NOT_FORWARDED_WORDS := "[TygaZen] your backend (clips_proxy_url) does not forward the clips routes yet " + \
+	"(/api/gc/clips/events, /api/gc/clips/assets/presign, /api/gc/clips/assets): events and footage are KEPT and " + \
+	"sent once it does. Said once per run."
 
 var config: TygaZenGameCenterConfig
 var transport: int = Transport.NONE
@@ -19,6 +24,10 @@ var _flushing := false
 var _timer: Timer
 var replay: TygaZenReplayBuffer
 var _said_no_footage := false
+var _said_not_forwarded := false
+var _said_rejected := {}
+var waiting_footage: Array[Dictionary] = []
+var _footage_timer: Timer
 
 static func tooling_allowed() -> bool:
 	return OS.has_feature("editor") or OS.has_feature("dedicated_server")
@@ -54,6 +63,8 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 	_player_token = _l1
 	session = Crypto.new().generate_random_bytes(16).hex_encode()
 	_said_not_live = false
+	_said_not_forwarded = false
+	_said_rejected = {}
 	queue = TygaZenClipEventQueue.new(config.clips_verbose_logging, _l2)
 	_timer = Timer.new()
 	_timer.wait_time = maxf(1.0, float(config.clips_flush_interval_seconds))
@@ -169,7 +180,11 @@ func _post(_l0: String) -> int:
 		return Outcome.RETRY_LATER
 	if transport == Transport.DIRECT and (_l5 == 401 or _l5 == 403 or _l5 == 404):
 		return Outcome.NOT_LIVE
-	push_error("[TygaZen] clips batch REJECTED (%d): %s" % [_l5, last_response_body])
+	if transport == Transport.PROXY and (_l5 == 404 or _l5 == 405):
+		return Outcome.NOT_FORWARDED
+	if config.clips_verbose_logging or not _said_rejected.has(_l5):
+		_said_rejected[_l5] = true
+		push_error("[TygaZen] clips batch REJECTED (%d): %s" % [_l5, last_response_body])
 	return Outcome.REJECTED
 
 func _replay_restored() -> void:
@@ -179,7 +194,9 @@ func _replay_restored() -> void:
 	last_outcome = _l0
 	if _l0 == Outcome.NOT_LIVE:
 		_say_not_live()
-	if _l0 != Outcome.RETRY_LATER:
+	if _l0 == Outcome.NOT_FORWARDED:
+		_say_not_forwarded()
+	if _l0 != Outcome.RETRY_LATER and _l0 != Outcome.NOT_FORWARDED:
 		queue.clear_restored()
 
 func flush() -> int:
@@ -202,6 +219,9 @@ func flush() -> int:
 		Outcome.NOT_LIVE:
 			_say_not_live()
 			queue.commit()
+		Outcome.NOT_FORWARDED:
+			_say_not_forwarded()
+			queue.requeue(_l0)
 	_flushing = false
 	return _l1
 
@@ -211,6 +231,8 @@ func _on_footage_ready(_l0: Dictionary) -> void:
 		TygaZenReplayBuffer._remove(_l1)
 		return
 	var _l2: Dictionary = await upload_footage(_l1, str(_l0["event_name"]) + ".mp4")
+	if _l2.get("not_forwarded", false) and _keep_waiting(_l0):
+		return
 	TygaZenReplayBuffer._remove(_l1)
 	var _l3: String = _l2.get("asset_id", "")
 	if _l3.is_empty():
@@ -218,6 +240,39 @@ func _on_footage_ready(_l0: Dictionary) -> void:
 			_l0["event_name"], _l2.get("error", "")])
 	if queue != null and not queue.release(_l0["event_id"], _l3) and not _l3.is_empty():
 		push_warning("[TygaZen] ClipMoment('%s'): footage arrived after the event had gone; it is stored but not attached." % _l0["event_name"])
+
+func _keep_waiting(_l0: Dictionary) -> bool:
+	_say_not_forwarded()
+	var _l1 := waiting_footage.any(func(w: Dictionary) -> bool: return w["event_id"] == _l0["event_id"])
+	if not _l1 and waiting_footage.size() >= FOOTAGE_WAITING_MAX:
+		push_warning("[TygaZen] ClipMoment('%s'): %d recordings are already waiting for your backend; this one goes without footage." % [
+			_l0["event_name"], FOOTAGE_WAITING_MAX])
+		return false
+	if queue != null:
+		queue.extend_hold(_l0["event_id"], now() + FOOTAGE_RETRY + FOOTAGE_GRACE)
+	if not _l1:
+		waiting_footage.append({"file_path": _l0["file_path"], "event_id": _l0["event_id"],
+			"event_name": _l0["event_name"]})
+	if _footage_timer == null and is_inside_tree():
+		_footage_timer = Timer.new()
+		_footage_timer.wait_time = FOOTAGE_RETRY
+		_footage_timer.timeout.connect(retry_waiting_footage)
+		add_child(_footage_timer)
+	if _footage_timer != null and _footage_timer.is_stopped():
+		_footage_timer.start()
+	return true
+
+func retry_waiting_footage() -> void:
+	var _l0 := waiting_footage.duplicate()
+	waiting_footage.clear()
+	for w in _l0:
+		if not FileAccess.file_exists(w["file_path"]):
+			if queue != null:
+				queue.release(w["event_id"], "")
+			continue
+		await _on_footage_ready(w)
+	if waiting_footage.is_empty() and _footage_timer != null:
+		_footage_timer.stop()
 
 func _on_footage_failed(_l0: String, _l1: String) -> void:
 	if queue != null:
@@ -235,8 +290,9 @@ func upload_footage(_l0: String, _l1: String) -> Dictionary:
 	var _l5 = _l4["json"]
 	if _l4["code"] < 200 or _l4["code"] >= 300 or not (_l5 is Dictionary) or str(_l5.get("upload_url", "")).is_empty() \
 			or str(_l5.get("key", "")).is_empty():
-		if _l4["code"] == 404:
-			return {"error": "your backend does not forward /api/gc/clips/assets/presign yet (404)"}
+		if _l4["code"] == 404 or _l4["code"] == 405:
+			return {"error": "your backend does not forward /api/gc/clips/assets/presign yet (%d)" % _l4["code"],
+				"not_forwarded": true}
 		return {"error": "upload ticket refused (%d)%s" % [_l4["code"], _said(_l5)]}
 	var _l6 := int(_l5.get("max_bytes", 0))
 	if _l6 > 0 and _l2.size() > _l6:
@@ -251,6 +307,8 @@ func upload_footage(_l0: String, _l1: String) -> Dictionary:
 	if _l9["code"] >= 200 and _l9["code"] < 300 and _l10 is Dictionary and _l10.get("asset") is Dictionary \
 			and not str(_l10["asset"].get("id", "")).is_empty():
 		return {"asset_id": str(_l10["asset"]["id"])}
+	if _l9["code"] == 404 or _l9["code"] == 405:
+		return {"error": "your backend does not forward /api/gc/clips/assets yet (%d)" % _l9["code"], "not_forwarded": true}
 	return {"error": "the upload was not registered (%d)%s" % [_l9["code"], _said(_l10)]}
 
 static func _said(_l0) -> String:
@@ -279,6 +337,12 @@ func _say_not_live() -> void:
 	push_error("[TygaZen] clip ingest is not live for the keyless client-id transport yet: the game center still " +
 		"requires a server-side key, so these events are being discarded, not queued. Set clips_proxy_url to your own " +
 		"backend to send them today. This is reported once per run.")
+
+func _say_not_forwarded() -> void:
+	if _said_not_forwarded:
+		return
+	_said_not_forwarded = true
+	push_warning(NOT_FORWARDED_WORDS)
 
 func rates() -> Dictionary:
 	if config == null or transport != Transport.TOOLING:

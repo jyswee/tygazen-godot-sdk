@@ -70,6 +70,12 @@ func take_batch(_l0: int) -> Array[Dictionary]:
 	_in_flight = _l1
 	return _l1
 
+func extend_hold(_l0: String, _l1: float) -> bool:
+	if not _held.has(_l0):
+		return false
+	_held[_l0] = maxf(float(_held[_l0]), _l1)
+	return true
+
 func release(_l0: String, _l1: String) -> bool:
 	if not _held.has(_l0):
 		return false
