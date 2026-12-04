@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.20.4"
+const VERSION := "0.21.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -63,6 +63,9 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 	if _clips == null and TygaZenClipsRuntime.configured(_l0):
 		_clips = TygaZenClipsRuntime.new()
 		_clips.name = "Clips"
+		_clips.member = func() -> String:
+			var p := _session.current()
+			return "" if _session.is_guest() or p == null else (p.persona_key if not p.persona_key.is_empty() else p.id)
 		add_child(_clips)
 		if not _clips.start(_l0, _player_token):
 			_clips.queue_free()
@@ -211,6 +214,8 @@ class EventsApi:
 			_z.face_changed.emit(str(_l1))
 		elif _l0 == "signedIn":
 			_z.signed_in.emit(_l1)
+		if (_l0 == "signedIn" or _l0 == "signedOut") and _z._clips != null:
+			_z._clips.on_session_changed()
 		elif _l0 == "signInCode":
 			_z.sign_in_code.emit(_l1, str(_l2))
 		for h in _handlers.get(_l0, []).duplicate():
@@ -511,6 +516,35 @@ class ClipsApi:
 	var Enabled: bool:
 		get:
 			return _z._clips != null and _z._clips.enabled()
+	var Consent: String:
+		get:
+			return TygaZenClipsConsent.name_of(TygaZenClipsConsent.answer())
+	var RecordingAllowed: bool:
+		get:
+			return TygaZenClipsConsent.answer() == TygaZenClipsConsent.YES
+	var Recording: bool:
+		get:
+			return _z._clips != null and _z._clips.replay != null and _z._clips.replay.available()
+	func SetRecording(_l0: bool) -> void:
+		if _z._clips != null:
+			_z._clips.set_recording(_l0)
+		else:
+			TygaZenClipsConsent.set_answer(_l0)
+	func AskConsent(_l0: Callable = Callable()) -> void:
+		var _l1 := TygaZenClipsConsent.answer()
+		if _l1 != TygaZenClipsConsent.UNKNOWN:
+			if _l0.is_valid():
+				_l0.call(_l1 == TygaZenClipsConsent.YES)
+			return
+		if _z._session.is_guest():
+			if _l0.is_valid():
+				_l0.call(false)
+			return
+		var _l2 := TygaZenClipsConsentCard.open(_z)
+		_l2.answered.connect(func(yes: bool) -> void:
+			SetRecording(yes)
+			if _l0.is_valid():
+				_l0.call(yes))
 	func Track(_l0: String, _l1: Dictionary = {}) -> bool:
 		if _z._clips == null:
 			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)

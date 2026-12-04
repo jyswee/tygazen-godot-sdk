@@ -26,6 +26,9 @@ var replay: TygaZenReplayBuffer
 var _said_no_footage := false
 var _said_not_forwarded := false
 var _said_not_authorised := false
+var _said_busy := false
+var member: Callable = Callable()
+var _reporting := false
 var _said_rejected := {}
 var waiting_footage: Array[Dictionary] = []
 var _footage_timer: Timer
@@ -66,6 +69,7 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 	_said_not_live = false
 	_said_not_forwarded = false
 	_said_not_authorised = false
+	_said_busy = false
 	_said_rejected = {}
 	queue = TygaZenClipEventQueue.new(config.clips_verbose_logging, _l2)
 	_timer = Timer.new()
@@ -83,12 +87,68 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 	add_child(replay)
 	replay.footage_ready.connect(_on_footage_ready)
 	replay.footage_failed.connect(_on_footage_failed)
-	if config.clips_record:
-		_begin_replay.call_deferred()
+	apply_recording()
+	report_consent.call_deferred()
 	return true
 
+func recording_block() -> String:
+	if config == null or not config.clips_record:
+		return TygaZenReplayBuffer.OFF
+	match TygaZenClipsConsent.answer():
+		TygaZenClipsConsent.UNKNOWN:
+			return "the player has not been asked yet (TygaZen.Clips.AskConsent): nothing is recorded until they say yes"
+		TygaZenClipsConsent.NO:
+			return "the player turned clip recording off"
+	if _member_key().is_empty():
+		return "a guest is never recorded: the player is not signed in to TygaZen"
+	return ""
+
+func _member_key() -> String:
+	return str(member.call()) if member.is_valid() else ""
+
+func apply_recording() -> void:
+	if replay == null or config == null:
+		return
+	var _l0 := recording_block()
+	if _l0.is_empty():
+		_said_no_footage = false
+		_begin_replay.call_deferred()
+	else:
+		if replay.available():
+			replay.end()
+		replay._why = _l0
+		_said_no_footage = false
+
+func set_recording(_l0: bool) -> void:
+	TygaZenClipsConsent.set_answer(_l0)
+	apply_recording()
+	report_consent()
+
+func on_session_changed() -> void:
+	apply_recording()
+	report_consent()
+
+func report_consent() -> bool:
+	var _l0 := TygaZenClipsConsent.answer()
+	var _l1 := _member_key()
+	if transport != Transport.PROXY or _l0 == TygaZenClipsConsent.UNKNOWN or _l1.is_empty() or _reporting:
+		return false
+	var _l2 := "%s:%d" % [_l1, _l0]
+	if TygaZenClipsConsent.reported() == _l2:
+		return true
+	_reporting = true
+	var _l3 := await _request(config.clips_proxy_url.strip_edges().trim_suffix("/") + "/api/gc/clips/consent", _headers(),
+		HTTPClient.METHOD_POST, JSON.stringify({"granted": _l0 == TygaZenClipsConsent.YES, "personaKey": _l1}))
+	_reporting = false
+	if _l3["code"] >= 200 and _l3["code"] < 300:
+		TygaZenClipsConsent.set_reported(_l2)
+		return true
+	if config.clips_verbose_logging:
+		push_warning("[TygaZen] the clip consent was not confirmed by your backend (%d): sent again on the next flush" % _l3["code"])
+	return false
+
 func _begin_replay() -> void:
-	if replay == null or config == null or replay.available():
+	if replay == null or config == null or replay.available() or not recording_block().is_empty():
 		return
 	if replay.begin(config) and config.clips_verbose_logging:
 		print("[TygaZen] clip footage on: %s, %dx%d at %d fps, keeping %d s" % [TygaZenClipEncoders.name(),
@@ -180,7 +240,7 @@ func _post(_l0: String) -> int:
 		if config.clips_verbose_logging:
 			print("[TygaZen] clips flush ok: " + last_response_body)
 		return Outcome.DELIVERED
-	if _l4 != HTTPRequest.RESULT_SUCCESS or _l5 == 429 or _l5 >= 500:
+	if _l4 != HTTPRequest.RESULT_SUCCESS or _l5 == 408 or _l5 == 429 or _l5 >= 500:
 		if config.clips_verbose_logging:
 			push_warning("[TygaZen] clips flush deferred (%d): will retry" % _l5)
 		return Outcome.RETRY_LATER
@@ -212,6 +272,8 @@ func _replay_restored() -> void:
 func flush() -> int:
 	if config == null or _flushing:
 		return Outcome.DELIVERED
+	if transport == Transport.PROXY and not _reporting:
+		report_consent()
 	queue.release_overdue(now())
 	if queue.ready() == 0:
 		return Outcome.DELIVERED
@@ -312,6 +374,8 @@ func upload_footage(_l0: String, _l1: String) -> Dictionary:
 	var _l8 := await _request(str(_l5["upload_url"]), PackedStringArray(["Content-Type: " + (_l7 if not _l7.is_empty() else "video/mp4")]),
 		HTTPClient.METHOD_PUT, _l2, 90.0)
 	if _l8["code"] < 200 or _l8["code"] >= 300:
+		if _kept(_l8["code"], true):
+			return {"error": "the storage upload did not go through yet (%d)" % _l8["code"], "keep": true}
 		return {"error": "upload failed (%d)" % _l8["code"]}
 	var _l9 := await _request(_l3, _headers(), HTTPClient.METHOD_POST, JSON.stringify({"key": _l5["key"], "filename": _l1}))
 	var _l10 = _l9["json"]
@@ -322,8 +386,13 @@ func upload_footage(_l0: String, _l1: String) -> Dictionary:
 		return {"error": "your backend did not take /api/gc/clips/assets yet (%d)" % _l9["code"], "keep": true}
 	return {"error": "the upload was not registered (%d)%s" % [_l9["code"], _said(_l10)]}
 
-func _kept(_l0: int) -> bool:
-	if _l0 == 404 or _l0 == 405:
+func _kept(_l0: int, _l1: bool = false) -> bool:
+	if _l0 == 0 or _l0 == 408 or _l0 == 429 or (_l0 >= 500 and _l0 != 501):
+		_say_busy()
+		return true
+	if _l1:
+		return false
+	if _l0 == 404 or _l0 == 405 or _l0 == 501:
 		_say_not_forwarded()
 		return true
 	if _l0 == 401 or _l0 == 403:
@@ -363,6 +432,13 @@ func _say_not_forwarded() -> void:
 		return
 	_said_not_forwarded = true
 	push_warning(NOT_FORWARDED_WORDS)
+
+func _say_busy() -> void:
+	if _said_busy:
+		return
+	_said_busy = true
+	push_warning("[TygaZen] your backend (clips_proxy_url) is busy or unreachable: clip footage is KEPT on the device " +
+		"and sent again every 30 s. Said once per run.")
 
 func _say_not_authorised() -> void:
 	if _said_not_authorised:
