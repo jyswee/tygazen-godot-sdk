@@ -5,6 +5,10 @@ const CARD_W := 620.0
 const CARD_H := 640.0
 const PAD := 14.0
 const COL_GAP := 10.0
+const GUTTER := 16.0
+const BACK_H := 32.0
+const BACK_GAP := 12.0
+const BACK_TOP := 8.0
 const MY_FACE_FILE := "user://tygazen/myface.json"
 
 var ctl: TygaZenWizardController
@@ -24,11 +28,14 @@ var _card: Control
 var _left: VBoxContainer
 var _right: VBoxContainer
 var _grid: ScrollContainer
+var _grid_cells: GridContainer
 var _board_host: Control
 var _thumbs: Dictionary = {}
 var _land := false
 var _k := 1.0
 var _last_viewport := Vector2i.ZERO
+var _last_safe := Rect2()
+var safe_area_override := Rect2()
 var _country_open := false
 var _pending := 0
 var _check_loading := false
@@ -77,28 +84,53 @@ func _ready() -> void:
 	_rebuild()
 
 func _on_viewport_changed() -> void:
-	if _fit_scale():
+	_fit_scale()
+	_rebuild()
+
+func _process(_l0: float) -> void:
+	if _closed or _frame == null:
+		return
+	if safe_area() != _last_safe:
+		_fit_scale()
 		_rebuild()
 
+func safe_area() -> Rect2:
+	var _l0 := get_viewport().get_visible_rect()
+	if safe_area_override.has_area():
+		return safe_area_override.intersection(_l0)
+	if not (OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")):
+		return _l0
+	var _l1 := Vector2(DisplayServer.window_get_size())
+	var _l2 := Rect2(DisplayServer.get_display_safe_area())
+	if _l1.x <= 0 or _l1.y <= 0 or not _l2.has_area():
+		return _l0
+	var _l3 := _l0.size / _l1
+	_l2.position -= Vector2(DisplayServer.window_get_position())
+	var _l4 := Rect2(_l2.position * _l3, _l2.size * _l3).intersection(_l0)
+	return _l4 if _l4.has_area() else _l0
+
 func _fit_scale() -> bool:
-	var _l0 := get_viewport().get_visible_rect().size
-	var _l1 := _l0.x > _l0.y
-	var _l2 := Vector2(1280, 800) if _l1 else Vector2(390, 844)
-	var _l3: float
-	if _l1:
-		_l3 = _l0.y / _l2.y
+	var _l0 := safe_area()
+	_last_safe = _l0
+	var _l1 := _l0.size
+	var _l2 := _l1.x > _l1.y
+	var _l3 := Vector2(1280, 800) if _l2 else Vector2(390, 844)
+	var _l4: float
+	if _l2:
+		_l4 = minf(_l1.y / _l3.y, _l1.x / (CARD_W + 2.0 * GUTTER))
 	else:
-		_l3 = pow(2.0, lerpf(log(_l0.x / _l2.x) / log(2.0), log(_l0.y / _l2.y) / log(2.0), 0.5))
-	var _l4 := _l1 != _land
-	_land = _l1
+		_l4 = pow(2.0, lerpf(log(_l1.x / _l3.x) / log(2.0), log(_l1.y / _l3.y) / log(2.0), 0.5))
+		_l4 = minf(_l4, _l1.x / _l3.x)
+	var _l5 := _l2 != _land
+	_land = _l2
 	_k = 1.45 if _land else 1.0
-	_frame.size = _l2
-	_frame.scale = Vector2(_l3, _l3)
-	_frame.position = (_l0 - _l2 * _l3) * 0.5
-	return _l4
+	_frame.size = (_l1 / _l4).floor()
+	_frame.scale = Vector2(_l4, _l4)
+	_frame.position = _l0.position + (_l1 - _frame.size * _l4) * 0.5
+	return _l5
 
 func _inner_w() -> float:
-	return (CARD_W if _land else 390.0 - 16.0) - 2.0 * PAD - 2.0 * theme.panel_stroke_width
+	return (CARD_W if _land else _frame.size.x - 2.0 * GUTTER - maxf(theme.shadow_offset, 0.0)) - 2.0 * PAD - 2.0 * theme.panel_stroke_width
 
 func _frame_inset_w() -> float:
 	var _l0 := theme.panel_frame
@@ -160,37 +192,40 @@ func _rebuild() -> void:
 		_l1.size = Vector2(CARD_W, CARD_H)
 		_l1.position = ((_l4 - _l1.size) * 0.5).floor()
 	else:
-		_l1.position = Vector2(8, 44)
-		_l1.size = Vector2(_l4.x - 16, _l4.y - 44 - 10)
+		var _l5 := maxf(theme.shadow_offset, 0.0)
+		var _l6 := BACK_TOP + BACK_H + BACK_GAP
+		_l1.position = Vector2(GUTTER + _l5, _l6 + _l5)
+		_l1.size = Vector2(_l4.x - 2.0 * GUTTER - _l5, _l4.y - _l6 - _l5 - 10)
 	_card.size = _l1.size
 	_card.position = Vector2(-theme.shadow_offset, -theme.shadow_offset)
 	_l1.add_child(_card)
 	_frame.add_child(_l1)
 
-	var _l5 := VBoxContainer.new()
-	_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l5.offset_left = PAD + (theme.panel_frame.border_left if _l3 else 0)
-	_l5.offset_top = PAD + (theme.panel_frame.border_top if _l3 else 0)
-	_l5.offset_right = -PAD - (theme.panel_frame.border_right if _l3 else 0)
-	_l5.offset_bottom = -PAD - (theme.panel_frame.border_bottom if _l3 else 0)
-	_l5.add_theme_constant_override("separation", 0)
-	_card.add_child(_l5)
+	var _l7 := VBoxContainer.new()
+	_l7.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l7.offset_left = PAD + (theme.panel_frame.border_left if _l3 else 0)
+	_l7.offset_top = PAD + (theme.panel_frame.border_top if _l3 else 0)
+	_l7.offset_right = -PAD - (theme.panel_frame.border_right if _l3 else 0)
+	_l7.offset_bottom = -PAD - (theme.panel_frame.border_bottom if _l3 else 0)
+	_l7.add_theme_constant_override("separation", 0)
+	_card.add_child(_l7)
 
-	var _l6 := TygaZenCandyButton.make("Back", theme, true, _land, _k, roundi(11 * _k), 34.0 if _land else 28.0)
-	_l6.position = Vector2(16, 12) if _land else Vector2(8, 8)
-	_l6.size = Vector2(112 if _land else 88, _l6.custom_minimum_size.y)
-	_l6.pressed.connect(_back_pressed)
-	_frame.add_child(_l6)
+	var _l8 := TygaZenCandyButton.make("Back", theme, true, _land, _k, roundi(11 * _k), 34.0 if _land else BACK_H)
+	_l8.name = "Back"
+	_l8.position = Vector2(16, 12) if _land else Vector2(GUTTER, BACK_TOP)
+	_l8.size = Vector2(112 if _land else 88, _l8.custom_minimum_size.y)
+	_l8.pressed.connect(_back_pressed)
+	_frame.add_child(_l8)
 
-	var _l7 := _heading(_title(), roundi(14 * _k), 3.0 * _k)
-	_l7.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l7.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l7.custom_minimum_size = Vector2(0, 30 * _k)
-	_l5.add_child(_l7)
+	var _l9 := _heading(_title(), roundi(14 * _k), 3.0 * _k)
+	_l9.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l9.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l9.custom_minimum_size = Vector2(0, 30 * _k)
+	_l7.add_child(_l9)
 
-	var _l8: BoxContainer = HBoxContainer.new() if _land else VBoxContainer.new()
-	_l8.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l8.add_theme_constant_override("separation", roundi(COL_GAP) if _land else 0)
+	var _l10: BoxContainer = HBoxContainer.new() if _land else VBoxContainer.new()
+	_l10.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_l10.add_theme_constant_override("separation", roundi(COL_GAP) if _land else 0)
 	_left = VBoxContainer.new()
 	_left.add_theme_constant_override("separation", 0)
 	_right = VBoxContainer.new()
@@ -200,46 +235,46 @@ func _rebuild() -> void:
 	if _land:
 		_left.custom_minimum_size = Vector2(_left_w(), 0)
 		_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l8.add_child(_left)
-	_l8.add_child(_right)
-	_l5.add_child(_l8)
+	_l10.add_child(_left)
+	_l10.add_child(_right)
+	_l7.add_child(_l10)
 
-	var _l9: Array = [null, null]
+	var _l11: Array = [null, null]
 	match ctl.step:
 		TygaZenWizardController.Step.WELCOME, TygaZenWizardController.Step.ROLL:
-			_build_spawn(_l9)
+			_build_spawn(_l11)
 		TygaZenWizardController.Step.CUSTOMISE:
-			_build_customise(_l9)
+			_build_customise(_l11)
 		TygaZenWizardController.Step.HANDLE, TygaZenWizardController.Step.BOARD:
-			_build_handle(_l9)
+			_build_handle(_l11)
 		TygaZenWizardController.Step.CLAIM:
-			_build_claim(_l9)
+			_build_claim(_l11)
 		TygaZenWizardController.Step.INBOX:
-			_build_inbox(_l9)
+			_build_inbox(_l11)
 		TygaZenWizardController.Step.DONE:
-			_build_done(_l9)
+			_build_done(_l11)
 		TygaZenWizardController.Step.CODE:
-			_build_code(_l9)
+			_build_code(_l11)
 		TygaZenWizardController.Step.BODY:
-			_build_body(_l9)
+			_build_body(_l11)
 		TygaZenWizardController.Step.REVEAL:
-			_build_reveal(_l9)
+			_build_reveal(_l11)
 	if not ctl.error.is_empty() and ctl.step != TygaZenWizardController.Step.HANDLE:
-		var _l10 := _text(ctl.error, roundi(11 * _k), Color(1.0, 0.45, 0.45), true, null, 0.0, true)
-		_right.add_child(_margin(_l10, 4, 0))
+		var _l12 := _text(ctl.error, roundi(11 * _k), Color(1.0, 0.45, 0.45), true, null, 0.0, true)
+		_right.add_child(_margin(_l12, 4, 0))
 
-	var _l11: BoxContainer = VBoxContainer.new() if _land else HBoxContainer.new()
-	_l11.add_theme_constant_override("separation", 6 if _land else 8)
-	for _l12 in _l9:
-		if _l12 != null:
-			_l11.add_child(_l12)
+	var _l13: BoxContainer = VBoxContainer.new() if _land else HBoxContainer.new()
+	_l13.add_theme_constant_override("separation", 6 if _land else 8)
+	for _l14 in _l11:
+		if _l14 != null:
+			_l13.add_child(_l14)
 	if _land:
-		var _l13 := Control.new()
-		_l13.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var _l15 := Control.new()
+		_l15.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_left.add_child(_l15)
 		_left.add_child(_l13)
-		_left.add_child(_l11)
 	else:
-		_l5.add_child(_margin(_l11, 8, 0))
+		_l7.add_child(_margin(_l13, 8, 0))
 
 func _title() -> String:
 	match ctl.step:
@@ -1213,12 +1248,19 @@ func _grid_box(_l0: int) -> Dictionary:
 	_l5.content_margin_bottom = _l1
 	_l4.add_theme_stylebox_override("panel", _l5)
 	_grid = _l4
-	var _l6 := GridContainer.new()
-	_l6.columns = _l0
-	_l6.add_theme_constant_override("h_separation", roundi(_l2))
-	_l6.add_theme_constant_override("v_separation", roundi(_l2))
+	var _l6 := CenterContainer.new()
+	_l6.name = "Centre"
+	_l6.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l6.use_top_left = false
 	_l4.add_child(_l6)
-	return {"view": _l4, "content": _l6, "cell": _l3}
+	var _l7 := GridContainer.new()
+	_l7.name = "Cells"
+	_l7.columns = _l0
+	_l7.add_theme_constant_override("h_separation", roundi(_l2))
+	_l7.add_theme_constant_override("v_separation", roundi(_l2))
+	_l6.add_child(_l7)
+	_grid_cells = _l7
+	return {"view": _l4, "content": _l7, "cell": _l3}
 
 func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Control:
 	var _l4 := Button.new()
@@ -1230,9 +1272,6 @@ func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Control:
 	for _l6 in ["normal", "hover", "pressed", "focus"]:
 		_l4.add_theme_stylebox_override(_l6, _l5)
 	_l4.pressed.connect(_l2)
-	if TygaZenThemeSlot.apply(_l4, theme.avatar_frame, _l1, ["normal", "hover", "pressed", "focus"]):
-		_l4.add_child(TygaZenThemeSlot.window(_l0, theme.avatar_frame.inner_window))
-		return _l4
 	var _l7 := TextureRect.new()
 	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l7.texture = _l0

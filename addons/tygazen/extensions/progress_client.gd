@@ -21,6 +21,13 @@ func _run(_l0: String, _l1: String, _l2: Callable = Callable()) -> Dictionary:
 		_l2.call(_l3["data"])
 	return _l3
 
+static func unity_answer(_l0: Dictionary) -> Array:
+	var _l1: Dictionary = _l0["data"] if _l0.get("data") is Dictionary else {}
+	_l1["error"] = str(_l0.get("error", "")) if not _l0.get("ok", false) else ""
+	if not _l1.has("success"):
+		_l1["success"] = bool(_l0.get("ok", false))
+	return [bool(_l0.get("ok", false)), _l1]
+
 static func _add(_l0: PackedStringArray, _l1: String, _l2: Variant) -> void:
 	if _l2 == null or str(_l2).is_empty():
 		return
@@ -42,6 +49,14 @@ static func board_query(_l0: Dictionary) -> PackedStringArray:
 
 func boards(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 	return await _run("/boards/" + _l0.uri_encode(), _qs(board_query(_l1)), normalise_board)
+
+func player_board(persona_key: String, _l0: String, _l1: Dictionary = {}) -> Dictionary:
+	var _l2: PackedStringArray = []
+	_add(_l2, "window", _l1.get("window"))
+	_add(_l2, "country", _l1.get("country"))
+	_add(_l2, "clan", _l1.get("clan"))
+	return await _run("/players/" + persona_key.uri_encode() + "/boards/" + _l0.uri_encode(), _qs(_l2),
+		normalise_player_board)
 
 func board_list() -> Dictionary:
 	return await _run("/boards", "", func(d): _list(d, "boards"))
@@ -614,6 +629,24 @@ static func normalise_board(d: Dictionary) -> void:
 		_int(d, _l0)
 	if not (d.get("paging") is Dictionary):
 		d["paging"] = {"limit": 0, "nextCursor": null, "hasMore": false}
+	_strs(d, ["rank", "resetsAt"])
+
+static func _strs(d: Dictionary, _l0: Array) -> void:
+	for _l1 in _l0:
+		if not (d.get(_l1) is String):
+			d[_l1] = ""
+
+static func normalise_player_board(d: Dictionary) -> void:
+	_handle(d)
+	_strs(d, ["personaKey", "boardKey", "window", "resetsAt", "rank"])
+	_int(d, "of")
+	var _l0: Variant = d.get("entry")
+	if _l0 is Dictionary:
+		for _l1 in ["rank", "score", "submits", "runs"]:
+			if _l0.has(_l1) or _l1 == "rank" or _l1 == "score":
+				_int(_l0, _l1)
+	else:
+		d["entry"] = null
 
 static func normalise_nations(d: Dictionary) -> void:
 	_list(d, "nations")

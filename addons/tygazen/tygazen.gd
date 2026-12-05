@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.21.0"
+const VERSION := "0.22.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -695,6 +695,8 @@ class ProgressApi:
 		return await _p().board_list()
 	func Player(_l0: String) -> Dictionary:
 		return await _p().player(_l0)
+	func PlayerBoard(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
+		return await _p().player_board(_l0, _l1, _l2)
 	func Nations(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 		return await _p().nations(_l0, _l1)
 	func Nation(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
