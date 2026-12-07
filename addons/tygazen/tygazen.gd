@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.24.2"
+const VERSION := "0.25.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -826,8 +826,8 @@ class ProgressApi:
 		return await _p().versus_player(_l0)
 	func VersusMatch(_l0: String) -> Dictionary:
 		return await _p().versus_match(_l0)
-	func ClanWar(_l0: String) -> Dictionary:
-		return await _p().clan_war(_l0)
+	func ClanWar(_l0: String, _l1 := "") -> Dictionary:
+		return await _p().clan_war(_l0, _l1)
 	func ClanWars(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 		return await _p().clan_wars(_l0, _l1)
 	func ClanWarSkirmish(_l0: String, _l1: String, _l2: String) -> Dictionary:
@@ -836,6 +836,10 @@ class ProgressApi:
 		return TygaZenProgressClient.has_bracket(_l0)
 	func HasLastResult(_l0: Variant) -> bool:
 		return TygaZenProgressClient.has_last_result(_l0)
+	func HasMine(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_mine(_l0)
+	func HasBestRun(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_best_run(_l0)
 	static func ShownName(_l0: Variant) -> String:
 		return TygaZenProgressClient.shown_name(_l0)
 	static func InClan(_l0: Variant) -> bool:

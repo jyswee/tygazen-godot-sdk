@@ -756,10 +756,12 @@ static func normalise_silo(d: Dictionary) -> void:
 		_int(d, _l0)
 	_list(d, "tiers")
 
-func clan_war(clan_id: String) -> Dictionary:
+func clan_war(clan_id: String, persona_key := "") -> Dictionary:
 	if clan_id.strip_edges().is_empty():
 		return TygaZenExtensionTransport.refuse("clanId-required")
-	return await _run("/wars/clans/" + clan_id.uri_encode(), "", normalise_war)
+	var _l0: PackedStringArray = []
+	_add(_l0, "personaKey", persona_key)
+	return await _run("/wars/clans/" + clan_id.uri_encode(), _qs(_l0), normalise_war)
 
 func clan_wars(clan_id: String, _l0: Dictionary = {}) -> Dictionary:
 	if clan_id.strip_edges().is_empty():
@@ -787,6 +789,7 @@ func clan_war_skirmish(match_id: String, winner_persona_key: String, loser_perso
 		_int(d, "points")
 		_str_or_null(d, "warId")
 		_str_or_null(d, "reason")
+		_int_or_null(d, "cap")
 	return _l0
 
 static func normalise_war(d: Dictionary) -> void:
@@ -805,6 +808,19 @@ static func normalise_war(d: Dictionary) -> void:
 	else:
 		d["lastResult"] = null
 	_int(d, "skirmishPoints")
+	_int_or_null(d, "skirmishCap")
+	if d.get("mine") is Dictionary:
+		var _l2: Dictionary = d["mine"]
+		_str_or_null(_l2, "personaKey")
+		for _l1 in ["skirmishWins", "skirmishPoints", "skirmishWinsLeft"]:
+			_int(_l2, _l1)
+		if _l2.get("bestRun") is Dictionary:
+			_int(_l2["bestRun"], "score")
+			_str_or_null(_l2["bestRun"], "at")
+		else:
+			_l2["bestRun"] = null
+	else:
+		d["mine"] = null
 
 static func has_bracket(_l0: Variant) -> bool:
 	return _l0 is Dictionary and _l0.get("war") is Dictionary and _l0["war"].get("state") == "open" \
@@ -813,6 +829,17 @@ static func has_bracket(_l0: Variant) -> bool:
 static func has_last_result(_l0: Variant) -> bool:
 	return _l0 is Dictionary and _l0.get("lastResult") is Dictionary \
 		and not unity_str(_l0["lastResult"].get("warId")).is_empty()
+
+static func has_mine(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("mine") is Dictionary \
+		and not unity_str(_l0["mine"].get("personaKey")).is_empty()
+
+static func has_best_run(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("bestRun") is Dictionary and not unity_str(_l0["bestRun"].get("at")).is_empty()
+
+static func _int_or_null(d: Dictionary, _l0: String) -> void:
+	var _l1: Variant = d.get(_l0)
+	d[_l0] = int(_l1) if _l1 is float or _l1 is int else null
 
 static func _war_league(_l0: Variant) -> Dictionary:
 	var _l1: Dictionary = _l0 if _l0 is Dictionary else {}
