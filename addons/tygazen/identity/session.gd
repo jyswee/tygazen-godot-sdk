@@ -52,7 +52,7 @@ func current() -> PlayerRef:
 
 func is_guest() -> bool:
 	var _l0 := current()
-	return _l0 == null or _l0.id.is_empty()
+	return _l0 == null or (_l0.id.is_empty() and _l0.persona_key.is_empty())
 
 func set_player(_l0: PlayerRef) -> void:
 	_loaded = true
@@ -70,5 +70,10 @@ func set_player(_l0: PlayerRef) -> void:
 		_l1.save(FILE)
 	changed.emit(_l0)
 
+signal signed_out(player)
+
 func sign_out() -> void:
+	var _l0 := current()
 	set_player(null)
+	if _l0 != null:
+		signed_out.emit(_l0)

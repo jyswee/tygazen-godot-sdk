@@ -1,7 +1,8 @@
 class_name TygaZenWizardController
 extends RefCounted
 
-enum Step { WELCOME = 1, ROLL = 2, CUSTOMISE = 3, HANDLE = 4, BOARD = 5, CLAIM = 6, INBOX = 7, DONE = 8, CODE = 9, BODY = 10, REVEAL = 11 }
+enum Step { WELCOME = 1, ROLL = 2, CUSTOMISE = 3, HANDLE = 4, BOARD = 5, CLAIM = 6, INBOX = 7, DONE = 8, CODE = 9, BODY = 10, REVEAL = 11,
+		LOGIN = 12 }
 
 const TABS: Array[String] = ["skin", "hair", "eyes", "mouth", "clothing", "beard", "hat", "glasses", "accessories"]
 
@@ -269,6 +270,44 @@ func claim_problem(_l0: Dictionary = Time.get_date_dict_from_system(true)) -> St
 func claim_valid() -> bool:
 	return claim_problem().is_empty()
 
+var logging_in := false
+var login_only := false
+
+func start_login(_l0: bool = false) -> void:
+	logging_in = true
+	login_only = login_only or _l0
+	error = ""
+	step = Step.LOGIN
+	_touch()
+
+func start_join() -> void:
+	logging_in = false
+	login_only = false
+	error = ""
+	step = Step.ROLL
+	_touch()
+
+func login_problem() -> String:
+	var _l0 := email.strip_edges()
+	var _l1 := _l0.find("@")
+	if _l0.is_empty() or _l1 < 1 or _l0.rfind(".") < _l1:
+		return "Enter a valid email"
+	return check_problem()
+
+func login_valid() -> bool:
+	return login_problem().is_empty()
+
+func resume_inbox(_l0: bool, _l1: String, _l2: String, _l3: String) -> void:
+	logging_in = _l0
+	login_only = _l0
+	email = _l1
+	claimed_email = _l1
+	claim_poll = _l2
+	sent_to = _l3
+	error = ""
+	step = Step.INBOX
+	_touch()
+
 static func _days_in_month(_l0: int, _l1: int) -> int:
 	if _l1 == 2:
 		var _l2 := (_l0 % 4 == 0 and _l0 % 100 != 0) or _l0 % 400 == 0
@@ -291,7 +330,7 @@ func sent_magic_link() -> void:
 	_touch()
 
 func different_email() -> void:
-	step = Step.CLAIM
+	step = Step.LOGIN if logging_in else Step.CLAIM
 	_touch()
 
 func claimed() -> void:
@@ -331,7 +370,11 @@ func back() -> void:
 		Step.BOARD, Step.CLAIM:
 			step = Step.HANDLE
 		Step.INBOX:
-			step = Step.CLAIM
+			step = Step.LOGIN if logging_in else Step.CLAIM
+		Step.LOGIN:
+			step = Step.ROLL
+	if step == Step.ROLL:
+		logging_in = false
 	error = ""
 	_touch()
 

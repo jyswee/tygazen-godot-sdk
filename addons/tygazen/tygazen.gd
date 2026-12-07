@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.23.1"
+const VERSION := "0.24.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -26,6 +26,7 @@ var Speech: SpeechApi
 signal face_changed(handle: String)
 signal signed_in(player)
 signal sign_in_code(player, code: String)
+signal signed_out(player)
 
 var _session := TygaZenSession.new()
 var _clips: TygaZenClipsRuntime
@@ -105,9 +106,12 @@ class SessionApi:
 		_z.Events.Emit("signedIn", p)
 		return p
 	func SignOut() -> void:
+		TygaZenPendingLink.clear()
+		var _l0: TygaZenSession.PlayerRef = _z._session.current()
 		_z._session.sign_out()
 		_z.Avatar._mine = null
-		_z.Events.Emit("signedOut", null)
+		if _l0 != null:
+			_z.Events.Emit("signedOut", _l0)
 	func ReadHandoffCode(_l0: PackedStringArray = PackedStringArray()) -> String:
 		if _l0.is_empty():
 			_l0 = OS.get_cmdline_args()
@@ -214,6 +218,8 @@ class EventsApi:
 			_z.face_changed.emit(str(_l1))
 		elif _l0 == "signedIn":
 			_z.signed_in.emit(_l1)
+		elif _l0 == "signedOut":
+			_z.signed_out.emit(_l1)
 		if (_l0 == "signedIn" or _l0 == "signedOut") and _z._clips != null:
 			_z._clips.on_session_changed()
 		elif _l0 == "signInCode":
@@ -247,6 +253,24 @@ class SignupApi:
 		_l1.ctl.start_code()
 		_wire(_l1)
 		return _l1
+	func ShowLogin(_l0: Callable = Callable()) -> TygaZenWizardScreen:
+		_z._require()
+		var _l1 := TygaZenWizardScreen.open_login(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		_wire(_l1)
+		return _l1
+	func Pending() -> bool:
+		return TygaZenPendingLink.read() != null
+	func PendingSentTo() -> Variant:
+		var _l0: Variant = TygaZenPendingLink.read()
+		return _l0["sentTo"] if _l0 != null else null
+	func Resume(_l0: Callable = Callable()) -> TygaZenWizardScreen:
+		_z._require()
+		var _l1: Variant = TygaZenPendingLink.read()
+		if _l1 == null:
+			return Show(_l0)
+		var _l2 := TygaZenWizardScreen.open_resume(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		_wire(_l2)
+		return _l2
 	func _wire(_l0: TygaZenWizardScreen) -> void:
 		_l0.face_changed.connect(func(h: String) -> void:
 			_z.Avatar._mine = null

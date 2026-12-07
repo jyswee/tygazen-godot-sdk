@@ -65,6 +65,18 @@ static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3
 	_l0.add_child(_l4)
 	return _l4
 
+static func open_login(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
+		p_session: TygaZenSession, p_on_done: Callable) -> TygaZenWizardScreen:
+	var _l4 := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
+	_l4.ctl.start_login(true)
+	return _l4
+
+static func open_resume(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
+		p_session: TygaZenSession, p_on_done: Callable, r: Dictionary) -> TygaZenWizardScreen:
+	var _l4 := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
+	_l4.ctl.resume_inbox(bool(r["login"]), str(r["email"]), str(r["poll"]), str(r["sentTo"]))
+	return _l4
+
 func _ready() -> void:
 	ctl.changed.connect(_rebuild)
 	_sfx = AudioStreamPlayer.new()
@@ -259,6 +271,8 @@ func _rebuild() -> void:
 			_build_body(_l11)
 		TygaZenWizardController.Step.REVEAL:
 			_build_reveal(_l11)
+		TygaZenWizardController.Step.LOGIN:
+			_build_login(_l11)
 	if not ctl.error.is_empty() and ctl.step != TygaZenWizardController.Step.HANDLE:
 		var _l12 := _text(ctl.error, roundi(11 * _k), Color(1.0, 0.45, 0.45), true, null, 0.0, true)
 		_right.add_child(_margin(_l12, 4, 0))
@@ -294,13 +308,16 @@ func _title() -> String:
 			return "Pick your look"
 		TygaZenWizardController.Step.REVEAL:
 			return "Meet your " + theme.brand
+		TygaZenWizardController.Step.LOGIN:
+			return "Welcome back"
 	return "Spawn your player"
 
 func _back_pressed() -> void:
 	var _l0 := TygaZenWizardController.Step
 	if ctl.step == _l0.REVEAL:
 		ctl.reveal_done()
-	elif ctl.step == _l0.ROLL or ctl.step == _l0.WELCOME or ctl.step == _l0.DONE or ctl.step == _l0.CODE or (ctl.edit_only and ctl.step == _l0.CUSTOMISE):
+	elif ctl.step == _l0.ROLL or ctl.step == _l0.WELCOME or ctl.step == _l0.DONE or ctl.step == _l0.CODE or (ctl.edit_only and ctl.step == _l0.CUSTOMISE) \
+			or (ctl.login_only and ctl.step == _l0.LOGIN):
 		_finish(session.current() if ctl.step == _l0.DONE else null)
 	else:
 		ctl.back()
@@ -315,7 +332,7 @@ func _build_spawn(_l0: Array) -> void:
 	for _l2 in range(ctl.deal.size()):
 		_l1["content"].add_child(_cell(_thumb(ctl.deal[_l2]), _l2 == ctl.deal_index, ctl.pick_deal.bind(_l2), _l1["cell"]))
 	_right.add_child(_l1["view"])
-	_right.add_child(_link("Already a player? Log in", _finish.bind(null)))
+	_right.add_child(_link("Already a player? Log in", ctl.start_login.bind(false)))
 	_l0[0] = _button("Reroll", ctl.reroll, false)
 	_l0[1] = _button("That's me", ctl.this_is_me, true)
 
@@ -706,16 +723,38 @@ func _build_claim(_l0: Array) -> void:
 	_l0[0] = _button("Back", ctl.back, false)
 	_l0[1] = _button("Send magic link", send_magic_link, true)
 
+func _build_login(_l0: Array) -> void:
+	_left.add_child(_label("Already a " + theme.brand + "?", true))
+	_left.add_child(_hint("Sign in with the email you joined with. Your player, handle and clan come back with you, in this game and every other."))
+	_right.add_child(_label("Email"))
+	var _l1 := _field(ctl.email, 0)
+	_l1.text_changed.connect(func(v: String) -> void: ctl.email = v)
+	_right.add_child(_l1)
+	var _l2 := Control.new()
+	_l2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_right.add_child(_l2)
+	_add_check(_right)
+	var _l3 := _hint("No password. We email you a link that signs you in.")
+	_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_right.add_child(_l3)
+	_l0[0] = _button("New here? Join", ctl.start_join, false)
+	_l0[1] = _button("Send sign-in link", send_login_link, true)
+
 func _build_inbox(_l0: Array) -> void:
-	_left.add_child(_preview(_left_w() * 0.78 if _land else 110.0))
-	_left.add_child(_handle_line())
+	if ctl.logging_in:
+		_left.add_child(_label("Signing in", true))
+	else:
+		_left.add_child(_preview(_left_w() * 0.78 if _land else 110.0))
+		_left.add_child(_handle_line())
 	_left.add_child(_hint("Waiting for the link."))
 	var _l1 := _panel()
 	_l1.alignment = BoxContainer.ALIGNMENT_CENTER
 	var _l2 := _text("Your link is on its way to\n" + (ctl.email.strip_edges() if ctl.sent_to.is_empty() else ctl.sent_to), roundi(13 * _k), theme.ink, true)
 	_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l1.add_child(_l2)
-	var _l3 := _hint("Tap it and your player is verified: a " + theme.brand.to_lower() + ", in this game and every other. The game keeps checking in the background, so leave this open or come back later.")
+	var _l3 := _hint(("Tap it and you are signed in, here and in every other " + theme.brand + " game." if ctl.logging_in
+			else "Tap it and your player is verified: a " + theme.brand.to_lower() + ", in this game and every other.")
+		+ " The game keeps checking in the background, so leave this open or come back later.")
 	_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_l1.add_child(_margin(_l3, 8, 0))
 	_right.add_child(_boxed(_l1))
@@ -1015,11 +1054,54 @@ func _claim_flow() -> void:
 		if str(_l3.get("field", "")) == "handle":
 			ctl.back()
 		return
+	_sent(_l3)
+
+func _sent(_l0: Dictionary) -> void:
 	ctl.claimed_email = ctl.email.strip_edges()
-	ctl.claim_poll = str(_l3.get("poll", "")) if _l3.get("poll") != null else ""
-	var _l5 := str(_l3.get("sentTo", ""))
-	ctl.sent_to = ctl.email.strip_edges() if _l5.is_empty() else _l5
+	ctl.claim_poll = str(_l0.get("poll", "")) if _l0.get("poll") != null else ""
+	var _l1 := str(_l0.get("sentTo", "")) if _l0.get("sentTo") != null else ""
+	ctl.sent_to = ctl.email.strip_edges() if _l1.is_empty() else _l1
+	TygaZenPendingLink.save(ctl.logging_in, ctl.claimed_email, ctl.claim_poll, ctl.sent_to)
 	ctl.sent_magic_link()
+
+func send_login_link() -> void:
+	var _l0 := ctl.login_problem()
+	if not _l0.is_empty():
+		ctl.fail(_l0)
+		return
+	if _pending > 0:
+		return
+	_login_flow()
+
+func _login_flow() -> void:
+	if client == null:
+		ctl.fail("TygaZen.Init was not called")
+		return
+	_pending += 1
+	var _l0 := ctl.has_check_answer()
+	var _l1: Dictionary = await client.login(ctl.email.strip_edges(), "", ctl.check_token if _l0 else "",
+		ctl.check_answer if _l0 else "")
+	_pending -= 1
+	if _closed:
+		return
+	_after_send(_l1)
+	if not _l1["ok"]:
+		var _l2 := TygaZenGameCenterClient.refusal(_l1)
+		if _l2["retryIn"] > 0:
+			ctl.fail("A link just went out. Try again in " + str(_l2["retryIn"]) + "s.")
+		elif not _l2["message"].is_empty():
+			ctl.fail(_l2["message"])
+		elif _l1["error"] == TygaZenGameCenterClient.NOT_LIVE:
+			ctl.fail("The game center is not answering. Try again in a minute.")
+		else:
+			ctl.fail("Could not send the sign-in link. Check your connection and try again.")
+		return
+	var _l3: Dictionary = _l1["data"] if _l1["data"] is Dictionary else {}
+	if _l3.has("ok") and not bool(_l3["ok"]):
+		var _l4 := str(_l3.get("message", "")) if _l3.get("message") != null else ""
+		ctl.fail("Could not send the sign-in link. Check your connection and try again." if _l4.is_empty() else _l4)
+		return
+	_sent(_l3)
 
 func resend_link() -> void:
 	if not ctl.can_resend() or _pending > 0:
@@ -1049,6 +1131,7 @@ func _resend_flow() -> void:
 	if not _l1["ok"]:
 		ctl.fail(_l2["message"] if not _l2["message"].is_empty() else "Could not resend. Check your connection and try again.")
 		return
+	TygaZenPendingLink.save(ctl.logging_in, ctl.claimed_email, ctl.claim_poll, ctl.sent_to)
 	ctl.sent_magic_link()
 
 func _add_check(_l0: Control) -> void:
@@ -1101,7 +1184,7 @@ func _poll_claim() -> void:
 		return
 	_poll_running = true
 	var _l0: float = config.claim_poll_seconds if config != null else 2.0
-	var _l1 := Time.get_ticks_msec() + 15 * 60 * 1000
+	var _l1 := Time.get_ticks_msec() + TygaZenPendingLink.seconds_left(15 * 60) * 1000
 	var _l2 := false
 	while not _closed and Time.get_ticks_msec() < _l1 and ctl.step == TygaZenWizardController.Step.INBOX:
 		await get_tree().create_timer(_l0).timeout
@@ -1127,9 +1210,15 @@ func _poll_claim() -> void:
 				sign_in_code.emit(_l5, _l6)
 			signed_in.emit(_l5)
 			face_changed.emit(_l5.handle)
+			TygaZenPendingLink.clear()
+			if ctl.logging_in:
+				_poll_running = false
+				_close(_l5)
+				return
 			ctl.claimed()
 			break
 		if str(_l4.get("status", "")) == "expired":
+			TygaZenPendingLink.clear()
 			ctl.fail("That link expired. Send a new one.")
 			break
 	_poll_running = false
@@ -1138,7 +1227,7 @@ func play() -> void:
 	_finish(session.current())
 
 func _finish(_l0) -> void:
-	if _l0 != null and not ctl.edit_only and not ctl.via_code:
+	if _l0 != null and not ctl.edit_only and not ctl.via_code and not ctl.logging_in:
 		save_my_face(ctl.pixel_config_json())
 		if ctl.is_3d():
 			TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
