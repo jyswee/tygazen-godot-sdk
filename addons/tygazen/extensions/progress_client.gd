@@ -37,6 +37,12 @@ static func unity_str(_l0: Variant) -> String:
 static func unity_q(_l0: Variant) -> Dictionary:
 	return _l0 if _l0 is Dictionary else {}
 
+static func unity_limit(_l0: int) -> int:
+	return DEFAULT_LIMIT if _l0 <= 0 else mini(_l0, 200)
+
+static func unity_pos(_l0: Variant) -> Variant:
+	return _l0 if _l0 != null and _l0 > 0 else null
+
 static func _add(_l0: PackedStringArray, _l1: String, _l2: Variant) -> void:
 	if _l2 == null or str(_l2).is_empty():
 		return
@@ -421,9 +427,11 @@ func suspects(_l0: Dictionary = {}) -> Dictionary:
 				else:
 					_suspension(_l3["suspended"]))
 
+const AUDIT_ACTS := ["void", "unvoid", "suspend", "lift", "versus_settle", "versus_undo"]
+
 func audit(_l0: Dictionary = {}) -> Dictionary:
 	var _l1 := str(_l0.get("act", ""))
-	if not _l1.is_empty() and not ["void", "unvoid", "suspend", "lift"].has(_l1):
+	if not _l1.is_empty() and not AUDIT_ACTS.has(_l1):
 		return TygaZenExtensionTransport.refuse("act-invalid")
 	var _l2: PackedStringArray = []
 	for _l3 in ["personaKey", "act", "limit", "cursor"]:
@@ -525,8 +533,8 @@ func versus_start(match_id: String, persona_key: String, duration_ms: int) -> Di
 		_l1["data"]["rivalStarted"] = _l2 is bool and _l2
 	return _l1
 
-func versus_result(match_id: String, persona_key: String, _l0: String, _l1: int, _l2: int,
-		duration_ms: int) -> Dictionary:
+func versus_result(match_id: String, persona_key: String, _l0: String, _l1 := -1, _l2 := -1,
+		duration_ms := -1) -> Dictionary:
 	var _l3 := _match_refusal(match_id)
 	if not _l3.is_empty():
 		return TygaZenExtensionTransport.refuse(_l3)
@@ -534,11 +542,14 @@ func versus_result(match_id: String, persona_key: String, _l0: String, _l1: int,
 		return TygaZenExtensionTransport.refuse("personaKey-required")
 	if not VERSUS_RESULTS.has(_l0):
 		return TygaZenExtensionTransport.refuse("result-invalid")
-	var _l4 := await _write(HTTPClient.METHOD_POST, "/versus/result", {"matchId": match_id, "personaKey": persona_key,
-		"result": _l0, "myScore": _l1, "oppScore": _l2, "durationMs": duration_ms}, [])
-	if _l4["ok"] and _l4["data"] is Dictionary:
-		_versus_match(_l4["data"].get("match"))
-	return _l4
+	var _l4 := {"matchId": match_id, "personaKey": persona_key, "result": _l0}
+	for _l5 in [["myScore", _l1], ["oppScore", _l2], ["durationMs", duration_ms]]:
+		if _l5[1] >= 0:
+			_l4[_l5[0]] = _l5[1]
+	var _l6 := await _write(HTTPClient.METHOD_POST, "/versus/result", _l4, [])
+	if _l6["ok"] and _l6["data"] is Dictionary:
+		_versus_match(_l6["data"].get("match"))
+	return _l6
 
 func versus_settle(match_id: String, _l0: String, _l1 := "", by_persona_key := "") -> Dictionary:
 	var _l2 := _match_refusal(match_id)
@@ -558,7 +569,7 @@ func versus_settle(match_id: String, _l0: String, _l1 := "", by_persona_key := "
 		_versus_match(_l4["data"].get("match"))
 	return _l4
 
-func versus_undo(match_id: String, _l0 := "") -> Dictionary:
+func versus_undo(match_id: String, _l0 := "", by_persona_key := "") -> Dictionary:
 	var _l1 := _match_refusal(match_id)
 	if not _l1.is_empty():
 		return TygaZenExtensionTransport.refuse(_l1)
@@ -567,6 +578,8 @@ func versus_undo(match_id: String, _l0 := "") -> Dictionary:
 	var _l2 := {}
 	if not _l0.is_empty():
 		_l2["reason"] = _l0
+	if not by_persona_key.is_empty():
+		_l2["byPersonaKey"] = by_persona_key
 	return await _write(HTTPClient.METHOD_DELETE, "/versus/matches/" + match_id.uri_encode(), _l2, [])
 
 func versus_ladder(_l0 := 0, _l1 := 0) -> Dictionary:

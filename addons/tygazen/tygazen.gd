@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.24.1"
+const VERSION := "0.24.2"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -811,13 +811,13 @@ class ProgressApi:
 		return await _p().audit(_l0)
 	func VersusStart(_l0: String, _l1: String, _l2: int) -> Dictionary:
 		return await _p().versus_start(_l0, _l1, _l2)
-	func VersusResult(_l0: String, _l1: String, _l2: String, _l3: int, _l4: int,
-			duration_ms: int) -> Dictionary:
+	func VersusResult(_l0: String, _l1: String, _l2: String, _l3 := -1, _l4 := -1,
+			duration_ms := -1) -> Dictionary:
 		return await _p().versus_result(_l0, _l1, _l2, _l3, _l4, duration_ms)
 	func VersusSettle(_l0: String, _l1: String, _l2 := "", _l3 := "") -> Dictionary:
 		return await _p().versus_settle(_l0, _l1, _l2, _l3)
-	func VersusUndo(_l0: String, _l1 := "") -> Dictionary:
-		return await _p().versus_undo(_l0, _l1)
+	func VersusUndo(_l0: String, _l1 := "", _l2 := "") -> Dictionary:
+		return await _p().versus_undo(_l0, _l1, _l2)
 	func VersusLadder(_l0 := 0, _l1 := 0) -> Dictionary:
 		return await _p().versus_ladder(_l0, _l1)
 	func VersusAround(_l0: String, _l1 := 0) -> Dictionary:
