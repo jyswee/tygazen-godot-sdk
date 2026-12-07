@@ -26,7 +26,16 @@ static func unity_answer(_l0: Dictionary) -> Array:
 	_l1["error"] = str(_l0.get("error", "")) if not _l0.get("ok", false) else ""
 	if not _l1.has("success"):
 		_l1["success"] = bool(_l0.get("ok", false))
+	if _l0.has("httpStatus"):
+		_l1["httpStatus"] = int(_l0["httpStatus"])
+		_l1["body"] = str(_l0.get("body", ""))
 	return [bool(_l0.get("ok", false)), _l1]
+
+static func unity_str(_l0: Variant) -> String:
+	return "" if _l0 == null else str(_l0)
+
+static func unity_q(_l0: Variant) -> Dictionary:
+	return _l0 if _l0 is Dictionary else {}
 
 static func _add(_l0: PackedStringArray, _l1: String, _l2: Variant) -> void:
 	if _l2 == null or str(_l2).is_empty():
@@ -785,10 +794,12 @@ static func normalise_war(d: Dictionary) -> void:
 	_int(d, "skirmishPoints")
 
 static func has_bracket(_l0: Variant) -> bool:
-	return _l0 is Dictionary and _l0.get("bracket") is Array
+	return _l0 is Dictionary and _l0.get("war") is Dictionary and _l0["war"].get("state") == "open" \
+		and _l0.get("bracket") is Array and not _l0["bracket"].is_empty()
 
 static func has_last_result(_l0: Variant) -> bool:
-	return _l0 is Dictionary and _l0.get("lastResult") is Dictionary
+	return _l0 is Dictionary and _l0.get("lastResult") is Dictionary \
+		and not unity_str(_l0["lastResult"].get("warId")).is_empty()
 
 static func _war_league(_l0: Variant) -> Dictionary:
 	var _l1: Dictionary = _l0 if _l0 is Dictionary else {}
