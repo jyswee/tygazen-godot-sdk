@@ -21,6 +21,7 @@ class Resolved:
 	var hat_color := ""
 	var mouth_color := ""
 	var skin_color := ""
+	var patch: Array = []
 
 	func part(_l0: String) -> String:
 		match _l0:
@@ -81,6 +82,7 @@ static func resolve(_l0: TygaZenPixelConfig) -> Resolved:
 	_l7.hat_color = _pick_color(_l1, _l0, "hat")
 	_l7.mouth_color = _pick_color(_l1, _l0, "mouth")
 	_l7.skin_color = _pick_color(_l1, _l0, "skin")
+	_l7.patch = _l0.patch
 	return _l7
 
 static func _prob(_l0: TygaZenPixelConfig, _l1: String) -> int:
@@ -115,15 +117,60 @@ static func render_rgba(_l0: Resolved) -> PackedByteArray:
 	var _l1 := TygaZenPixelArtSvg.Canvas.new()
 	for _l2 in layers(_l0):
 		TygaZenPixelArtSvg.draw(_l1, _l2)
+	apply_patch(_l1, _l0)
 	return _l1.to_bytes()
+
+static func apply_patch(_l0: TygaZenPixelArtSvg.Canvas, _l1: Resolved) -> void:
+	for _l2 in _l1.patch:
+		if _l2[2] == "clear":
+			_set_px(_l0, _l2[0], _l2[1], 0.0, 0.0, 0.0, 0.0)
+	for _l2 in _l1.patch:
+		var _l3: String = _l2[2]
+		if _l3 == "clear":
+			continue
+		var _l4: Color
+		if _l3 == "skin":
+			if not _l1.skin_color.begins_with("#"):
+				continue
+			var _l5 := Color.html(_l1.skin_color)
+			var _l6 := TygaZenPixelArtSvg.Canvas.new()
+			_l6.blend(0, 0, _l5.r, _l5.g, _l5.b, 1.0)
+			_l6.blend(0, 0, 1.0, 1.0, 1.0, 0.1)
+			_l4 = Color(_l6.px[0], _l6.px[1], _l6.px[2], 1.0)
+		else:
+			_l4 = Color.html(_l3)
+		_set_px(_l0, _l2[0], _l2[1], _l4.r, _l4.g, _l4.b, 1.0)
+
+static func _set_px(_l0: TygaZenPixelArtSvg.Canvas, _l1: int, _l2: int, _l3: float, _l4: float, _l5: float, _l6: float) -> void:
+	var _l7 := (_l2 * SIZE + _l1) * 4
+	_l0.px[_l7] = _l3
+	_l0.px[_l7 + 1] = _l4
+	_l0.px[_l7 + 2] = _l5
+	_l0.px[_l7 + 3] = _l6
 
 static func render_rgba_config(_l0: TygaZenPixelConfig) -> PackedByteArray:
 	return render_rgba(resolve(_l0))
 
 static func render_svg(_l0: Resolved) -> String:
 	var _l1 := "".join(layers(_l0))
+	_l1 += _patch_svg(_l0)
 	return "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 16\" shape-rendering=\"crispEdges\">" \
 		+ _l1 + "</svg>"
+
+static func _patch_svg(_l0: Resolved) -> String:
+	var _l1 := ""
+	for _l2 in _l0.patch:
+		var _l3: String = _l2[2]
+		if _l3 == "clear":
+			continue
+		var _l4 := _l3
+		if _l3 == "skin":
+			if not _l0.skin_color.begins_with("#"):
+				continue
+			_l1 += "<rect x=\"%d\" y=\"%d\" width=\"1\" height=\"1\" fill=\"%s\"/>" % [_l2[0], _l2[1], _l0.skin_color]
+			_l4 = "#fff\" fill-opacity=\".1"
+		_l1 += "<rect x=\"%d\" y=\"%d\" width=\"1\" height=\"1\" fill=\"%s\"/>" % [_l2[0], _l2[1], _l4]
+	return _l1
 
 static func render_svg_config(_l0: TygaZenPixelConfig) -> String:
 	return render_svg(resolve(_l0))

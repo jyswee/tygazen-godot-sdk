@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.22.0"
+const VERSION := "0.23.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -697,6 +697,8 @@ class ProgressApi:
 		return await _p().player(_l0)
 	func PlayerBoard(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
 		return await _p().player_board(_l0, _l1, _l2)
+	func HasEntry(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_entry(_l0)
 	func Nations(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 		return await _p().nations(_l0, _l1)
 	func Nation(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
@@ -800,6 +802,16 @@ class ProgressApi:
 		return await _p().versus_player(_l0)
 	func VersusMatch(_l0: String) -> Dictionary:
 		return await _p().versus_match(_l0)
+	func ClanWar(_l0: String) -> Dictionary:
+		return await _p().clan_war(_l0)
+	func ClanWars(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _p().clan_wars(_l0, _l1)
+	func ClanWarSkirmish(_l0: String, _l1: String, _l2: String) -> Dictionary:
+		return await _p().clan_war_skirmish(_l0, _l1, _l2)
+	func HasBracket(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_bracket(_l0)
+	func HasLastResult(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_last_result(_l0)
 	static func ShownName(_l0: Variant) -> String:
 		return TygaZenProgressClient.shown_name(_l0)
 	static func InClan(_l0: Variant) -> bool:

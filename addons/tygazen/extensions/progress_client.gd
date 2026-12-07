@@ -126,7 +126,8 @@ func clan_invites(persona_key: String) -> Dictionary:
 		for _l0 in d["invites"]:
 			if _l0 is Dictionary:
 				_l0["crest"] = _crest(_l0.get("crest"))
-				_int(_l0, "level"))
+				_int(_l0, "level")
+				_handle_at(_l0, "fromHandle"))
 
 func clan_requests(clan_id: String, by_persona_key: String) -> Dictionary:
 	return await _run("/clans/" + clan_id.uri_encode() + "/requests", _qs(_one("byPersonaKey", by_persona_key)),
@@ -610,6 +611,10 @@ static func _handle(_l0: Variant) -> void:
 	if _l0 is Dictionary and not (_l0.get("handle") is String and not _l0["handle"].is_empty()):
 		_l0["handle"] = null
 
+static func _handle_at(_l0: Dictionary, _l1: String) -> void:
+	if not (_l0.get(_l1) is String and not _l0[_l1].is_empty()):
+		_l0[_l1] = null
+
 static func _handles(_l0: Variant) -> void:
 	if _l0 is Array:
 		for _l1 in _l0:
@@ -630,11 +635,17 @@ static func normalise_board(d: Dictionary) -> void:
 	if not (d.get("paging") is Dictionary):
 		d["paging"] = {"limit": 0, "nextCursor": null, "hasMore": false}
 	_strs(d, ["rank", "resetsAt"])
+	d.erase("labelling")
 
 static func _strs(d: Dictionary, _l0: Array) -> void:
 	for _l1 in _l0:
-		if not (d.get(_l1) is String):
-			d[_l1] = ""
+		if not d.has(_l1):
+			d[_l1] = null
+		elif not (d[_l1] is String):
+			d[_l1] = "" if d[_l1] == null else str(d[_l1])
+
+static func has_entry(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("entry") is Dictionary
 
 static func normalise_player_board(d: Dictionary) -> void:
 	_handle(d)
@@ -716,11 +727,95 @@ static func normalise_requests(d: Dictionary) -> void:
 		if _l0 is Dictionary:
 			_int(_l0, "score")
 			_int(_l0, "stars")
+			_handle(_l0)
 
 static func normalise_silo(d: Dictionary) -> void:
 	for _l0 in ["total", "tier", "maxPerCall", "mine"]:
 		_int(d, _l0)
 	_list(d, "tiers")
+
+func clan_war(clan_id: String) -> Dictionary:
+	if clan_id.strip_edges().is_empty():
+		return TygaZenExtensionTransport.refuse("clanId-required")
+	return await _run("/wars/clans/" + clan_id.uri_encode(), "", normalise_war)
+
+func clan_wars(clan_id: String, _l0: Dictionary = {}) -> Dictionary:
+	if clan_id.strip_edges().is_empty():
+		return TygaZenExtensionTransport.refuse("clanId-required")
+	var _l1: PackedStringArray = []
+	if int(_l0.get("limit", 0)) > 0:
+		_add(_l1, "limit", clampi(int(_l0["limit"]), 1, 20))
+	return await _run("/wars/clans/" + clan_id.uri_encode() + "/history", _qs(_l1), func(d):
+		_list(d, "history")
+		for _l2 in d["history"]:
+			if _l2 is Dictionary:
+				_war_result(_l2)
+				_l2["bracket"] = _war_rows(_l2.get("bracket")) if _l2.get("bracket") is Array else []
+				for _l3 in _l2["bracket"]:
+					_str_or_null(_l3, "movement"))
+
+func clan_war_skirmish(match_id: String, winner_persona_key: String, loser_persona_key: String) -> Dictionary:
+	var _l0 := await _write(HTTPClient.METHOD_POST, "/wars/skirmish",
+		{"matchId": match_id, "winnerPersonaKey": winner_persona_key, "loserPersonaKey": loser_persona_key},
+		["matchId", "winnerPersonaKey", "loserPersonaKey"])
+	if _l0["ok"] and _l0["data"] is Dictionary:
+		var d: Dictionary = _l0["data"]
+		d["counted"] = d.get("counted") == true
+		d["duplicate"] = d.get("duplicate") == true
+		_int(d, "points")
+		_str_or_null(d, "warId")
+		_str_or_null(d, "reason")
+	return _l0
+
+static func normalise_war(d: Dictionary) -> void:
+	var _l0: Dictionary = d["war"] if d.get("war") is Dictionary else {}
+	_str_or_null(_l0, "warId")
+	for _l1 in ["state", "startsAt", "endsAt", "nextStartsAt"]:
+		if not (_l0.get(_l1) is String):
+			_l0[_l1] = ""
+	for _l1 in ["season", "week", "timeLeftMs"]:
+		_int(_l0, _l1)
+	_l0["league"] = _war_league(_l0.get("league"))
+	d["war"] = _l0
+	d["bracket"] = _war_rows(d.get("bracket")) if d.get("bracket") is Array else null
+	if d.get("lastResult") is Dictionary:
+		_war_result(d["lastResult"])
+	else:
+		d["lastResult"] = null
+	_int(d, "skirmishPoints")
+
+static func has_bracket(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("bracket") is Array
+
+static func has_last_result(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("lastResult") is Dictionary
+
+static func _war_league(_l0: Variant) -> Dictionary:
+	var _l1: Dictionary = _l0 if _l0 is Dictionary else {}
+	_int(_l1, "index")
+	if not (_l1.get("name") is String):
+		_l1["name"] = ""
+	return _l1
+
+static func _war_rows(_l0: Array) -> Array:
+	for _l1 in _l0:
+		if _l1 is Dictionary:
+			_l1["crest"] = _crest(_l1.get("crest"))
+			for _l2 in ["warScore", "skirmishPoints", "membersPlayed", "rank"]:
+				_int(_l1, _l2)
+	return _l0
+
+static func _war_result(_l0: Dictionary) -> void:
+	for _l1 in ["season", "week", "rank", "of", "warScore"]:
+		_int(_l0, _l1)
+	_l0["league"] = _war_league(_l0.get("league"))
+	_str_or_null(_l0, "movement")
+	if _l0.has("newLeague"):
+		_l0["newLeague"] = _war_league(_l0["newLeague"]) if _l0["newLeague"] is Dictionary else null
+
+static func _str_or_null(d: Dictionary, _l0: String) -> void:
+	if not (d.get(_l0) is String):
+		d[_l0] = null
 
 static func find(_l0: Dictionary, _l1: String) -> Variant:
 	if _l1.is_empty():

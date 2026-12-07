@@ -58,7 +58,7 @@ static func envelope_of(_l0: Variant) -> Dictionary:
 			_l1 = _l1[_l2]
 			break
 	var _l3 := {}
-	for _l2 in ["labelling", "bandSemantics", "bandBasis", "dialogueGuard"]:
+	for _l2 in ["bandSemantics", "bandBasis", "dialogueGuard"]:
 		_l3[_l2] = str(_l1.get(_l2, ""))
 	return _l3
 
@@ -77,7 +77,7 @@ static func page_of(_l0: Dictionary) -> Dictionary:
 	_l1["pool"] = str(_l2.get("pool", ""))
 	_l1["isSeed"] = _l2.get("isSeed", false) == true
 	var _l3 := envelope_of(_l0["data"])
-	if str(_l3["labelling"]).is_empty():
+	if _l3.values().all(func(v): return str(v).is_empty()):
 		_l3 = envelope_of(_l2)
 	_l1["envelope"] = _l3
 	var _l4: Variant = null
@@ -95,14 +95,14 @@ static func page_of(_l0: Dictionary) -> Dictionary:
 		_l6["isSeed"] = _l1["isSeed"]
 		return _l6
 	var _l7: Array = []
-	for _l8 in _l4:
-		if _l8 is Dictionary:
-			_l7.append(persona_of(_l8, _l1["isSeed"]))
+	for v in _l4:
+		if v is Dictionary:
+			_l7.append(persona_of(v, _l1["isSeed"]))
 	_l1["personas"] = _l7
 	for _l5 in ["nextCursor", "next_cursor", "cursor"]:
-		var _l9 := str(_l2.get(_l5, ""))
-		if not _l9.is_empty():
-			_l1["nextCursor"] = _l9
+		var _l8 := str(_l2.get(_l5, ""))
+		if not _l8.is_empty():
+			_l1["nextCursor"] = _l8
 			break
 	return _l1
 
