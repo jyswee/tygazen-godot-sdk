@@ -810,16 +810,21 @@ static func normalise_war(d: Dictionary) -> void:
 		d["lastResult"] = null
 	_int(d, "skirmishPoints")
 	_int_or_null(d, "skirmishCap")
+	d["onlineKnown"] = d.get("onlineKnown") == true
+	if not d["onlineKnown"] and d["bracket"] is Array:
+		for _l2 in d["bracket"]:
+			if _l2 is Dictionary:
+				_l2["online"] = null
 	if d.get("mine") is Dictionary:
-		var _l2: Dictionary = d["mine"]
-		_str_or_null(_l2, "personaKey")
+		var _l3: Dictionary = d["mine"]
+		_str_or_null(_l3, "personaKey")
 		for _l1 in ["skirmishWins", "skirmishPoints", "skirmishWinsLeft"]:
-			_int(_l2, _l1)
-		if _l2.get("bestRun") is Dictionary:
-			_int(_l2["bestRun"], "score")
-			_str_or_null(_l2["bestRun"], "at")
+			_int(_l3, _l1)
+		if _l3.get("bestRun") is Dictionary:
+			_int(_l3["bestRun"], "score")
+			_str_or_null(_l3["bestRun"], "at")
 		else:
-			_l2["bestRun"] = null
+			_l3["bestRun"] = null
 	else:
 		d["mine"] = null
 
@@ -838,6 +843,15 @@ static func has_mine(_l0: Variant) -> bool:
 static func has_best_run(_l0: Variant) -> bool:
 	return _l0 is Dictionary and _l0.get("bestRun") is Dictionary and not unity_str(_l0["bestRun"].get("at")).is_empty()
 
+static func rivals_online(_l0: Variant, _l1: String) -> int:
+	if not (_l0 is Dictionary and _l0.get("onlineKnown") == true and has_bracket(_l0)):
+		return -1
+	var _l2 := 0
+	for _l3 in _l0["bracket"]:
+		if _l3 is Dictionary and _l3.get("clanId") != _l1 and _l3.get("online") != null:
+			_l2 += int(_l3["online"])
+	return _l2
+
 static func _int_or_null(d: Dictionary, _l0: String) -> void:
 	var _l1: Variant = d.get(_l0)
 	d[_l0] = int(_l1) if _l1 is float or _l1 is int else null
@@ -855,6 +869,7 @@ static func _war_rows(_l0: Array) -> Array:
 			_l1["crest"] = _crest(_l1.get("crest"))
 			for _l2 in ["warScore", "skirmishPoints", "membersPlayed", "rank"]:
 				_int(_l1, _l2)
+			_int_or_null(_l1, "online")
 	return _l0
 
 static func _war_result(_l0: Dictionary) -> void:

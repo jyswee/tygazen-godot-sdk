@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.25.1"
+const VERSION := "0.26.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -98,6 +98,10 @@ class SessionApi:
 		return _z._session.current()
 	func IsGuest() -> bool:
 		return _z._session.is_guest()
+	func LastPlayer() -> TygaZenSession.PlayerRef:
+		return _z._session.last_player()
+	func ForgetLastPlayer() -> void:
+		_z._session.forget_last_player()
 	func SignIn(_l0) -> TygaZenSession.PlayerRef:
 		var p: TygaZenSession.PlayerRef = _l0 if _l0 is TygaZenSession.PlayerRef else TygaZenSession.PlayerRef.from_dict(_l0)
 		if p.persona_key.is_empty():
@@ -313,10 +317,20 @@ class SignupApi:
 		return await _z.Client.claim(str(_l0.get("handle", "")), str(_l0.get("country", "")), str(_l0.get("email", "")),
 			str(_l0.get("dateOfBirth", _l0.get("date_of_birth", ""))), _l2, str(_l0.get("returnUrl", "")),
 			_l3[0], _l3[1])
-	func Resend(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+	func Resend(_l0: String = "", _l1: Dictionary = {}) -> Dictionary:
 		_z._require()
 		var _l2 := _check_of(_l1)
-		return await _z.Client.resend(_l0, _l2[0], _l2[1])
+		if not _l0.is_empty():
+			return await _z.Client.resend(_l0, _l2[0], _l2[1])
+		var _l3: Variant = TygaZenPendingLink.read()
+		if _l3 == null or str(_l3.get("email", "")).is_empty():
+			return TygaZenExtensionTransport.refuse("nothing-pending")
+		var _l4: Dictionary = await _z.Client.resend(_l3["email"], _l2[0], _l2[1])
+		if _l4.get("ok", false) and _l4.get("data") is Dictionary and _l4["data"].get("ok", true) != false:
+			TygaZenPendingLink.save(_l3["login"], _l3["email"], _l3["poll"], _l3["sentTo"])
+		return _l4
+	func CancelPending() -> void:
+		TygaZenPendingLink.clear()
 	func HumanCheck() -> Dictionary:
 		_z._require()
 		return await _z.Client.human_check()
@@ -840,6 +854,8 @@ class ProgressApi:
 		return TygaZenProgressClient.has_mine(_l0)
 	func HasBestRun(_l0: Variant) -> bool:
 		return TygaZenProgressClient.has_best_run(_l0)
+	func RivalsOnline(_l0: Variant, _l1: String) -> int:
+		return TygaZenProgressClient.rivals_online(_l0, _l1)
 	static func ShownName(_l0: Variant) -> String:
 		return TygaZenProgressClient.shown_name(_l0)
 	static func InClan(_l0: Variant) -> bool:
