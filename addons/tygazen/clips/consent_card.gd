@@ -3,7 +3,7 @@ extends CanvasLayer
 
 const TITLE := "GameKlipz"
 const BODY := "This game clips your best moments and posts them to GameKlipz under your name. Anyone can watch and " + \
-	"share them. Turn it off any time in Settings."
+	"share them, and your clips can earn you achievements. Turn it off any time in Settings."
 const YES_TEXT := "Clip my moments"
 const NO_TEXT := "No thanks"
 const YELLOW := Color("#FFD400")
