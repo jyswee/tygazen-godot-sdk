@@ -37,6 +37,9 @@ static func unity_str(_l0: Variant) -> String:
 static func unity_q(_l0: Variant) -> Dictionary:
 	return _l0 if _l0 is Dictionary else {}
 
+static func unity_or(_l0: Variant, d: Variant) -> Variant:
+	return d if _l0 == null else _l0
+
 static func unity_limit(_l0: int) -> int:
 	return DEFAULT_LIMIT if _l0 <= 0 else mini(_l0, 200)
 
@@ -368,8 +371,6 @@ func suspend(persona_key: String, _l0: String, _l1 := "", _l2 := "", by_persona_
 		return TygaZenExtensionTransport.refuse("personaKey-required")
 	if not SUSPENSION_SCOPES.has(_l0):
 		return TygaZenExtensionTransport.refuse("scope-invalid")
-	if not is_future_date(_l1):
-		return TygaZenExtensionTransport.refuse("until-invalid")
 	if _l2.length() > VOID_REASON_MAX:
 		return TygaZenExtensionTransport.refuse("reason-too-long")
 	var _l3 := {"personaKey": persona_key, "scope": _l0, "until": _l1 if not _l1.is_empty() else null}
@@ -585,7 +586,7 @@ func versus_undo(match_id: String, _l0 := "", by_persona_key := "") -> Dictionar
 func versus_ladder(_l0 := 0, _l1 := 0) -> Dictionary:
 	var _l2: PackedStringArray = []
 	if _l0 > 0:
-		_add(_l2, "limit", clampi(_l0, 1, 100))
+		_add(_l2, "limit", _l0)
 	if _l1 > 0:
 		_add(_l2, "offset", _l1)
 	return await _run("/versus/ladder", _qs(_l2), func(d):
@@ -600,7 +601,7 @@ func versus_around(persona_key: String, _l0 := 0) -> Dictionary:
 	var _l1: PackedStringArray = []
 	_add(_l1, "personaKey", persona_key)
 	if _l0 > 0:
-		_add(_l1, "radius", clampi(_l0, 1, 25))
+		_add(_l1, "radius", _l0)
 	return await _run("/versus/ladder/around", _qs(_l1), func(d):
 		_int(d, "count")
 		_list(d, "entries")
