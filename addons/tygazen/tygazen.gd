@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.26.1"
+const VERSION := "0.27.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -19,6 +19,7 @@ var Progress: ProgressApi
 var News: NewsApi
 var Wishlist: WishlistApi
 var Care: CareApi
+var Founders: FoundersApi
 var Rooms: RoomsApi
 var Capture: CaptureApi
 var Speech: SpeechApi
@@ -48,6 +49,7 @@ func _init() -> void:
 	News = NewsApi.new(self)
 	Wishlist = WishlistApi.new(self)
 	Care = CareApi.new(self)
+	Founders = FoundersApi.new(self)
 	Rooms = RoomsApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
@@ -903,6 +905,19 @@ class CareApi:
 		return await TygaZenCareClient.new(_z.Client).get_care(_l0)
 	static func MayWager(_l0: Variant) -> bool:
 		return TygaZenCareClient.may_wager(_l0)
+
+class FoundersApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Of(_l0: String) -> Variant:
+		return await TygaZenFoundersClient.new(_z.Client).of(_l0)
+	func IsFounder(_l0: String) -> bool:
+		return await TygaZenFoundersClient.new(_z.Client).is_founder(_l0)
+	func Standing(_l0: String) -> Variant:
+		return await TygaZenFoundersClient.new(_z.Client).standing(_l0)
+	static func Failed(v: Variant) -> bool:
+		return TygaZenFoundersClient.failed(v)
 
 class RoomsApi:
 	var _z
