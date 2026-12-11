@@ -165,3 +165,83 @@ static func n0(_l0: int) -> String:
 		_l2 = "," + _l1.right(3) + _l2
 		_l1 = _l1.left(_l1.length() - 3)
 	return ("-" if _l0 < 0 else "") + _l1 + _l2
+
+func face_well(_l0: float, _l1: String, _l2 := false) -> Control:
+	var _l3 := Panel.new()
+	_l3.custom_minimum_size = Vector2(_l0, _l0)
+	_l3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l4 := 10.0 if _l2 else _l0 / 2.0
+	_l3.add_theme_stylebox_override("panel", box(style.field, style.panel_stroke, 2, _l4))
+	var _l5 := TextureRect.new()
+	_l5.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l5.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_l5.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l5.offset_left = 2
+	_l5.offset_top = 2
+	_l5.offset_right = -2
+	_l5.offset_bottom = -2
+	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if not _l2:
+		var _l6 := ShaderMaterial.new()
+		_l6.shader = _circle_shader()
+		_l5.material = _l6
+	_l3.add_child(_l5)
+	if not _l1.is_empty():
+		picture(_l1, _l5)
+	return _l3
+
+var _face_circle: Shader
+
+func _circle_shader() -> Shader:
+	if _face_circle == null:
+		_face_circle = Shader.new()
+		_face_circle.code = "shader_type canvas_item;\nvoid fragment() { if (distance(UV, vec2(0.5)) > 0.5) { discard; } }"
+	return _face_circle
+
+var _pictures: Dictionary = {}
+
+func picture(_l0: String, _l1: TextureRect) -> void:
+	if _pictures.has(_l0):
+		_l1.texture = _pictures[_l0]
+		return
+	var _l2 := weakref(_l1)
+	var _l3 := HTTPRequest.new()
+	add_child(_l3)
+	_l3.request_completed.connect(func(res: int, _l4: int, _l5: PackedStringArray, _l6: PackedByteArray) -> void:
+		_l3.queue_free()
+		if res != HTTPRequest.RESULT_SUCCESS or _l4 < 200 or _l4 >= 300:
+			return
+		var _l7 := Image.new()
+		var _l8 := _l7.load_png_from_buffer(_l6)
+		if _l8 != OK:
+			_l8 = _l7.load_jpg_from_buffer(_l6)
+		if _l8 != OK:
+			_l8 = _l7.load_webp_from_buffer(_l6)
+		if _l8 != OK:
+			return
+		var _l9 := ImageTexture.create_from_image(_l7)
+		_pictures[_l0] = _l9
+		var _l10: Variant = _l2.get_ref()
+		if _l10 != null:
+			(_l10 as TextureRect).texture = _l9)
+	if _l3.request(_l0) != OK:
+		_l3.queue_free()
+
+func offline_chip_node(_l0: String, _l1 := "") -> Control:
+	var _l2 := style.role_size(TygaZenTheme.TypeRole.CAPTION, tier)
+	var _l3 := ceilf(_l2 * 1.3) + 8.0
+	var _l4 := PanelContainer.new()
+	if not _l1.is_empty():
+		_l4.name = _l1
+	_l4.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_l4.custom_minimum_size.y = _l3
+	var _l5 := box(style.secondary, style.field_stroke, 1, _l3 / 2.0)
+	_l5.content_margin_left = 13
+	_l5.content_margin_right = 13
+	_l4.add_theme_stylebox_override("panel", _l5)
+	var _l6 := text(_l0, _l2, style.secondary_ink, false, null, true)
+	_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l4.add_child(_l6)
+	return _l4

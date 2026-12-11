@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.28.0"
+const VERSION := "0.29.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -804,6 +804,14 @@ class SafetyApi:
 			_owner = _l0
 			_blocked.assign(TygaZenSafetyClient.blocked_keys(_l1["data"]))
 		return _l1
+	func ShowActions(_l0: TygaZenSafetyTarget, _l1: Callable = Callable(), _l2: TygaZenTheme = null) -> TygaZenSafetySheet:
+		return TygaZenSafetySheet.show_actions(_z, _l0, _l1, _l2)
+	func BuildActions(_l0: Control, _l1: TygaZenSafetyTarget, _l2: Callable = Callable(), _l3: TygaZenTheme = null) -> TygaZenSafetySheet:
+		return TygaZenSafetySheet.build(_l0, _l1, _l2, _l3, _z)
+	func ShowBlockedList(_l0: Callable = Callable(), _l1: Dictionary = {}) -> TygaZenBlockedList:
+		return TygaZenBlockedList.show_list(_z, _l0, _l1)
+	func BuildBlockedList(_l0: Control, _l1: Dictionary = {}) -> TygaZenBlockedList:
+		return TygaZenBlockedList.build(_l0, _l1, _z)
 	func Forget() -> void:
 		_owner = ""
 		_blocked.clear()

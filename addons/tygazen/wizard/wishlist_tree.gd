@@ -73,6 +73,13 @@ var capture: VBoxContainer
 var dash: VBoxContainer
 var goal_count: Label
 var goal_next: Label
+var goal_gate: Label
+var _goal_gate_box: PanelContainer
+var _next_full := ""
+var _blurb_full := ""
+var _count_base := 0
+var _fit_key := ""
+var _blurb_key := ""
 var goal_fill: ColorRect
 var goal_bar: Control
 var plant_label: Label
@@ -197,15 +204,34 @@ func _ready() -> void:
 	_l2.add_theme_constant_override("separation", int(_gap("goal_bar")))
 	goal.add_child(_l2)
 	var _l3 := HBoxContainer.new()
+	_l3.add_theme_constant_override("separation", 8)
 	goal_count = text(_count(0), 13, C("accent"), true, _display_font())
 	goal_count.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	goal_count.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_count_base = goal_count.label_settings.font_size
 	_l3.add_child(goal_count)
+	var _l4 := VBoxContainer.new()
+	_l4.add_theme_constant_override("separation", 4)
+	_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l4.custom_minimum_size.x = 60
 	goal_next = text("", 12, C("dim"))
-	goal_next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	goal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	goal_next.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	goal_next.custom_minimum_size.x = 60
-	_l3.add_child(goal_next)
+	goal_next.mouse_filter = Control.MOUSE_FILTER_PASS
+	_l4.add_child(goal_next)
+	_goal_gate_box = PanelContainer.new()
+	_goal_gate_box.size_flags_horizontal = Control.SIZE_SHRINK_END
+	var _l5 := box(Color(0, 0, 0, 0), C("accent"), 1, 6)
+	_l5.content_margin_left = 7
+	_l5.content_margin_right = 7
+	_l5.content_margin_top = 1
+	_l5.content_margin_bottom = 1
+	_goal_gate_box.add_theme_stylebox_override("panel", _l5)
+	goal_gate = text("", 10, C("accent"), true, _display_font())
+	_goal_gate_box.add_child(goal_gate)
+	_goal_gate_box.visible = false
+	_l4.add_child(_goal_gate_box)
+	_l3.add_child(_l4)
 	_l2.add_child(_l3)
 	goal_bar = Panel.new()
 	goal_bar.custom_minimum_size = Vector2(0, 8)
@@ -221,28 +247,29 @@ func _ready() -> void:
 
 	detail = _box(DETAIL_NAME, 16, _gap("detail_top"), _gap("detail_bottom"))
 	detail.visible = false
-	var _l4 := VBoxContainer.new()
-	_l4.add_theme_constant_override("separation", 0)
-	detail.add_child(_l4)
+	var _l6 := VBoxContainer.new()
+	_l6.add_theme_constant_override("separation", 0)
+	detail.add_child(_l6)
 	detail_badge_box = PanelContainer.new()
 	detail_badge_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	detail_badge = text("", 10, C("accent2"), true)
 	detail_badge_box.add_child(detail_badge)
-	_l4.add_child(detail_badge_box)
+	_l6.add_child(detail_badge_box)
 	detail_kind = text("", 11, C("info"), true, _display_font())
-	_l4.add_child(gap(_gap("badge_kind")))
-	_l4.add_child(detail_kind)
-	_l4.add_child(gap(_gap("kind_name")))
+	_l6.add_child(gap(_gap("badge_kind")))
+	_l6.add_child(detail_kind)
+	_l6.add_child(gap(_gap("kind_name")))
 	detail_name = wrapped(text("", 18, C("accent"), true), false)
-	_l4.add_child(detail_name)
+	_l6.add_child(detail_name)
 	detail_blurb = wrapped(text("", 14, C("text")), false)
+	detail_blurb.mouse_filter = Control.MOUSE_FILTER_PASS
 	_blurb_gap = gap(_gap("name_blurb"))
-	_l4.add_child(_blurb_gap)
-	_l4.add_child(detail_blurb)
+	_l6.add_child(_blurb_gap)
+	_l6.add_child(detail_blurb)
 	detail_meta = _rich(12, C("dim"))
 	_meta_gap = gap(_gap("blurb_meta"))
-	_l4.add_child(_meta_gap)
-	_l4.add_child(detail_meta)
+	_l6.add_child(_meta_gap)
+	_l6.add_child(detail_meta)
 	detail.draw.connect(_detail_edge)
 	add_child(detail)
 
@@ -258,34 +285,34 @@ func _ready() -> void:
 	add_child(crumbs)
 
 	panel = _box(PANEL_NAME, 18, _gap("panel_top"), _gap("panel_bottom"))
-	var _l5 := VBoxContainer.new()
-	_l5.add_theme_constant_override("separation", 0)
-	panel.add_child(_l5)
+	var _l7 := VBoxContainer.new()
+	_l7.add_theme_constant_override("separation", 0)
+	panel.add_child(_l7)
 	capture = VBoxContainer.new()
 	capture.add_theme_constant_override("separation", 0)
-	_l5.add_child(capture)
+	_l7.add_child(capture)
 	capture.add_child(_kicker(_os("kicker", "WISHLIST NOW")))
 	capture.add_child(text(_os("heading", "Plant your vote"), 22, C("accent"), true))
 	capture.add_child(gap(_gap("heading_lead")))
-	var _l6 := not _os("personaKey").is_empty()
-	var _l7 := wrapped(text(_os("memberLead", "You are signed in: one tap and we mail your confirm link to your own address.") if _l6
+	var _l8 := not _os("personaKey").is_empty()
+	var _l9 := wrapped(text(_os("memberLead", "You are signed in: one tap and we mail your confirm link to your own address.") if _l8
 		else _os("lead", "Join the field and be first in. Confirm once, no account needed."), 14, C("dim")), false)
-	capture.add_child(_l7)
+	capture.add_child(_l9)
 	capture.add_child(gap(_gap("lead_plant")))
-	var _l8 := HBoxContainer.new()
-	_l8.add_theme_constant_override("separation", 0)
-	_l8.add_child(text("Planting on: ", 13, C("dim")))
+	var _l10 := HBoxContainer.new()
+	_l10.add_theme_constant_override("separation", 0)
+	_l10.add_child(text("Planting on: ", 13, C("dim")))
 	plant_label = text(_field_word(), 13, C("accent2"), true)
 	plant_label.name = PLANT_NAME
 	plant_label.clip_text = true
 	plant_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l8.add_child(plant_label)
-	capture.add_child(_l8)
+	_l10.add_child(plant_label)
+	capture.add_child(_l10)
 	capture.add_child(gap(_gap("plant_fields")))
 	handle_field = _line_edit(HANDLE_NAME, _noun() + " name (optional)")
 	handle_field.max_length = 24
 	email_field = _line_edit(EMAIL_NAME, "you@example.com")
-	if not _l6:
+	if not _l8:
 		capture.add_child(handle_field)
 		capture.add_child(gap(_gap("field_field")))
 		capture.add_child(email_field)
@@ -296,11 +323,11 @@ func _ready() -> void:
 			email_field.free())
 	submit_button = pill(_os("submit", "Wishlist"), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit, 46.0, 10.0, 0.0)
 	submit_button.name = SUBMIT_NAME
-	var _l9 := MarginContainer.new()
-	_l9.add_theme_constant_override("margin_left", int(_gap("submit_inset")))
-	_l9.add_theme_constant_override("margin_right", int(_gap("submit_inset")))
-	_l9.add_child(submit_button)
-	capture.add_child(_l9)
+	var _l11 := MarginContainer.new()
+	_l11.add_theme_constant_override("margin_left", int(_gap("submit_inset")))
+	_l11.add_theme_constant_override("margin_right", int(_gap("submit_inset")))
+	_l11.add_child(submit_button)
+	capture.add_child(_l11)
 	capture.add_child(gap(_gap("submit_message")))
 	message = wrapped(text("", 13, C("dim")), false)
 	message.name = MESSAGE_NAME
@@ -312,7 +339,7 @@ func _ready() -> void:
 	dash.name = DASH_NAME
 	dash.visible = false
 	dash.add_theme_constant_override("separation", 0)
-	_l5.add_child(dash)
+	_l7.add_child(dash)
 	dash.add_child(_kicker("YOU ARE IN THE FIELD"))
 	pos_label = text("", 20, C("accent"), true, _display_font())
 	dash.add_child(pos_label)
@@ -321,14 +348,14 @@ func _ready() -> void:
 	dash.add_child(gap(10))
 	dash.add_child(wrapped(text("Grow your branch. Every %s you recruit sprouts under you." % _lower(), 13, C("dim")), false))
 	dash.add_child(gap(8))
-	var _l10 := HBoxContainer.new()
+	var _l12 := HBoxContainer.new()
 	share_field = _line_edit("tz-wishlist-share", "")
 	share_field.editable = false
 	share_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l10.add_child(share_field)
-	var _l11 := pill("Copy", C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
-	_l10.add_child(_l11)
-	dash.add_child(_l10)
+	_l12.add_child(share_field)
+	var _l13 := pill("Copy", C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
+	_l12.add_child(_l13)
+	dash.add_child(_l12)
 	dash.add_child(gap(8))
 	branch_label = _rich(13, C("dim"))
 	dash.add_child(branch_label)
@@ -336,10 +363,10 @@ func _ready() -> void:
 
 	if full_screen:
 		close_button = pill(_os("close", "Close"), C("panel"), C("text"), C("line"), 14, close, 40.0, 20.0, 1.0)
-		for _l12 in ["normal", "hover", "pressed", "focus", "disabled"]:
-			var _l13 := close_button.get_theme_stylebox(_l12) as StyleBoxFlat
-			_l13.content_margin_left = _gap("close_pad")
-			_l13.content_margin_right = _gap("close_pad")
+		for _l14 in ["normal", "hover", "pressed", "focus", "disabled"]:
+			var _l15 := close_button.get_theme_stylebox(_l14) as StyleBoxFlat
+			_l15.content_margin_left = _gap("close_pad")
+			_l15.content_margin_right = _gap("close_pad")
 		close_button.name = CLOSE_NAME
 		close_button.add_theme_font_override("font", font_of(_body_font(), false))
 		close_button.position = Vector2(_gap("close_left"), _gap("close_top"))
@@ -408,14 +435,17 @@ func _place_panels() -> void:
 	goal.position = Vector2(_l4, 12)
 	goal.size = Vector2(_l3, goal.get_combined_minimum_size().y)
 	var _l5 := (_l0 - 24.0) if _l2 else 300.0
-	detail.size = Vector2(_l5, 0)
-	detail.position = Vector2(12, 112 if _l2 else 96)
-	detail.size = Vector2(_l5, detail.get_combined_minimum_size().y)
+	_fit_goal(_l2)
+	goal.size = Vector2(_l3, goal.get_combined_minimum_size().y)
 	var _l6 := (_l0 - 24.0) if _l2 else 360.0
 	panel.size = Vector2(_l6, 0)
 	var _l7 := panel.get_combined_minimum_size().y
 	panel.size = Vector2(_l6, _l7)
 	panel.position = Vector2(_l0 - 12 - _l6, _l1 - 12 - _l7)
+	detail.size = Vector2(_l5, 0)
+	detail.position = Vector2(12, goal.position.y + goal.size.y + 12.0)
+	_fit_detail(_l2, panel.position.y)
+	detail.size = Vector2(_l5, detail.get_combined_minimum_size().y)
 	crumbs.visible = not _l2 and ROOT != null
 	if crumbs.visible:
 		var _l8 := crumbs_row.get_combined_minimum_size()
@@ -943,7 +973,10 @@ func _render_detail(_l0: TreeNode) -> void:
 		return
 	detail_kind.text = _kind_label(_l0.kind)
 	detail_name.text = _l0.name
+	_blurb_full = _l0.blurb
+	_blurb_key = ""
 	detail_blurb.text = _l0.blurb
+	detail_blurb.tooltip_text = _l0.blurb
 	detail_blurb.visible = not _l0.blurb.is_empty()
 	_blurb_gap.visible = detail_blurb.visible
 	_meta_gap.custom_minimum_size.y = _gap("blurb_meta") if detail_blurb.visible else _gap("name_meta")
@@ -1024,11 +1057,89 @@ func _paint_goal(t: Variant) -> void:
 	_goal_ratio = minf(1.0, float(_l0) / _l1) if _l1 > 0 else 0.0
 	goal_fill.size = Vector2(goal_bar.size.x * _goal_ratio, 8)
 	var _l2: Variant = t.get("next")
+	var _l3 := ""
 	if _l2 is Dictionary and _l2.get("reward") is String and not _l2["reward"].is_empty():
-		var _l3 := str(_l2["gate"]) if _l2.get("gate") is String else ""
-		goal_next.text = "Next: %s at %s%s" % [_l2["reward"], n0(int(_l2.get("at", 0))), ("" if _l3.is_empty() else "  [" + _l3 + "]")]
+		_l3 = str(_l2["gate"]) if _l2.get("gate") is String else ""
+		_next_full = "Next: %s at %s" % [_l2["reward"], n0(int(_l2.get("at", 0)))]
 	else:
-		goal_next.text = "All milestones unlocked!"
+		_next_full = "All milestones unlocked!"
+	goal_next.text = _next_full
+	goal_next.tooltip_text = _next_full
+	goal_gate.text = _l3
+	_goal_gate_box.visible = not _l3.is_empty()
+	goal_count.label_settings.font_size = _count_base
+	_fit_key = ""
+
+func _fit_goal(_l0: bool) -> void:
+	var _l1 := goal.get_theme_stylebox("panel")
+	var _l2 := goal.size.x - _l1.content_margin_left - _l1.content_margin_right
+	var key := "%s|%s|%d|%s" % [_next_full, goal_count.text, roundi(_l2), _l0]
+	if key == _fit_key or _l2 <= 0:
+		return
+	_fit_key = key
+	var _l3 := goal_count.label_settings
+	var _l4 := ceili(style.min_text(tier))
+	_l3.font_size = _count_base
+	while _l3.font_size > _l4 and goal_count.get_minimum_size().x > _l2 * 0.5:
+		_l3.font_size -= 1
+		_l3.line_spacing = roundf(LINE_PITCH_EM * _l3.font_size) - _l3.font.get_height(_l3.font_size)
+	var _l5 := _l2 - goal_count.get_minimum_size().x - 8.0
+	goal_next.text = _clamp_lines(goal_next, _next_full, _l5, 2) if _l0 else _next_full
+
+static func _clamp_lines(_l0: Label, _l1: String, _l2: float, _l3: int) -> String:
+	var _l4 := _height_of(_l0, "\n".join(PackedStringArray(range(_l3).map(func(_i) -> String: return "Next:"))), _l2) + 0.5
+	return _clamp_height(_l0, _l1, _l2, _l4)
+
+static func _clamp_height(_l0: Label, _l1: String, _l2: float, _l3: float) -> String:
+	if _l1.is_empty() or _height_of(_l0, _l1, _l2) <= _l3:
+		return _l1
+	var _l4 := 0
+	var _l5 := _l1.length()
+	while _l4 < _l5:
+		var _l6 := (_l4 + _l5 + 1) / 2
+		if _height_of(_l0, _l1.left(_l6).strip_edges(false, true) + "…", _l2) <= _l3:
+			_l4 = _l6
+		else:
+			_l5 = _l6 - 1
+	return _l1.left(_l4).strip_edges(false, true) + "…" if _l4 > 0 else ""
+
+static func _height_of(_l0: Label, _l1: String, _l2: float) -> float:
+	var _l3 := _l0.label_settings
+	var _l4 := TextParagraph.new()
+	_l4.width = maxf(1.0, _l2)
+	_l4.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	_l4.add_string(_l1, _l3.font, _l3.font_size)
+	var _l5 := _l4.get_line_count()
+	var _l6 := 0.0
+	for _l7 in _l5:
+		_l6 += _l4.get_line_size(_l7).y
+	return _l6 + _l3.line_spacing * maxf(0, _l5 - 1)
+
+func _fit_detail(_l0: bool, _l1: float) -> void:
+	if not detail.visible or _blurb_full.is_empty() or not detail_blurb.visible:
+		return
+	var _l2 := detail.get_theme_stylebox("panel")
+	var _l3 := detail.size.x - _l2.content_margin_left - _l2.content_margin_right
+	var key := "%s|%d|%d|%d|%s" % [_blurb_full, roundi(_l3), roundi(_l1), roundi(detail.position.y), _l0]
+	if key == _blurb_key:
+		return
+	_blurb_key = key
+	if not _l0:
+		detail_blurb.text = _blurb_full
+		return
+	detail_blurb.text = _blurb_full
+	var _l4 := _height_of(detail_blurb, _blurb_full, _l3)
+	var _l5 := detail.get_combined_minimum_size().y - detail_blurb.get_minimum_size().y
+	if detail_blurb.get_minimum_size().y <= 0:
+		_l5 = detail.get_combined_minimum_size().y - _l4
+	var _l6 := _l1 - 12.0 - detail.position.y - _l5
+	detail_blurb.text = _clamp_height(detail_blurb, _blurb_full, _l3, _l6)
+
+func goal_bottom_and_detail_top() -> Vector2:
+	return Vector2(goal.position.y + goal.size.y, detail.position.y)
+
+func detail_bottom_and_signup_top() -> Vector2:
+	return Vector2(detail.position.y + detail.size.y, panel.position.y)
 
 func _count(_l0: int) -> String:
 	return "%s %s%s" % [n0(_l0), _lower(), "" if _l0 == 1 else "s"]

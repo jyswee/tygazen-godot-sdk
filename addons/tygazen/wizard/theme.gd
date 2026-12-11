@@ -65,6 +65,8 @@ var words: Callable = Callable()
 
 @export_group("Field states")
 @export var field_error := Color("c62828")
+@export var danger := Color("c62828")
+@export var danger_ink := Color.WHITE
 
 @export_group("Motion")
 @export var reduced_motion := false
@@ -158,6 +160,8 @@ func legible() -> TygaZenTheme:
 	_l0.field_ink = readable(field_ink, 4.5, [field])
 	_l0.accent_ink = readable(accent_ink, 4.5, [accent])
 	_l0.secondary_ink = readable(secondary_ink, 4.5, [secondary])
+	_l0.danger_ink = readable(danger_ink, 4.5, [danger])
+	_l0.field_error = readable(field_error, 4.5, [panel])
 	return _l0
 
 static func text_tier_for(_l0: int, _l1: int, _l2: float, _l3: bool) -> int:
