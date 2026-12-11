@@ -458,6 +458,8 @@ func choose_body(_l0: String, _l1: String) -> void:
 
 func _show_chosen(_l0: int) -> void:
 	for _l1 in 2:
+		if not is_inside_tree():
+			return
 		await get_tree().process_frame
 	if _l0 >= 0 and tile_scroll != null and tile_scroll.is_inside_tree():
 		var _l2 := int(_l0 / grid.columns)

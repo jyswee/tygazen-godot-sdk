@@ -106,9 +106,10 @@ func claim(_l0: String, _l1: String, _l2: String, _l3: String, _l4: String,
 	_l5 += _extras(return_url, check_token, check_answer) + "}"
 	return await _http_post("/auth/join/claim", _l5)
 
-func resend(_l0: String, _l1 := "", _l2 := "") -> Dictionary:
+func resend(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:
+	var _l4 := "" if _l3.is_empty() else ",\"resendPass\":\"" + _esc(_l3) + "\""
 	return await _http_post("/auth/join/resend",
-		"{\"email\":\"" + _esc(_l0) + "\"" + _extras("", _l1, _l2, false) + "}")
+		"{\"email\":\"" + _esc(_l0) + "\"" + _extras("", _l1, _l2, false) + _l4 + "}")
 
 func login(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:
 	return await _http_post("/auth/join/login",

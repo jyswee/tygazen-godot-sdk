@@ -25,10 +25,13 @@ extends Resource
 
 @export_group("Extensions (com.tygazen 0.4.0+)")
 @export var graph_proxy_url := ""
+@export var safety_proxy_url := ""
 @export var progress_proxy_url := ""
 @export var news_proxy_url := ""
 @export var care_proxy_url := ""
 @export var rooms_proxy_url := ""
+@export var title_proxy_url := ""
+@export var founders_proxy_url := ""
 @export var presence_channel_prefix := ""
 
 @export_group("Sign-in handoff")

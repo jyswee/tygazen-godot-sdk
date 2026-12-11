@@ -76,6 +76,10 @@ static func load_draft(_l0: String = LOOK_FILE) -> Dictionary:
 	return {"recipe": _l1.recipe, "kind": _l4 if is_kind(_l4) else FACE_2D, "bodies": _l3,
 		"body": _l3.get(VOXEL, {}) if _l3.get(VOXEL) is Dictionary else {}}
 
+static func clear_draft(_l0: String = LOOK_FILE) -> void:
+	if FileAccess.file_exists(_l0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_l0))
+
 static func save_draft(_l0: Dictionary, _l1: Dictionary, _l2: String = FACE_2D, _l3: String = LOOK_FILE) -> bool:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(_l3.get_base_dir()))
 	var _l4 := FileAccess.open(_l3, FileAccess.WRITE)

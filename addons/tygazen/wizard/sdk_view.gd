@@ -1,0 +1,167 @@
+class_name TygaZenSdkView
+extends Control
+
+var z: Node
+var opts: Dictionary = {}
+var style: TygaZenTheme
+var tier := TygaZenTheme.TextTier.DESKTOP
+var full_screen := false
+var on_close: Callable = Callable()
+var _layer: CanvasLayer
+var _fit_size := Vector2.ZERO
+
+static func host(_l0: TygaZenSdkView, _l1: Node, _l2: String) -> TygaZenSdkView:
+	var _l3 := CanvasLayer.new()
+	_l3.name = _l2
+	_l3.layer = 100
+	_l0.full_screen = true
+	_l0._layer = _l3
+	_l3.add_child(_l0)
+	_l1.add_child(_l3)
+	return _l0
+
+func _facade() -> Node:
+	if z != null and is_instance_valid(z):
+		return z
+	var _l0 := Engine.get_main_loop() as SceneTree
+	return _l0.root.get_node_or_null("TygaZen") if _l0 != null else null
+
+func _enter_tree() -> void:
+	var _l0 := _facade()
+	style = _l0.Style if _l0 != null and _l0.get("Style") != null else TygaZenTheme.default_theme()
+	if full_screen:
+		mouse_filter = Control.MOUSE_FILTER_STOP
+		get_viewport().size_changed.connect(_fit)
+		_fit()
+	else:
+		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var _l1 := get_viewport().get_visible_rect().size
+	tier = TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), DisplayServer.screen_get_dpi(), OS.has_feature("mobile"))
+
+func _fit() -> void:
+	var _l0 := get_viewport().get_visible_rect().size
+	var _l1 := maxf(1.0, _l0.x)
+	var _l2 := maxf(1.0, _l0.y)
+	var _l3 := _l2 / 800.0 if _l1 > _l2 else sqrt((_l1 / 390.0) * (_l2 / 844.0))
+	position = Vector2.ZERO
+	scale = Vector2(_l3, _l3)
+	size = _l0 / _l3
+	_fit_size = _l0
+
+func close() -> void:
+	var _l0 := on_close
+	on_close = Callable()
+	if _layer != null and is_instance_valid(_layer):
+		_layer.queue_free()
+	else:
+		queue_free()
+	if _l0.is_valid():
+		_l0.call()
+
+func _o(_l0: String, _l1: Variant = null) -> Variant:
+	var _l2: Variant = opts.get(_l0)
+	return _l1 if _l2 == null or (_l2 is String and _l2.is_empty() and _l1 is String) else _l2
+
+func _os(_l0: String, _l1 := "") -> String:
+	var _l2: Variant = opts.get(_l0)
+	return str(_l2) if _l2 != null and str(_l2) != "" else _l1
+
+func _c(_l0: String, _l1: Color) -> Color:
+	var _l2: Variant = opts.get("colors")
+	if _l2 is Dictionary and _l2.has(_l0):
+		var _l3: Variant = _l2[_l0]
+		if _l3 is Color:
+			return _l3
+		if _l3 is String and Color.html_is_valid(_l3):
+			return Color.html(_l3)
+	return _l1
+
+func _display_font() -> Font:
+	var _l0: Variant = opts.get("displayFont")
+	return _l0 if _l0 is Font else (style.display if style != null else null)
+
+func _body_font() -> Font:
+	var _l0: Variant = opts.get("bodyFont")
+	return _l0 if _l0 is Font else (style.body if style != null else null)
+
+const BOLD_SPACING_EM := 0.07
+const LINE_PITCH_EM := 1.2
+
+static func font_of(_l0: Font, _l1: bool, _l2 := 0) -> FontVariation:
+	var _l3 := FontVariation.new()
+	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
+	if _l1:
+		_l3.variation_embolden = 0.6
+		if _l2 > 0:
+			_l3.spacing_glyph = roundi(BOLD_SPACING_EM * _l2)
+	return _l3
+
+func text(_l0: String, _l1: float, _l2: Color, _l3 := false, _l4: Font = null, _l5 := false) -> Label:
+	var _l6 := Label.new()
+	_l6.text = _l0
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l7 := LabelSettings.new()
+	_l7.font_size = roundi(_l1) if _l5 else style.text_size(_l1, tier)
+	_l7.font_color = _l2
+	_l7.font = font_of(_l4 if _l4 != null else _body_font(), _l3, _l7.font_size)
+	_l7.line_spacing = roundf(LINE_PITCH_EM * _l7.font_size) - _l7.font.get_height(_l7.font_size)
+	_l6.label_settings = _l7
+	return _l6
+
+static func wrapped(_l0: Label, _l1 := true) -> Label:
+	_l0.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if _l1:
+		_l0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return _l0
+
+static func box(_l0: Color, _l1: Color, _l2: float, _l3: float) -> StyleBoxFlat:
+	var _l4 := StyleBoxFlat.new()
+	_l4.bg_color = _l0
+	_l4.border_color = _l1
+	_l4.set_border_width_all(roundi(_l2))
+	_l4.set_corner_radius_all(roundi(_l3))
+	_l4.anti_aliasing = true
+	return _l4
+
+func pill(_l0: String, _l1: Color, _l2: Color, _l3: Color, _l4: float, _l5: Callable, _l6 := 44.0,
+		radius := 22.0, edge_w := 1.0) -> Button:
+	var _l7 := Button.new()
+	_l7.text = _l0
+	_l7.focus_mode = Control.FOCUS_NONE
+	_l7.custom_minimum_size = Vector2(0, _l6)
+	for _l8 in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var _l9 := box(_l1 if _l8 != "hover" else _l1.lerp(_l2, 0.08), _l3, edge_w, radius)
+		_l9.content_margin_left = 22
+		_l9.content_margin_right = 22
+		_l7.add_theme_stylebox_override(_l8, _l9)
+	for _l10 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_l7.add_theme_color_override(_l10, _l2)
+	_l7.add_theme_color_override("font_disabled_color", Color(_l2, _l2.a * 0.5))
+	_l7.add_theme_font_override("font", font_of(_body_font(), true, style.text_size(_l4, tier)))
+	_l7.add_theme_font_size_override("font_size", style.text_size(_l4, tier))
+	if _l5.is_valid():
+		_l7.pressed.connect(_l5)
+	return _l7
+
+func _layout_table() -> Dictionary:
+	return {}
+
+func _gap(_l0: String) -> float:
+	var _l1: Variant = opts.get("layout")
+	if _l1 is Dictionary and (_l1 as Dictionary).has(_l0):
+		return float(_l1[_l0])
+	return float(_layout_table()[_l0])
+
+static func gap(_l0: float) -> Control:
+	var _l1 := Control.new()
+	_l1.custom_minimum_size = Vector2(0, _l0)
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return _l1
+
+static func n0(_l0: int) -> String:
+	var _l1 := str(absi(_l0))
+	var _l2 := ""
+	while _l1.length() > 3:
+		_l2 = "," + _l1.right(3) + _l2
+		_l1 = _l1.left(_l1.length() - 3)
+	return ("-" if _l0 < 0 else "") + _l1 + _l2

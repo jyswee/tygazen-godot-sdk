@@ -16,12 +16,17 @@ extends Resource
 
 @export_group("Text")
 @export var ink := Color("121212")
-@export var heading := Color("e30f2e")
-@export var muted := Color("8a8a8a")
+@export var heading := Color("d10d2b")
+@export var muted := Color("666666")
 @export var upper_headings := false
 @export var text_shadow := false
 @export var display: Font
 @export var body: Font
+
+@export_group("Text floor")
+@export var min_text_phone := 14.0
+@export var min_text_tablet := 18.0
+@export var min_text_desktop := 20.0
 
 @export_group("Buttons")
 @export var accent := Color("e30f2e")
@@ -59,9 +64,23 @@ var words: Callable = Callable()
 @export var sound_bus := &"Master"
 
 @export_group("Field states")
-@export var field_error := Color("ff5a5a")
+@export var field_error := Color("c62828")
+
+@export_group("Motion")
+@export var reduced_motion := false
 
 var board_row: Callable = Callable()
+
+var board_neighbours: Callable = Callable()
+
+enum TextTier { PHONE, TABLET, DESKTOP }
+enum TypeRole { TITLE, HEADING, BODY, CAPTION, BUTTON }
+
+const ROLE_SIZES := [
+	[22, 17, 14, 14, 16],
+	[28, 22, 18, 18, 20],
+	[30, 24, 20, 20, 22],
+]
 
 static func default_theme() -> TygaZenTheme:
 	return TygaZenTheme.new()
@@ -71,6 +90,85 @@ func word(_l0: String) -> String:
 		return _l0
 	var _l1: Variant = words.call(_l0)
 	return _l0 if _l1 == null or str(_l1).is_empty() else str(_l1)
+
+func min_text(_l0: int) -> float:
+	var _l1 := min_text_phone if _l0 == TextTier.PHONE else (min_text_tablet if _l0 == TextTier.TABLET else min_text_desktop)
+	return maxf(1.0, _l1)
+
+func text_size(_l0: float, _l1: int) -> int:
+	return maxi(roundi(_l0), ceili(min_text(_l1)))
+
+static func _default_floor(_l0: int) -> float:
+	return 14.0 if _l0 == TextTier.PHONE else (18.0 if _l0 == TextTier.TABLET else 20.0)
+
+func role_size(_l0: int, _l1: int) -> int:
+	var _l2 := maxf(1.0, min_text(_l1) / _default_floor(_l1))
+	return maxi(roundi(ROLE_SIZES[_l1][_l0] * _l2), ceili(min_text(_l1)))
+
+static func line_height(_l0: int) -> float:
+	return 1.15 if _l0 in [TypeRole.TITLE, TypeRole.HEADING, TypeRole.BUTTON] else 1.3
+
+static func luminance(_l0: Color) -> float:
+	return 0.2126 * _lin(_l0.r) + 0.7152 * _lin(_l0.g) + 0.0722 * _lin(_l0.b)
+
+static func _lin(_l0: float) -> float:
+	return _l0 / 12.92 if _l0 <= 0.03928 else pow((_l0 + 0.055) / 1.055, 2.4)
+
+static func contrast(_l0: Color, _l1: Color) -> float:
+	var _l2 := luminance(_l0)
+	var _l3 := luminance(_l1)
+	return (maxf(_l2, _l3) + 0.05) / (minf(_l2, _l3) + 0.05)
+
+static func readable(_l0: Color, _l1: float, _l2: Array) -> Color:
+	if _l2.is_empty() or _worst(_l0, _l2) >= _l1:
+		return _l0
+	var _l3 := _l0
+	var _l4 := _worst(_l0, _l2)
+	var _l5 := 1 << 30
+	for _l6 in [Color.WHITE, Color.BLACK]:
+		for _l7 in range(1, 21):
+			var _l8 := _l0.lerp(_l6, _l7 / 20.0)
+			_l8.a = _l0.a
+			var _l9 := _worst(_l8, _l2)
+			if _l9 >= _l1:
+				if _l4 < _l1 or _l7 < _l5:
+					_l3 = _l8
+					_l4 = _l9
+					_l5 = _l7
+				break
+			if _l4 < _l1 and _l9 > _l4:
+				_l3 = _l8
+				_l4 = _l9
+	return _l3
+
+static func _worst(_l0: Color, _l1: Array) -> float:
+	var _l2 := 21.0
+	for _l3 in _l1:
+		_l2 = minf(_l2, contrast(_l0, _l3))
+	return _l2
+
+func legible() -> TygaZenTheme:
+	var _l0: TygaZenTheme = duplicate(false)
+	for _l1 in get_property_list():
+		if int(_l1["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			_l0.set(_l1["name"], get(_l1["name"]))
+	_l0.ink = readable(ink, 4.5, [panel, field])
+	_l0.heading = readable(heading, 4.5, [panel, field])
+	_l0.muted = readable(muted, 4.5, [panel, field])
+	_l0.field_ink = readable(field_ink, 4.5, [field])
+	_l0.accent_ink = readable(accent_ink, 4.5, [accent])
+	_l0.secondary_ink = readable(secondary_ink, 4.5, [secondary])
+	return _l0
+
+static func text_tier_for(_l0: int, _l1: int, _l2: float, _l3: bool) -> int:
+	var _l4 := float(mini(maxi(1, _l0), maxi(1, _l1)))
+	if _l3 and _l2 > 0.0:
+		return TextTier.PHONE if _l4 * 160.0 / _l2 < 600.0 else TextTier.TABLET
+	if _l4 < 600.0:
+		return TextTier.PHONE
+	if _l4 < 800.0 or _l3:
+		return TextTier.TABLET
+	return TextTier.DESKTOP
 
 static func darken(_l0: Color, _l1: float) -> Color:
 	return Color(_l0.r * (1.0 - _l1), _l0.g * (1.0 - _l1), _l0.b * (1.0 - _l1), _l0.a)

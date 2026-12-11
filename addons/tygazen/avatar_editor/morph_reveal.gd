@@ -7,7 +7,7 @@ const T_SWAP := 3.15
 const T_WAVE := 3.2
 const FLIGHT := 0.3
 const POP_VOX := 2.5
-const SWING_DEG := 35.0
+const TURN_DEG := 360.0
 
 var voxels: Array = []
 var vm := 0.05
@@ -99,12 +99,12 @@ static func phase(_l0: float) -> String:
 	return "you" if _l0 < T_YOU else ("cubes" if _l0 < T_SWAP else "body")
 
 static func yaw_at(_l0: float) -> float:
-	if _l0 < T_YOU or _l0 >= T_WAVE:
+	if _l0 < T_YOU:
 		return 0.0
-	if _l0 <= T_DEPTH_END:
-		var _l1 := (_l0 - T_YOU) / (T_DEPTH_END - T_YOU)
-		return SWING_DEG * (_l1 * _l1 * (3.0 - 2.0 * _l1))
-	return SWING_DEG * (1.0 - (_l0 - T_DEPTH_END) / (T_WAVE - T_DEPTH_END))
+	if _l0 >= T_WAVE:
+		return TURN_DEG
+	var _l1 := (_l0 - T_YOU) / (T_WAVE - T_YOU)
+	return TURN_DEG * (_l1 * _l1 * (3.0 - 2.0 * _l1))
 
 func play() -> void:
 	if reduced_motion:

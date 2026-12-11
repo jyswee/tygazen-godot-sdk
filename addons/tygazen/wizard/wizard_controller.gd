@@ -46,6 +46,7 @@ var code := ""
 var via_code := false
 var claimed_email := ""
 var claim_poll := ""
+var resend_pass := ""
 
 var check_token := ""
 var check_question := ""
@@ -80,7 +81,8 @@ func has_check_answer() -> bool:
 	return not check_token.is_empty() and not check_answer.is_empty()
 
 func check_problem() -> String:
-	if check_required and not check_token.is_empty() and check_answer.is_empty():
+	if check_required and not check_token.is_empty() and check_answer.is_empty() \
+			and not (step == Step.INBOX and not resend_pass.is_empty()):
 		return "Answer the question first"
 	return ""
 var sent_to := ""
@@ -288,11 +290,19 @@ func start_join() -> void:
 	_touch()
 
 func login_problem() -> String:
-	var _l0 := email.strip_edges()
-	var _l1 := _l0.find("@")
-	if _l0.is_empty() or _l1 < 1 or _l0.rfind(".") < _l1:
-		return "Enter a valid email"
+	if not is_email_or_handle(email):
+		return "Enter your email or your handle"
 	return check_problem()
+
+static func is_email_or_handle(_l0: String) -> bool:
+	_l0 = _l0.strip_edges()
+	if _l0.is_empty():
+		return false
+	var _l1 := _l0.find("@")
+	if _l1 > 0:
+		return _l0.rfind(".") > _l1 and _l0.find(" ") < 0
+	var _l2 := RegEx.create_from_string("^@?[A-Za-z0-9_]{3,20}$")
+	return _l2.search(_l0) != null
 
 func login_valid() -> bool:
 	return login_problem().is_empty()
@@ -330,11 +340,12 @@ func sent_magic_link() -> void:
 	_touch()
 
 func different_email() -> void:
+	resend_pass = ""
 	step = Step.LOGIN if logging_in else Step.CLAIM
 	_touch()
 
-func claimed() -> void:
-	step = Step.REVEAL if is_3d() and not via_code else Step.DONE
+func claimed(_l0 := false) -> void:
+	step = Step.REVEAL if is_3d() and not (via_code or _l0) and not logging_in else Step.DONE
 	_touch()
 
 func start_code() -> void:

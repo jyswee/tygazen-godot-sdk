@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.27.0"
+const VERSION := "0.28.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -20,7 +20,9 @@ var News: NewsApi
 var Wishlist: WishlistApi
 var Care: CareApi
 var Founders: FoundersApi
+var Title: TitleApi
 var Rooms: RoomsApi
+var Safety: SafetyApi
 var Capture: CaptureApi
 var Speech: SpeechApi
 
@@ -50,11 +52,17 @@ func _init() -> void:
 	Wishlist = WishlistApi.new(self)
 	Care = CareApi.new(self)
 	Founders = FoundersApi.new(self)
+	Title = TitleApi.new(self)
 	Rooms = RoomsApi.new(self)
+	Safety = SafetyApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
 
 func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
+	if not _session.signed_out.is_connected(_forget_member_on_device):
+		_session.signed_out.connect(_forget_member_on_device)
+	if not signed_in.is_connected(_read_blocks_on_sign_in):
+		signed_in.connect(_read_blocks_on_sign_in)
 	Config = _l0
 	Client = TygaZenGameCenterClient.new(_l0, self)
 	Style = _l1 if _l1 != null else TygaZenTheme.default_theme()
@@ -73,6 +81,16 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 		if not _clips.start(_l0, _player_token):
 			_clips.queue_free()
 			_clips = null
+
+func _forget_member_on_device(_l0 = null) -> void:
+	TygaZenWizardScreen.clear_my_face()
+	TygaZenAvatarLook.clear_draft()
+	Safety.Forget()
+
+func _read_blocks_on_sign_in(p = null) -> void:
+	if Config != null and not Config.safety_proxy_url.strip_edges().is_empty() and p != null \
+			and not str(p.persona_key).is_empty():
+		Safety.Refresh()
 
 func SetPlayerToken(_l0: Variant) -> void:
 	if _l0 is Callable:
@@ -248,10 +266,24 @@ class SignupApi:
 		return _l1
 	func Edit(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
+		var p = _z._session.current()
 		var _l1: TygaZenPixelConfig = _z.Avatar.MineConfig()
+		if _l1 == null and p != null and not str(p.handle).is_empty():
+			_edit_from_hub(p, _l0)
+			return null
 		var _l2 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
 		_wire(_l2)
 		return _l2
+	func _edit_from_hub(p, _l0: Callable) -> void:
+		var _l1: TygaZenPixelConfig = await _z.Avatar._fetch_my_face(p)
+		if _l1 == null:
+			push_warning("[TygaZen] Signup.Edit: could not read " + str(p.handle) + "'s face from the game center (" \
+				+ str(_z.Client.last_result.get("error", "no answer")) + ").")
+			if _l0.is_valid():
+				_l0.call(null)
+			return
+		var _l2 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		_wire(_l2)
 	func PasteCode(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
 		var _l1 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
@@ -266,6 +298,10 @@ class SignupApi:
 		return _l1
 	func Pending() -> bool:
 		return TygaZenPendingLink.read() != null
+	func SignedInAs() -> Variant:
+		var p = _z._session.current()
+		return TygaZenWizardScreen.signed_in_as(p.persona_key) if p != null else null
+	const ACCOUNT_DELETE_URL := "https://tygazen.com/account/delete"
 	func PendingSentTo() -> Variant:
 		var _l0: Variant = TygaZenPendingLink.read()
 		return _l0["sentTo"] if _l0 != null else null
@@ -283,6 +319,7 @@ class SignupApi:
 			_z.Events.Emit("faceChanged", h))
 		_l0.signed_in.connect(func(p) -> void: _z.Events.Emit("signedIn", p))
 		_l0.sign_in_code.connect(func(p, _l1: String) -> void: _z.Events.Emit("signInCode", p, _l1))
+		_l0.prime_my_face = func(p) -> void: _z.Avatar._fetch_my_face(p)
 	func Mount(_l0: Control) -> TygaZenSignupBuilder:
 		_z._require()
 		return TygaZenSignupBuilder.new(_z, _l0)
@@ -396,9 +433,10 @@ class AvatarApi:
 	func PlaceholderConfig() -> TygaZenPixelConfig:
 		return TygaZenPixelArtRenderer.placeholder_config()
 	func Mine() -> Texture2D:
-		if _z._session.current() == null:
+		var p = _z._session.current()
+		if p == null:
 			return null
-		var _l0 := TygaZenWizardScreen.load_my_face()
+		var _l0 := TygaZenWizardScreen.load_my_face(p.persona_key)
 		if _l0.is_empty():
 			return null
 		if _mine == null or _l0 != _mine_json:
@@ -406,8 +444,22 @@ class AvatarApi:
 			_mine_json = _l0
 		return _mine
 	func MineConfig() -> TygaZenPixelConfig:
-		var _l0 := TygaZenWizardScreen.load_my_face()
+		var p = _z._session.current()
+		var _l0 := TygaZenWizardScreen.load_my_face(p.persona_key if p != null else "*")
 		return null if _l0.is_empty() else TygaZenPixelConfig.parse(_l0)
+	func _fetch_my_face(p) -> TygaZenPixelConfig:
+		if _z.Client == null or p == null or str(p.handle).is_empty():
+			return null
+		var _l0: Dictionary = await _z.Client.face(str(p.handle))
+		var _l1: Variant = _l0.get("face")
+		var _l2 := ""
+		if _l0["ok"] and _l1 is Dictionary and _l1.get("avatar") is Dictionary:
+			_l2 = str(_l1["avatar"].get("configJson", "")) if _l1["avatar"].get("configJson") != null else ""
+		if _l2.is_empty():
+			return null
+		TygaZenWizardScreen.save_my_face(_l2, p.persona_key)
+		_mine = null
+		return TygaZenPixelConfig.parse(_l2)
 	func ByPersonaKey(_l0: String, _l1: int = 256) -> Dictionary:
 		var _l2 := {"state": ERROR, "texture": null, "block": null, "status": 0, "error": ""}
 		if _z.Config == null or _z.Config.base_url().is_empty():
@@ -716,6 +768,62 @@ class GraphApi:
 	static func HasMore(_l0: Variant) -> bool:
 		return TygaZenGraphClient.has_more(_l0)
 
+class SafetyApi:
+	var _z
+	var _owner := ""
+	var _blocked: Array[String] = []
+	func _init(_l0) -> void:
+		_z = _l0
+	func _c() -> TygaZenSafetyClient:
+		return TygaZenSafetyClient.new(_z.Client)
+	func _me() -> String:
+		var p = _z._session.current()
+		return "" if p == null else str(p.persona_key)
+	func Reasons() -> Array[String]:
+		return TygaZenSafetyClient.REASONS.duplicate()
+	func Blocked() -> Array[String]:
+		return _blocked.duplicate()
+	func IsBlocked(_l0: String) -> bool:
+		return not _l0.is_empty() and not _owner.is_empty() and _owner == _me() and _blocked.has(_l0)
+	func Report(_l0: TygaZenSafetyTarget, _l1: String, _l2: String = "") -> Dictionary:
+		return await _c().report(_me(), _l0, _l1, _l2)
+	func Block(_l0: String) -> Dictionary:
+		var _l1: Dictionary = await _c().block(_me(), _l0)
+		if _l1["ok"]:
+			_keep(_l1["data"])
+		return _l1
+	func Unblock(_l0: String) -> Dictionary:
+		var _l1: Dictionary = await _c().unblock(_me(), _l0)
+		if _l1["ok"]:
+			_keep(_l1["data"])
+		return _l1
+	func Refresh() -> Dictionary:
+		var _l0 := _me()
+		var _l1: Dictionary = await _c().blocked(_l0)
+		if _l1["ok"]:
+			_owner = _l0
+			_blocked.assign(TygaZenSafetyClient.blocked_keys(_l1["data"]))
+		return _l1
+	func Forget() -> void:
+		_owner = ""
+		_blocked.clear()
+	func _keep(_l0: Variant) -> void:
+		var _l1 := _me()
+		if not (_l0 is Dictionary) or str(_l0.get("blockedKey", "")).is_empty() or _l1.is_empty():
+			return
+		if _owner != _l1:
+			_owner = _l1
+			_blocked.clear()
+		var _l2 := str(_l0["blockedKey"])
+		_blocked.erase(_l2)
+		if _l0.get("blocked", false):
+			_blocked.insert(0, _l2)
+	func _keep_for_test(_l0: Dictionary) -> void:
+		_keep(_l0)
+	func _set_for_test(_l0: String, _l1: Array) -> void:
+		_owner = _l0
+		_blocked.assign(_l1)
+
 class PresenceApi:
 	var _z
 	func _init(_l0) -> void:
@@ -834,8 +942,12 @@ class ProgressApi:
 		return await _p().versus_settle(_l0, _l1, _l2, _l3)
 	func VersusUndo(_l0: String, _l1 := "", _l2 := "") -> Dictionary:
 		return await _p().versus_undo(_l0, _l1, _l2)
-	func VersusLadder(_l0 := 0, _l1 := 0) -> Dictionary:
-		return await _p().versus_ladder(_l0, _l1)
+	func VersusLadder(_l0 := 0, _l1 := 0, _l2: Variant = null) -> Dictionary:
+		return await _p().versus_ladder(_l0, _l1, _l2)
+	func HasFriendsOf(_l0: Variant) -> bool:
+		return TygaZenProgressClient.has_friends_of(_l0)
+	func BoardsQuery(_l0: Dictionary) -> String:
+		return TygaZenProgressClient.boards_query(_l0)
 	func VersusAround(_l0: String, _l1 := 0) -> Dictionary:
 		return await _p().versus_around(_l0, _l1)
 	func VersusPlayer(_l0: String) -> Dictionary:
@@ -879,6 +991,14 @@ class WishlistApi:
 		return await _w().tree(_l0)
 	func Me(_l0: String) -> Dictionary:
 		return await _w().me(_l0)
+	func Show(_l0: Dictionary = {}, _l1: Callable = Callable()) -> TygaZenWishlistTree:
+		return TygaZenWishlistTree.show_tree(_z, _l0, _l1)
+
+	func Build(_l0: Control, _l1: Dictionary = {}) -> TygaZenWishlistTree:
+		return TygaZenWishlistTree.build(_l0, _l1, _z)
+
+	func SignupMember(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+		return await _w().signup_member(_l0, _l1)
 
 class NewsApi:
 	var _z
@@ -918,6 +1038,44 @@ class FoundersApi:
 		return await TygaZenFoundersClient.new(_z.Client).standing(_l0)
 	static func Failed(v: Variant) -> bool:
 		return TygaZenFoundersClient.failed(v)
+	func Wall(_l0: Dictionary = {}) -> Dictionary:
+		return await TygaZenFoundersClient.new(_z.Client).wall(_l0)
+	static func HasMore(_l0: Variant) -> bool:
+		return TygaZenFoundersClient.has_more(_l0)
+	func ShowWall(_l0: Dictionary = {}, _l1: Callable = Callable()) -> TygaZenFoundersWall:
+		return TygaZenFoundersWall.show_wall(_z, _l0, _l1)
+	func BuildWall(_l0: Control, _l1: Dictionary = {}) -> TygaZenFoundersWall:
+		return TygaZenFoundersWall.build(_l0, _l1, _z)
+
+	static func Badge(_l0: Variant, _l1 := 18.0) -> Control:
+		return TygaZenFounderBadge.control(_l0, _l1)
+	static func BadgeTexture(_l0: Variant, _l1 := 64) -> Texture2D:
+		return TygaZenFounderBadge.texture(_l0, _l1)
+	func Lookup(_l0: Array, _l1 := "") -> Dictionary:
+		return await TygaZenFoundersClient.new(_z.Client).lookup(_l0, _l1)
+
+class TitleApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Config(_l0 := "", _l1 := "") -> Dictionary:
+		return await TygaZenTitleClient.new(_z.Client).config(_l0, _l1)
+	static func HasNotice(_l0: Variant) -> bool:
+		return TygaZenTitleClient.has_notice(_l0)
+	static func HasUpdate(_l0: Variant) -> bool:
+		return TygaZenTitleClient.has_update(_l0)
+	static func Switch(_l0: Variant, _l1: String) -> bool:
+		return TygaZenTitleClient.switch_on(_l0, _l1)
+	static func HasSwitch(_l0: Variant, _l1: String) -> bool:
+		return TygaZenTitleClient.has_switch(_l0, _l1)
+	static func Version(_l0: Variant, _l1: String) -> Variant:
+		return TygaZenTitleClient.version(_l0, _l1)
+	static func HasLaunchDate(_l0: Variant) -> bool:
+		return TygaZenTitleClient.has_launch_date(_l0)
+	static func Launched(_l0: Variant, _l1 := -1.0) -> bool:
+		return TygaZenTitleClient.launched(_l0, _l1)
+	static func FoundersClosed(_l0: Variant, _l1 := -1.0) -> bool:
+		return TygaZenTitleClient.founders_closed(_l0, _l1)
 
 class RoomsApi:
 	var _z

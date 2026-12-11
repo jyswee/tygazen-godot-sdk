@@ -57,11 +57,17 @@ static func _qs(_l0: PackedStringArray) -> String:
 static func board_query(_l0: Dictionary) -> PackedStringArray:
 	var _l1: PackedStringArray = []
 	_add(_l1, "window", _l0.get("window"))
+	_add(_l1, "period", _l0.get("period"))
 	_add(_l1, "country", _l0.get("country"))
 	_add(_l1, "clan", _l0.get("clan"))
-	var _l2 := int(_l0.get("limit", DEFAULT_LIMIT))
-	if _l2 > 0:
-		_add(_l1, "limit", _l2)
+	_add(_l1, "friendsOf", _l0.get("friendsOf"))
+	_add(_l1, "around", _l0.get("around"))
+	var _l2 := int(_l0.get("radius", -1)) if _l0.get("radius") != null else -1
+	if _l2 >= 0:
+		_l1.append("radius=" + str(_l2))
+	var _l3 := int(_l0.get("limit", DEFAULT_LIMIT))
+	if _l3 > 0:
+		_add(_l1, "limit", _l3)
 	_add(_l1, "cursor", _l0.get("cursor"))
 	return _l1
 
@@ -507,8 +513,9 @@ static func _versus_row(_l0: Variant) -> void:
 	if not (_l0 is Dictionary):
 		return
 	_handle(_l0)
-	for _l1 in ["rank", "rating", "wins", "losses", "draws", "forfeits"]:
+	for _l1 in ["rank", "globalRank", "rating", "wins", "losses", "draws", "forfeits"]:
 		_int(_l0, _l1)
+	_strs(_l0, ["country", "clanTag"])
 
 static func _versus_player(_l0: Variant) -> void:
 	_versus_row(_l0)
@@ -583,17 +590,40 @@ func versus_undo(match_id: String, _l0 := "", by_persona_key := "") -> Dictionar
 		_l2["byPersonaKey"] = by_persona_key
 	return await _write(HTTPClient.METHOD_DELETE, "/versus/matches/" + match_id.uri_encode(), _l2, [])
 
-func versus_ladder(_l0 := 0, _l1 := 0) -> Dictionary:
-	var _l2: PackedStringArray = []
-	if _l0 > 0:
-		_add(_l2, "limit", _l0)
-	if _l1 > 0:
-		_add(_l2, "offset", _l1)
-	return await _run("/versus/ladder", _qs(_l2), func(d):
+func versus_ladder(_l0 := 0, _l1 := 0, _l2: Variant = null) -> Dictionary:
+	if _l2 != null and str(_l2).is_empty():
+		return TygaZenExtensionTransport.refuse("friendsOf-required")
+	return await _run("/versus/ladder", versus_ladder_query(_l0, _l1, _l2), func(d):
 		_int(d, "count")
 		_list(d, "entries")
 		for _l3 in d["entries"]:
-			_versus_row(_l3))
+			_versus_row(_l3)
+		_friends_of(d))
+
+static func versus_ladder_query(_l0 := 0, _l1 := 0, _l2: Variant = null) -> String:
+	var _l3: PackedStringArray = []
+	if _l0 > 0:
+		_add(_l3, "limit", _l0)
+	if _l1 > 0:
+		_add(_l3, "offset", _l1)
+	_add(_l3, "friendsOf", _l2)
+	return _qs(_l3)
+
+static func boards_query(_l0: Dictionary) -> String:
+	return _qs(board_query(_l0))
+
+static func _friends_of(d: Dictionary) -> void:
+	var _l0: Variant = d.get("friendsOf")
+	if not (_l0 is Dictionary):
+		d["friendsOf"] = null
+		return
+	_strs(_l0, ["personaKey"])
+	_int(_l0, "friends")
+	_l0["truncated"] = _l0.get("truncated") == true
+
+static func has_friends_of(_l0: Variant) -> bool:
+	return _l0 is Dictionary and _l0.get("friendsOf") is Dictionary \
+		and _l0["friendsOf"].get("personaKey") is String and not _l0["friendsOf"]["personaKey"].is_empty()
 
 func versus_around(persona_key: String, _l0 := 0) -> Dictionary:
 	if persona_key.is_empty():
@@ -653,8 +683,13 @@ static func shown_name(_l0: Variant) -> String:
 static func normalise_board(d: Dictionary) -> void:
 	_list(d, "entries")
 	_handles(d["entries"])
-	for _l0 in ["count", "total", "seededCount", "schemaVersion"]:
-		_int(d, _l0)
+	for _l0 in d["entries"]:
+		if _l0 is Dictionary:
+			_int(_l0, "rank")
+			_int(_l0, "globalRank")
+	_friends_of(d)
+	for _l1 in ["count", "total", "seededCount", "schemaVersion"]:
+		_int(d, _l1)
 	if not (d.get("paging") is Dictionary):
 		d["paging"] = {"limit": 0, "nextCursor": null, "hasMore": false}
 	_strs(d, ["rank", "resetsAt"])

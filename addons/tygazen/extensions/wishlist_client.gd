@@ -62,34 +62,76 @@ func signup(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 	var _l2 := _l0.strip_edges()
 	if _l2.is_empty():
 		return TygaZenExtensionTransport.refuse("email-required")
-	var _l3 := {"email": _l2}
-	var _l4 := str(_l1.get("country", "")).strip_edges().to_upper()
+	var _l3 := options_refusal(_l1)
+	if not _l3.is_empty():
+		return TygaZenExtensionTransport.refuse(_l3)
+	return await _post(signup_body(_l2, _l1))
+
+func signup_member(_l0: String, _l1: Dictionary = {}) -> Dictionary:
+	var _l2 := member_refusal(_l0, _l1)
+	if not _l2.is_empty():
+		return TygaZenExtensionTransport.refuse(_l2)
+	return await _post(member_body(_l0, _l1))
+
+func _post(_l0: String) -> Dictionary:
+	var _l1 := await _call(HTTPClient.METHOD_POST, "", _l0)
+	if _l1["ok"]:
+		_l1["data"]["mailed"] = _l1["data"].get("mailed") == true
+	return _l1
+
+static func options_refusal(_l0: Dictionary) -> String:
+	var _l1 := str(_l0.get("country", "")).strip_edges().to_upper() if _l0.get("country") != null else ""
+	if not _l1.is_empty() and not TygaZenProgressClient.is_country_code(_l1):
+		return "country-invalid"
+	var _l2 := str(_l0.get("source", "")) if _l0.get("source") != null else ""
+	if _l2.length() > SOURCE_MAX:
+		return "source-invalid"
+	var _l3 := str(_l0.get("ref", "")).strip_edges().to_lower() if _l0.get("ref") != null else ""
+	if not _l3.is_empty() and not is_wishlist_id(_l3):
+		return "ref-invalid"
+	var _l4 := str(_l0.get("handle", "")).strip_edges() if _l0.get("handle") != null else ""
+	if not _l4.is_empty() and not is_wishlist_handle(_l4):
+		return "handle-invalid"
+	return ""
+
+static func is_persona_key(_l0: String) -> bool:
+	var _l1 := _l0.strip_edges().to_lower()
+	if _l1.length() != 24:
+		return false
+	for _l2 in _l1:
+		if not "0123456789abcdef".contains(_l2):
+			return false
+	return true
+
+static func member_refusal(_l0: String, _l1: Dictionary = {}) -> String:
+	if not is_persona_key(_l0):
+		return "persona-key-invalid"
+	return options_refusal(_l1)
+
+static func signup_body(_l0: String, _l1: Dictionary = {}) -> String:
+	return _body("email", _l0.strip_edges(), _l1)
+
+static func member_body(_l0: String, _l1: Dictionary = {}) -> String:
+	return _body("personaKey", _l0.strip_edges().to_lower(), _l1)
+
+static func _body(_l0: String, _l1: String, _l2: Dictionary) -> String:
+	var _l3 := {_l0: _l1}
+	var _l4 := str(_l2.get("country", "")).strip_edges().to_upper() if _l2.get("country") != null else ""
 	if not _l4.is_empty():
-		if not TygaZenProgressClient.is_country_code(_l4):
-			return TygaZenExtensionTransport.refuse("country-invalid")
 		_l3["country"] = _l4
-	var _l5 := str(_l1.get("source", ""))
+	var _l5 := str(_l2.get("source", "")) if _l2.get("source") != null else ""
 	if not _l5.is_empty():
-		if _l5.length() > SOURCE_MAX:
-			return TygaZenExtensionTransport.refuse("source-invalid")
 		_l3["source"] = _l5
-	var _l6 := str(_l1.get("ref", "")).strip_edges().to_lower()
+	var _l6 := str(_l2.get("ref", "")).strip_edges().to_lower() if _l2.get("ref") != null else ""
 	if not _l6.is_empty():
-		if not is_wishlist_id(_l6):
-			return TygaZenExtensionTransport.refuse("ref-invalid")
 		_l3["ref"] = _l6
-	var _l7 := str(_l1.get("handle", "")).strip_edges()
+	var _l7 := str(_l2.get("handle", "")).strip_edges() if _l2.get("handle") != null else ""
 	if not _l7.is_empty():
-		if not is_wishlist_handle(_l7):
-			return TygaZenExtensionTransport.refuse("handle-invalid")
 		_l3["handle"] = _l7
-	var _l8 := str(_l1.get("planted", ""))
+	var _l8 := str(_l2.get("planted", "")) if _l2.get("planted") != null else ""
 	if not _l8.is_empty():
 		_l3["planted"] = _l8
-	var _l9 := await _call(HTTPClient.METHOD_POST, "", JSON.stringify(_l3))
-	if _l9["ok"]:
-		_l9["data"]["mailed"] = _l9["data"].get("mailed") == true
-	return _l9
+	return JSON.stringify(_l3, "", false)
 
 func count() -> Dictionary:
 	var _l0 := await _read("/count")

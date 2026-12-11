@@ -1,15 +1,66 @@
 class_name TygaZenWizardScreen
 extends CanvasLayer
 
-const CARD_W := 620.0
-const CARD_H := 640.0
-const PAD := 14.0
-const COL_GAP := 10.0
-const GUTTER := 16.0
-const BACK_H := 32.0
-const BACK_GAP := 12.0
-const BACK_TOP := 8.0
+const TT := TygaZenTheme.TextTier
+const TR := TygaZenTheme.TypeRole
+const FX := preload("res://addons/tygazen/wizard/flex_box.gd")
+
+const GRID4: Array[float] = [0.0, 4.0, 8.0, 12.0, 16.0, 24.0, 32.0]
+const S1 := 4.0
+const S2 := 8.0
+const S3 := 12.0
+const S4 := 16.0
+const S6 := 24.0
+const S8 := 32.0
+const DESK_CARD_W := 880.0
+const DESK_CARD_H := 680.0
+const DESK_CARD_MIN_H := 480.0
+const SINGLE_COL_W := 560.0
+const TABLET_CARD_W := 640.0
+const TABLET_CARD_H := 960.0
+const COL_GAP := S6
+const GUTTER := S4
+const MIN_HIT := 44.0
+const BODY_LEFT_SHARE := 0.55
+const CLAIM_PREVIEW_SHARE := 0.46
+const INBOX_PREVIEW_SHARE := 0.30
+const DONE_PREVIEW_SHARE := 0.30
+const PHONE_DONE_BODY_MAX := 320.0
+const PHONE_BODY_H := 240.0
+const SHAKE_S := 0.24
 const MY_FACE_FILE := "user://tygazen/myface.json"
+const MY_FACE_OWNER_FILE := "user://tygazen/myface.owner"
+const SIGNED_IN_AS_FILE := "user://tygazen/signedinas"
+
+const CARD_NAME := "tz-card"
+const LEFT_NAME := "tz-left"
+const RIGHT_NAME := "tz-right"
+const LEFT_COL_NAME := "tz-left-col"
+const RIGHT_COL_NAME := "tz-right-col"
+const FOOT_NAME := "tz-foot"
+const FADE_NAME := "tz-fade"
+const FOLD_COVER_NAME := "tz-fold-cover"
+const ERROR_NAME := "tz-error"
+const SCROLL_NAME := "tz-scroll"
+const PILLS_NAME := "tz-pills"
+const PANEL_NAME := "tz-panel"
+const GRID_NAME := "tz-grid"
+const PREVIEW_NAME := "tz-preview"
+const BODY_TILE_NAME := "tz-body"
+const CHECK_ROW_NAME := "tz-check"
+const BOARD_NAME := "tz-board"
+const YOUR_ROW_NAME := "tz-board-you"
+const NEIGHBOUR_ROW_NAME := "tz-board-row"
+const BOARD_WHY_NAME := "tz-board-why"
+const RANK_NAME := "tz-board-rank"
+const REVEAL_CAPTION_NAME := "tz-reveal-caption"
+const BODY_CAPTION_NAME := "tz-body-caption"
+const ROLE_META := "tz_role"
+const FIELD_LABEL_META := "tz_field_label"
+const CAPTION_META := "tz_flag_caption"
+const PLAYER_META := "tz_player"
+const LINK_META := "tz_link"
+const LOGIN_ID_LABEL := "Email or handle"
 
 var ctl: TygaZenWizardController
 var theme: TygaZenTheme
@@ -21,21 +72,34 @@ signal face_changed(handle: String)
 signal signed_in(player)
 signal sign_in_code(player, code: String)
 signal sound_played(stream: AudioStream)
+var prime_my_face: Callable = Callable()
+
+var reduced_motion := false
+static var device_override: Array = []
+var safe_area_override := Rect2()
 
 var _backdrop: ColorRect
 var _frame: Control
-var _card: Control
-var _left: VBoxContainer
-var _right: VBoxContainer
+var _card: PanelContainer
+var _card_col: TygaZenFlexBox
+var _left: TygaZenFlexBox
+var _right: TygaZenFlexBox
+var _pills: TygaZenFlexBox
 var _grid: ScrollContainer
 var _grid_cells: GridContainer
-var _board_host: Control
+var _board_host: TygaZenFlexBox
+var _board_around: Dictionary = {}
+var _board_most := 2
 var _thumbs: Dictionary = {}
 var _land := false
-var _k := 1.0
-var _last_viewport := Vector2i.ZERO
+var _tier: int = TT.DESKTOP
+var _compact := false
+var _single := false
+var _tall := false
+var _scale := 1.0
+var _insets := Vector4.ZERO
+var _last_viewport := Vector2.ZERO
 var _last_safe := Rect2()
-var safe_area_override := Rect2()
 var _country_open := false
 var _pending := 0
 var _check_loading := false
@@ -45,8 +109,19 @@ var _closed := false
 var _sfx: AudioStreamPlayer
 var _handle_field: LineEdit
 var _handle_hint: Label
-var _handle_primary: Control
+var _handle_primary: TygaZenCandyButton
 var _refused_for := ""
+var _below_actions: Array[Control] = []
+var _actions_lead: Control
+var _portrait_scroll: ScrollContainer
+var _folds: Array = []
+var _settle_frames := 0
+var _chip_pad := S2
+var _back_frame := -1
+var _down: Dictionary = {}
+var _down_at := 0
+var _rebuild_held := false
+var _shake: Tween
 var handoff: Callable
 
 static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
@@ -54,7 +129,8 @@ static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3
 	var _l4 := TygaZenWizardScreen.new()
 	_l4.name = "TygaZenSignup"
 	_l4.layer = 100
-	_l4.theme = _l1 if _l1 != null else TygaZenTheme.default_theme()
+	_l4.theme = (_l1 if _l1 != null else TygaZenTheme.default_theme()).legible()
+	_l4.reduced_motion = _l4.theme.reduced_motion
 	_l4.client = _l2
 	_l4.config = _l3
 	_l4.session = p_session
@@ -89,11 +165,16 @@ func _ready() -> void:
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_backdrop)
 	_frame = Control.new()
+	_frame.name = "tz-panel-root"
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_frame)
 	get_viewport().size_changed.connect(_on_viewport_changed)
 	_fit_scale()
 	_rebuild()
+
+func _exit_tree() -> void:
+	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
+		_body_preview.morph.set_process(false)
 
 func _on_viewport_changed() -> void:
 	_fit_scale()
@@ -102,9 +183,60 @@ func _on_viewport_changed() -> void:
 func _process(_l0: float) -> void:
 	if _closed or _frame == null:
 		return
-	if safe_area() != _last_safe:
+	if not _down.is_empty() and Time.get_ticks_msec() - _down_at > 10000:
+		_down.clear()
+		if _rebuild_held:
+			_rebuild()
+	if safe_area() != _last_safe or get_viewport().get_visible_rect().size != _last_viewport:
 		_fit_scale()
 		_rebuild()
+	if _settle_frames > 0:
+		_settle_frames -= 1
+		_settle()
+
+func _input(_l0: InputEvent) -> void:
+	if _closed:
+		return
+	if _l0 is InputEventMouseButton and _l0.button_index == MOUSE_BUTTON_LEFT:
+		_pointer(-1, _l0.pressed)
+	elif _l0 is InputEventScreenTouch:
+		_pointer(_l0.index, _l0.pressed or (_l0 as InputEventScreenTouch).canceled == false and _l0.pressed)
+	elif _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE):
+		get_viewport().set_input_as_handled()
+		system_back()
+	elif _l0 is InputEventJoypadButton and _l0.pressed and _l0.button_index == JOY_BUTTON_B:
+		system_back()
+
+func _pointer(_l0: int, _l1: bool) -> void:
+	if _l1:
+		_down[_l0] = true
+		_down_at = Time.get_ticks_msec()
+		return
+	if not _down.erase(_l0) or not _down.is_empty() or not _rebuild_held:
+		return
+	_held_rebuild.call_deferred()
+
+func _held_rebuild() -> void:
+	if _down.is_empty() and _rebuild_held:
+		_rebuild()
+
+func press_in_flight() -> bool:
+	return not _down.is_empty()
+
+func system_back() -> void:
+	var _l0 := Engine.get_process_frames()
+	if _l0 == _back_frame:
+		return
+	_back_frame = _l0
+	if _country_open:
+		_country_open = false
+		_rebuild()
+		return
+	back_pressed()
+
+func _notification(_l0: int) -> void:
+	if _l0 == NOTIFICATION_WM_GO_BACK_REQUEST:
+		system_back()
 
 func safe_area() -> Rect2:
 	var _l0 := get_viewport().get_visible_rect()
@@ -121,45 +253,166 @@ func safe_area() -> Rect2:
 	var _l4 := Rect2(_l2.position * _l3, _l2.size * _l3).intersection(_l0)
 	return _l4 if _l4.has_area() else _l0
 
+func _dpi() -> float:
+	return float(device_override[0]) if device_override.size() == 2 else float(DisplayServer.screen_get_dpi())
+
+func _mobile() -> bool:
+	return bool(device_override[1]) if device_override.size() == 2 else OS.has_feature("mobile")
+
 func _fit_scale() -> bool:
-	var _l0 := safe_area()
-	_last_safe = _l0
-	var _l1 := _l0.size
-	var _l2 := _l1.x > _l1.y
-	var _l3 := Vector2(1280, 800) if _l2 else Vector2(390, 844)
-	var _l4: float
-	if _l2:
-		_l4 = minf(_l1.y / _l3.y, _l1.x / (CARD_W + 2.0 * GUTTER))
+	var _l0 := get_viewport().get_visible_rect().size
+	_last_viewport = _l0
+	var w := maxf(1.0, _l0.x)
+	var _l1 := maxf(1.0, _l0.y)
+	var _l2 := w > _l1
+	var _l3 := w
+	var _l4 := _l1
+	var _l5 := 1.0
+	if device_override.is_empty() and _mobile():
+		var _l6 := Vector2(DisplayServer.window_get_size())
+		if _l6.x > 0 and _l6.y > 0:
+			_l5 = _l6.x / w
+			_l3 = _l6.x
+			_l4 = _l6.y
+	var _l7: float
+	if _mobile() and _dpi() > 0.0:
+		_l7 = _dpi() / 160.0 / _l5
+	elif _l2:
+		_l7 = _l1 / 800.0
 	else:
-		_l4 = pow(2.0, lerpf(log(_l1.x / _l3.x) / log(2.0), log(_l1.y / _l3.y) / log(2.0), 0.5))
-		_l4 = minf(_l4, _l1.x / _l3.x)
-	var _l5 := _l2 != _land
+		_l7 = sqrt((w / 390.0) * (_l1 / 844.0))
+	var tier := TygaZenTheme.text_tier_for(roundi(_l3), roundi(_l4), _dpi(), _mobile())
+	var _l8 := _l2 != _land or absf(_l7 - _scale) > 0.0001 or tier != _tier
 	_land = _l2
-	_k = 1.45 if _land else 1.0
-	_frame.size = (_l1 / _l4).floor()
-	_frame.scale = Vector2(_l4, _l4)
-	_frame.position = _l0.position + (_l1 - _frame.size * _l4) * 0.5
-	return _l5
+	_tier = tier
+	_scale = _l7
+	_frame.scale = Vector2(_l7, _l7)
+	_frame.position = Vector2.ZERO
+	_frame.size = _l0 / _l7
+	var _l9 := safe_area()
+	_last_safe = _l9
+	_insets = Vector4(_l9.position.x / _l7, _l9.position.y / _l7, (_l0.x - _l9.end.x) / _l7, (_l0.y - _l9.end.y) / _l7)
+	return _l8
+
+func tier() -> int:
+	return _tier
+
+func min_text() -> float:
+	return theme.min_text(_tier)
+
+func compact() -> bool:
+	return _compact
+
+func card_size() -> Vector2:
+	return Vector2(_card_w(), _card_h())
+
+func _rs(_l0: int) -> int:
+	return theme.role_size(_l0, _tier)
+
+func _pad() -> float:
+	return S4 if _tier == TT.PHONE else S6
+
+func _pill_h() -> float:
+	return maxf(theme.button_height, 44.0 if _tier == TT.PHONE else (48.0 if _tier == TT.TABLET else 52.0))
+
+func _field_h() -> float:
+	return maxf(48.0, ceilf(_rs(TR.BODY) * 2.4 / 4.0) * 4.0)
+
+func _panel_w() -> float:
+	return _frame.size.x
+
+func _panel_h() -> float:
+	return _frame.size.y
+
+func _framed_card() -> bool:
+	return TygaZenThemeSlot.is_set(theme.panel_frame)
+
+func _card_pad_h() -> float:
+	var _l0 := theme.panel_frame
+	return 2.0 * _pad() + (float(_l0.border_left + _l0.border_right) if _framed_card() else 0.0)
+
+func _card_pad_v() -> float:
+	var _l0 := theme.panel_frame
+	return 2.0 * _pad() + (float(_l0.border_top + _l0.border_bottom) if _framed_card() else 0.0)
+
+func _stroke() -> float:
+	return 0.0 if _framed_card() else theme.panel_stroke_width
+
+func _card_w() -> float:
+	if not _land:
+		return minf(_panel_w() - 2.0 * GUTTER, INF if _tier == TT.PHONE else TABLET_CARD_W)
+	var _l0 := _panel_w() - _insets.x - _insets.z - 2.0 * GUTTER - theme.shadow_offset
+	if _l0 >= DESK_CARD_W and _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER - theme.shadow_offset >= DESK_CARD_H:
+		return DESK_CARD_W
+	return _l0
+
+func _card_h() -> float:
+	return minf(DESK_CARD_H, _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER - theme.shadow_offset)
 
 func _inner_w() -> float:
-	return (CARD_W if _land else _frame.size.x - 2.0 * GUTTER - maxf(theme.shadow_offset, 0.0)) - 2.0 * PAD - 2.0 * theme.panel_stroke_width
+	if _land:
+		return _card_w() - _card_pad_h() - 2.0 * _stroke()
+	var w := _panel_w() - _insets.x - _insets.z - 2.0 * GUTTER
+	if _tier != TT.PHONE:
+		w = minf(w, TABLET_CARD_W)
+	return w - theme.shadow_offset - _card_pad_h() - 2.0 * _stroke()
 
-func _frame_inset_w() -> float:
-	var _l0 := theme.panel_frame
-	return float(_l0.border_left + _l0.border_right) if _l0 != null and _l0.texture != null else 0.0
+func _inner_h() -> float:
+	return _card_h() - _card_pad_v() - 2.0 * _stroke()
+
+func _single_w() -> float:
+	if not _land:
+		return _inner_w()
+	return _inner_w() if ctl.step == TygaZenWizardController.Step.REVEAL else minf(_inner_w(), SINGLE_COL_W)
 
 func _left_w() -> float:
-	return floorf(_inner_w() * 0.40) if _land else _inner_w()
+	if _single:
+		return _single_w()
+	if not _land:
+		return _inner_w()
+	var _l0 := BODY_LEFT_SHARE if ctl.step == TygaZenWizardController.Step.BODY and not _compact else 0.40
+	return floorf((_inner_w() - COL_GAP) * _l0)
 
 func _right_w() -> float:
+	if _single:
+		return _single_w()
 	return _inner_w() - _left_w() - COL_GAP if _land else _inner_w()
+
+func _preview_h(_l0: float, _l1: float) -> float:
+	if not _land:
+		return _l1 if _tier == TT.PHONE else roundf(_l1 * 1.5)
+	var _l2 := floorf(_left_w() * _l0)
+	return minf(_l2, floorf(_card_h() * 0.30)) if _compact else _l2
+
+static func single_column(_l0: int) -> bool:
+	var _l1 := TygaZenWizardController.Step
+	return _l0 in [_l1.LOGIN, _l1.INBOX, _l1.DONE, _l1.REVEAL]
+
+func _grid_step() -> bool:
+	var _l0 := TygaZenWizardController.Step
+	return ctl.step in [_l0.WELCOME, _l0.ROLL, _l0.CUSTOMISE] or (ctl.step in [_l0.HANDLE, _l0.BOARD] and _country_open)
+
+func _actions_left() -> bool:
+	var _l0 := TygaZenWizardController.Step
+	return ctl.step in [_l0.HANDLE, _l0.BOARD]
+
+func hero_3d() -> bool:
+	var _l0 := TygaZenWizardController.Step
+	return _shows_body() and ctl.step in [_l0.BODY, _l0.REVEAL, _l0.DONE]
+
+func _grow_preview() -> bool:
+	return (_compact or _shows_body()) if _land else _portrait_grow()
+
+func _portrait_grow() -> bool:
+	return not _land and ctl.step == TygaZenWizardController.Step.CUSTOMISE
 
 func _on_node_added(_l0: Node) -> void:
 	if _l0 is BaseButton and is_ancestor_of(_l0) and not _l0.button_down.is_connected(_on_press):
-		_l0.button_down.connect(_on_press)
+		_l0.button_down.connect(_on_press.bind(_l0))
 
-func _on_press() -> void:
-	play_sound(theme.click)
+func _on_press(_l0: BaseButton) -> void:
+	if not _l0.disabled:
+		play_sound(theme.click)
 
 func play_sound(_l0: AudioStream) -> void:
 	if _l0 == null or _sfx == null:
@@ -172,12 +425,28 @@ func play_sound(_l0: AudioStream) -> void:
 func w(_l0: String) -> String:
 	return theme.word(_l0)
 
+func refresh() -> void:
+	_rebuild()
+
 func _rebuild() -> void:
 	if _closed or _frame == null:
 		return
+	if not _down.is_empty():
+		_rebuild_held = true
+		return
+	_rebuild_held = false
 	_handle_field = null
 	_handle_hint = null
 	_handle_primary = null
+	_board_host = null
+	_board_most = 2
+	_below_actions.clear()
+	_actions_lead = null
+	_portrait_scroll = null
+	_folds.clear()
+	_grid = null
+	_grid_cells = null
+	_chip_pad = S2
 	if _body_preview != null and _body_preview.get_parent() != null:
 		_body_preview.get_parent().remove_child(_body_preview)
 	if not _shows_body() and _body_preview != null:
@@ -186,215 +455,595 @@ func _rebuild() -> void:
 	for _l0 in _frame.get_children():
 		_frame.remove_child(_l0)
 		_l0.queue_free()
-	_grid = null
-	_board_host = null
 	_backdrop.color = Color(0, 0, 0, theme.dim_alpha) if theme.dim_over_game else theme.background
+	var _l1 := TygaZenWizardController.Step
+	_compact = _land and _card_h() < DESK_CARD_H - 0.5
+	_single = single_column(ctl.step) and not _compact
+	var _l2 := _grid_step()
+	_tall = _land and (_l2 or _compact or hero_3d())
+	var _l3 := theme.shadow_offset
 
-	var _l1 := Panel.new()
-	_l1.add_theme_stylebox_override("panel", _flat(theme.panel_shadow, theme.panel_radius))
-	_card = Panel.new()
-	var _l2 := _flat(theme.panel, theme.panel_radius)
-	_l2.set_border_width_all(roundi(theme.panel_stroke_width))
-	_l2.border_color = theme.panel_stroke
-	_card.add_theme_stylebox_override("panel", _l2)
-	var _l3 := TygaZenThemeSlot.apply(_card, theme.panel_frame, false)
+	var _l4 := MarginContainer.new()
+	_l4.name = "tz-root"
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var _l5 := 0.0 if _land else GUTTER
+	_l4.add_theme_constant_override("margin_left", roundi(_insets.x + _l5))
+	_l4.add_theme_constant_override("margin_top", roundi(_insets.y + _l5))
+	_l4.add_theme_constant_override("margin_right", roundi(_insets.z + _l5))
+	_l4.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l5))
+	_frame.add_child(_l4)
+	var _l6 := FX.make(false, "tz-column")
+	_l6.justify = FX.Justify.CENTER
+	_l6.align_items = FX.Align.CENTER
+	_l4.add_child(_l6)
+
+	var _l7 := MarginContainer.new()
+	_l7.name = "tz-shadow"
+	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l7.add_theme_constant_override("margin_right", roundi(_l3))
+	_l7.add_theme_constant_override("margin_bottom", roundi(_l3))
+	var _l8 := _flat(theme.panel_shadow, theme.panel_radius)
+	_l7.draw.connect(func() -> void:
+		if _l3 > 0.0:
+			_l7.draw_style_box(_l8, Rect2(Vector2(_l3, _l3), _l7.size - Vector2(_l3, _l3))))
+	_card = PanelContainer.new()
+	_card.name = CARD_NAME
+	var _l9 := _flat(theme.panel, theme.panel_radius)
+	_l9.set_border_width_all(roundi(theme.panel_stroke_width))
+	_l9.border_color = theme.panel_stroke
+	_card.add_theme_stylebox_override("panel", _l9)
+	var _l10 := TygaZenThemeSlot.apply(_card, theme.panel_frame, false)
+	var _l11: StyleBox = _card.get_theme_stylebox("panel")
+	var _l12 := theme.panel_frame
+	var _l13 := _stroke()
+	_l11.content_margin_left = _pad() + _l13 + (_l12.border_left if _l10 else 0)
+	_l11.content_margin_right = _pad() + _l13 + (_l12.border_right if _l10 else 0)
+	_l11.content_margin_top = _pad() + _l13 + (_l12.border_top if _l10 else 0)
+	_l11.content_margin_bottom = _pad() + _l13 + (_l12.border_bottom if _l10 else 0)
 	_card.clip_contents = true
-	var _l4 := _frame.size
+	_l7.add_child(_card)
+	_l6.add_child(_l7)
 	if _land:
-		_l1.size = Vector2(CARD_W, CARD_H)
-		_l1.position = ((_l4 - _l1.size) * 0.5).floor()
+		_card.custom_minimum_size = Vector2(_card_w(), _card_h() if _tall else (0.0 if _compact else minf(DESK_CARD_MIN_H, _card_h())))
+		if _tall:
+			FX.fixed(_l7, _card_h() + _l3)
 	else:
-		var _l5 := maxf(theme.shadow_offset, 0.0)
-		var _l6 := BACK_TOP + BACK_H + BACK_GAP
-		_l1.position = Vector2(GUTTER + _l5, _l6 + _l5)
-		_l1.size = Vector2(_l4.x - 2.0 * GUTTER - _l5, _l4.y - _l6 - _l5 - 10)
-	_card.size = _l1.size
-	_card.position = Vector2(-theme.shadow_offset, -theme.shadow_offset)
-	_l1.add_child(_card)
-	_frame.add_child(_l1)
+		var _l14 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER
+		var _l15 := _panel_w() - _insets.x - _insets.z - 2.0 * GUTTER
+		if _tier != TT.PHONE:
+			_l15 = minf(_l15, TABLET_CARD_W + _l3)
+		_l7.custom_minimum_size.x = _l15
+		if _l2:
+			if _tier == TT.PHONE:
+				FX.grow(_l7, 1.0)
+			else:
+				FX.fixed(_l7, minf(TABLET_CARD_H, _l14))
+	_card_col = FX.make(false, "tz-card-col")
+	_card.add_child(_card_col)
+	if _land and not _tall:
+		_card_col.justify = FX.Justify.CENTER
 
-	var _l7 := VBoxContainer.new()
-	_l7.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l7.offset_left = PAD + (theme.panel_frame.border_left if _l3 else 0)
-	_l7.offset_top = PAD + (theme.panel_frame.border_top if _l3 else 0)
-	_l7.offset_right = -PAD - (theme.panel_frame.border_right if _l3 else 0)
-	_l7.offset_bottom = -PAD - (theme.panel_frame.border_bottom if _l3 else 0)
-	_l7.add_theme_constant_override("separation", 0)
-	_card.add_child(_l7)
+	var _l16 := _heading(_title(), TR.TITLE)
+	_l16.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spacing(_l16, 1.0)
+	FX.margin_bottom(_l16, S4 if _land and not _compact else (S2 if _compact else S3))
+	var _l17: Control = _l16
+	if _compact and ctl.step == _l1.CLAIM:
+		var _l18 := HFlowContainer.new()
+		_l18.name = "tz-title-line"
+		_l18.alignment = FlowContainer.ALIGNMENT_CENTER
+		_l18.add_theme_constant_override("h_separation", roundi(S3))
+		_l16.autowrap_mode = TextServer.AUTOWRAP_OFF
+		FX.margins(_l16, 0, 0)
+		_l18.add_child(_l16)
+		var _l19 := _text("@" + _shown_handle(), TR.HEADING, theme.ink, true, false)
+		_l19.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_l18.add_child(_l19)
+		FX.margin_bottom(_l18, S2)
+		_l17 = _l18
+	var _l20 := not (ctl.step == _l1.REVEAL and not _compact)
+	if _l20 and not _compact:
+		_card_col.add_child(_l17)
 
-	var _l8 := TygaZenCandyButton.make("Back", theme, true, _land, _k, roundi(11 * _k), 34.0 if _land else BACK_H)
-	_l8.name = "Back"
-	_l8.position = Vector2(16, 12) if _land else Vector2(GUTTER, BACK_TOP)
-	_l8.size = Vector2(112 if _land else 88, _l8.custom_minimum_size.y)
-	_l8.pressed.connect(_back_pressed)
-	_frame.add_child(_l8)
+	var _l21 := FX.make(_land and not _single, "tz-cols")
+	if _l2 or _tall:
+		FX.grow(_l21, 1.0)
+	_left = FX.make(false, LEFT_NAME)
+	_right = FX.make(false, RIGHT_NAME)
+	var _l22 := _land and not _compact
+	var _l23: TygaZenFlexBox = null
+	var _l24: TygaZenFlexBox = null
+	if _compact:
+		_l21.row = true
+		var _l25 := FX.make(false, LEFT_COL_NAME)
+		FX.fixed(_l25, _left_w())
+		FX.margin_right(_l25, COL_GAP)
+		var _l26 := FX.make(false, RIGHT_COL_NAME)
+		FX.grow(_l26, 1.0)
+		if _l2:
+			var _l27 := _fold(true)
+			FX.grow(_l27.wrap, 1.0)
+			_l25.add_child(_l27.wrap)
+			_l27.content.add_child(_left)
+			FX.grow(_left, 1.0)
+		else:
+			FX.grow(_left, 1.0)
+			_left.justify = FX.Justify.CENTER
+			_l25.add_child(_left)
+		if ctl.step == _l1.REVEAL:
+			FX.grow(_right, 1.0)
+			_right.justify = FX.Justify.CENTER
+			_right.add_child(_l17)
+			_l26.add_child(_right)
+		else:
+			if _l20:
+				_l26.add_child(_l17)
+			if _l2:
+				FX.grow(_right, 1.0)
+				_l26.add_child(_right)
+			else:
+				var _l28 := _fold(false)
+				FX.grow(_l28.wrap, 1.0)
+				_l26.add_child(_l28.wrap)
+				_l24 = FX.make(false, "tz-moved")
+				_l28.content.add_child(_l24)
+				_l28.content.add_child(_right)
+		_l23 = FX.make(false, FOOT_NAME)
+		_l26.add_child(_l23)
+		_l21.add_child(_l25)
+		_l21.add_child(_l26)
+		_card_col.add_child(_l21)
+	elif _land and _single:
+		var _l29 := FX.make(false, LEFT_COL_NAME)
+		_l29.custom_minimum_size.x = _single_w()
+		FX.align(_l29, FX.Align.CENTER)
+		if _tall:
+			FX.grow(_l29, 1.0)
+			FX.grow(_left, 1.0)
+		_l29.add_child(_left)
+		_right = _left
+		_l21.add_child(_l29)
+		_card_col.add_child(_l21)
+	elif _land:
+		var _l25 := FX.make(false, LEFT_COL_NAME)
+		FX.fixed(_l25, _left_w())
+		FX.margin_right(_l25, COL_GAP)
+		FX.grow(_left, 1.0)
+		_l25.add_child(_left)
+		if not _actions_left():
+			_left.justify = FX.Justify.CENTER
+		FX.grow(_right, 1.0)
+		_l21.add_child(_l25)
+		_l21.add_child(_right)
+		_card_col.add_child(_l21)
+	elif _l2:
+		if _portrait_grow():
+			FX.grow(_left, 1.0)
+		else:
+			FX.grow(_right, 1.0)
+		_l21.add_child(_left)
+		_l21.add_child(_right)
+		_card_col.add_child(_l21)
+	else:
+		var _l30 := _scroller()
+		var _l31 := FX.make(false, "tz-scroll-content")
+		_l31.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l30.add_child(_l31)
+		_l31.add_child(_left)
+		if _single:
+			_right = _left
+		else:
+			_l31.add_child(_right)
+		_portrait_scroll = _l30
+		_l21.add_child(_l30)
+		_card_col.add_child(_l21)
 
-	var _l9 := _heading(_title(), roundi(14 * _k), 3.0 * _k)
-	_l9.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l9.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l9.custom_minimum_size = Vector2(0, 30 * _k)
-	_l7.add_child(_l9)
-
-	var _l10: BoxContainer = HBoxContainer.new() if _land else VBoxContainer.new()
-	_l10.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l10.add_theme_constant_override("separation", roundi(COL_GAP) if _land else 0)
-	_left = VBoxContainer.new()
-	_left.add_theme_constant_override("separation", 0)
-	_right = VBoxContainer.new()
-	_right.add_theme_constant_override("separation", 0)
-	_right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_right.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	if _land:
-		_left.custom_minimum_size = Vector2(_left_w(), 0)
-		_left.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l10.add_child(_left)
-	_l10.add_child(_right)
-	_l7.add_child(_l10)
-
-	var _l11: Array = [null, null]
+	var _l32: Array = [null, null]
 	match ctl.step:
-		TygaZenWizardController.Step.WELCOME, TygaZenWizardController.Step.ROLL:
-			_build_spawn(_l11)
-		TygaZenWizardController.Step.CUSTOMISE:
-			_build_customise(_l11)
-		TygaZenWizardController.Step.HANDLE, TygaZenWizardController.Step.BOARD:
-			_build_handle(_l11)
-		TygaZenWizardController.Step.CLAIM:
-			_build_claim(_l11)
-		TygaZenWizardController.Step.INBOX:
-			_build_inbox(_l11)
-		TygaZenWizardController.Step.DONE:
-			_build_done(_l11)
-		TygaZenWizardController.Step.CODE:
-			_build_code(_l11)
-		TygaZenWizardController.Step.BODY:
-			_build_body(_l11)
-		TygaZenWizardController.Step.REVEAL:
-			_build_reveal(_l11)
-		TygaZenWizardController.Step.LOGIN:
-			_build_login(_l11)
-	if not ctl.error.is_empty() and ctl.step != TygaZenWizardController.Step.HANDLE:
-		var _l12 := _text(ctl.error, roundi(11 * _k), Color(1.0, 0.45, 0.45), true, null, 0.0, true)
-		_right.add_child(_margin(_l12, 4, 0))
+		_l1.WELCOME, _l1.ROLL:
+			_build_spawn(_l32)
+		_l1.CUSTOMISE:
+			_build_customise(_l32)
+		_l1.HANDLE, _l1.BOARD:
+			_build_handle(_l32)
+		_l1.CLAIM:
+			_build_claim(_l32)
+		_l1.INBOX:
+			_build_inbox(_l32)
+		_l1.DONE:
+			_build_done(_l32)
+		_l1.CODE:
+			_build_code(_l32)
+		_l1.BODY:
+			_build_body(_l32)
+		_l1.REVEAL:
+			_build_reveal(_l32)
+		_l1.LOGIN:
+			_build_login(_l32)
+	var _l33 := ctl.step in [_l1.HANDLE, _l1.BOARD]
+	if _l24 != null:
+		for _l0 in _left.get_children():
+			if not _l0.has_meta(PLAYER_META):
+				_l0.reparent(_l24, false)
 
-	var _l13: BoxContainer = VBoxContainer.new() if _land else HBoxContainer.new()
-	_l13.add_theme_constant_override("separation", 6 if _land else 8)
-	for _l14 in _l11:
-		if _l14 != null:
-			_l13.add_child(_l14)
-	if _land:
-		var _l15 := Control.new()
-		_l15.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_left.add_child(_l15)
-		_left.add_child(_l13)
+	var _l34: TygaZenCandyButton = _l32[0]
+	var _l35: TygaZenCandyButton = _l32[1]
+	_pills = FX.make(false, PILLS_NAME)
+	var _l36: TygaZenFlexBox
+	var _l37: float
+	if _compact:
+		_l36 = _l23
+		_l37 = _right_w()
+	elif _l22:
+		_l36 = _left if _single or _actions_left() else _right
+		_l37 = _single_w() if _single else (_left_w() if _actions_left() else _right_w())
 	else:
-		_l7.add_child(_margin(_l13, 8, 0))
+		_l36 = _card_col
+		_l37 = _single_w() if _land and _single else _inner_w()
+	var _l38 := _tier == TT.PHONE and not _land
+	var _l39 := _actions_lead != null or (not _l38 and (_l34 == null or _l35 == null
+		or _l34.measured_need() + _l35.measured_need() + S2 <= _l37))
+	var _l40 := _l22 and (_l2 or _tall)
+	if _l40:
+		FX.auto_before(_pills)
+		FX.margin_top(_pills, S4)
+	else:
+		FX.margin_top(_pills, S2 if _compact else (S4 if _l22 else S3))
+	if _actions_lead != null:
+		_pills.row = true
+		_pills.align_items = FX.Align.CENTER
+		FX.grow(_actions_lead, 1.0)
+		FX.margin_right(_actions_lead, S3)
+		_pills.add_child(_actions_lead)
+	if _l34 != null:
+		_pills.add_child(_l34)
+	if _l35 != null:
+		_pills.add_child(_l35)
+	if _actions_lead != null and _l35 != null:
+		FX.fixed(_l35, maxf(_l35.measured_need(), roundf(_l37 * 0.25)))
+	else:
+		_layout_pills(_l34, _l35, _l39, _l37)
+	_l36.add_child(_pills)
+	if not ctl.error.is_empty() and not _l33:
+		var _l41 := _text(ctl.error, TR.BODY, theme.field_error, true)
+		_l41.name = ERROR_NAME
+		_l41.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		FX.margin_top(_l41, S2)
+		_l36.add_child(_l41)
+	for _l42 in _below_actions:
+		_l36.add_child(_l42)
+	_settle_frames = 4
+
+func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
+	_pills.row = _l2
+	if _l0 != null:
+		FX.margins(_l0, 0, 0 if _l2 else S2, 0, S2 if _l2 else 0)
+	if not _l2:
+		return
+	if _l0 != null and _l1 != null:
+		var _l4 := _l0.measured_need()
+		var _l5 := _l1.measured_need()
+		var _l6 := (_l3 - S2) * 0.5
+		var _l7 := _l4 <= _l6 and _l5 <= _l6
+		FX.grow(_l0, 1.0 if _l7 else _l4)
+		FX.grow(_l1, 1.0 if _l7 else _l5)
+	else:
+		for _l8 in [_l0, _l1]:
+			if _l8 != null:
+				FX.grow(_l8, 1.0)
 
 func _title() -> String:
+	var _l0 := TygaZenWizardController.Step
 	match ctl.step:
-		TygaZenWizardController.Step.CUSTOMISE:
+		_l0.CUSTOMISE:
 			return "Make it yours"
-		TygaZenWizardController.Step.HANDLE, TygaZenWizardController.Step.BOARD:
+		_l0.HANDLE, _l0.BOARD:
 			return "Pick your handle"
-		TygaZenWizardController.Step.CLAIM:
+		_l0.CLAIM:
 			return "Claim your player"
-		TygaZenWizardController.Step.INBOX:
+		_l0.INBOX:
 			return "Check your email"
-		TygaZenWizardController.Step.DONE:
+		_l0.DONE:
 			return "You're a " + theme.brand.to_lower() + " now."
-		TygaZenWizardController.Step.CODE:
+		_l0.CODE:
 			return "Enter your code"
-		TygaZenWizardController.Step.BODY:
-			return "Pick your look"
-		TygaZenWizardController.Step.REVEAL:
+		_l0.BODY:
+			return "Your 3D body"
+		_l0.REVEAL:
 			return "Meet your " + theme.brand
-		TygaZenWizardController.Step.LOGIN:
+		_l0.LOGIN:
 			return "Welcome back"
 	return "Spawn your player"
 
-func _back_pressed() -> void:
+func back_pressed() -> void:
 	var _l0 := TygaZenWizardController.Step
 	if ctl.step == _l0.REVEAL:
-		ctl.reveal_done()
-	elif ctl.step == _l0.ROLL or ctl.step == _l0.WELCOME or ctl.step == _l0.DONE or ctl.step == _l0.CODE or (ctl.edit_only and ctl.step == _l0.CUSTOMISE) \
+		_skip_reveal()
+		return
+	if ctl.edit_only and ctl.step == _l0.BODY:
+		ctl.back()
+		return
+	if ctl.step in [_l0.ROLL, _l0.WELCOME, _l0.DONE, _l0.CODE] or (ctl.edit_only and ctl.step == _l0.CUSTOMISE) \
 			or (ctl.login_only and ctl.step == _l0.LOGIN):
 		_finish(session.current() if ctl.step == _l0.DONE else null)
 	else:
 		ctl.back()
 
+func _back_pressed() -> void:
+	back_pressed()
+
+func _fold(_l0: bool) -> Dictionary:
+	var _l1 := Control.new()
+	_l1.name = "tz-fold"
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.clip_contents = true
+	var _l2 := _scroller()
+	_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l1.add_child(_l2)
+	var _l3 := FX.make(false, "tz-fold-content")
+	_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l2.add_child(_l3)
+	var _l4 := ColorRect.new()
+	_l4.name = FOLD_COVER_NAME
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.color = theme.panel
+	_l4.visible = false
+	_l4.anchor_right = 1.0
+	_l4.anchor_bottom = 1.0
+	_l1.add_child(_l4)
+	var _l5 := TextureRect.new()
+	_l5.name = FADE_NAME
+	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l5.texture = _fade_texture()
+	_l5.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l5.stretch_mode = TextureRect.STRETCH_SCALE
+	_l5.visible = false
+	_l5.anchor_right = 1.0
+	_l1.add_child(_l5)
+	var _l6 := {"view": _l2, "wrap": _l1, "fade": _l5, "cover": _l4, "content": _l3, "pin": _l0}
+	_l2.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
+		_update_fold(_l6)
+		_settle_frames = maxi(_settle_frames, 1))
+	_l2.resized.connect(func() -> void:
+		if _l0:
+			_l3.custom_minimum_size.y = _l2.size.y
+		_settle_frames = maxi(_settle_frames, 2))
+	_folds.append(_l6)
+	return _l6
+
+static func fold_atom(v: Node) -> bool:
+	if v is LineEdit or v is BaseButton or v is TextureRect:
+		return not _has_ancestor_of(v, "BaseButton") and not _has_ancestor_of(v, "LineEdit")
+	if v is Label:
+		return not _has_ancestor_of(v, "BaseButton")
+	return v.name == YOUR_ROW_NAME or String(v.name).begins_with(NEIGHBOUR_ROW_NAME)
+
+static func _has_ancestor_of(v: Node, _l0: String) -> bool:
+	var _l1 := v.get_parent()
+	while _l1 != null:
+		if _l1.is_class(_l0):
+			return true
+		_l1 = _l1.get_parent()
+	return false
+
+func _update_fold(_l0: Dictionary) -> void:
+	var _l1: ScrollContainer = _l0.view
+	var _l2: Control = _l0.wrap
+	var _l3: TextureRect = _l0.fade
+	var _l4: ColorRect = _l0.cover
+	if not is_instance_valid(_l1) or not _l1.is_inside_tree():
+		return
+	var _l5 := _l1.get_v_scroll_bar()
+	var _l6 := maxf(0.0, _l5.max_value - _l5.page)
+	var _l7 := _l6 > 0.5 and _l1.scroll_vertical < _l6 - 0.5
+	if not _l7 or _l1.size.y < 1.0:
+		_l3.visible = false
+		_l4.visible = false
+		return
+	var _l8 := _unit_rect(_l1)
+	var _l9 := _l8.end.y
+	var _l10 := _l9
+	var _l11 := _l8.position.y
+	var _l12: Array[Rect2] = []
+	var _l13: Array[Rect2] = []
+	var _l14: Array[Rect2] = []
+	for v in (_l0.content as Node).find_children("*", "Control", true, false):
+		if not (v as Control).is_visible_in_tree():
+			continue
+		var _l15 := _unit_rect(v)
+		if fold_atom(v):
+			_l12.append(_l15)
+			if v.has_meta(FIELD_LABEL_META):
+				_l13.append(_l15)
+		elif v.name == PANEL_NAME and _l15.position.y >= _l8.position.y - 0.5:
+			_l14.append(_l15)
+	for _l15 in _l12:
+		if _l15.end.y > _l8.position.y + 0.5 and _l15.position.y < _l9 - 0.5 and _l15.end.y > _l9 + 0.5:
+			_l10 = minf(_l10, _l15.position.y)
+	var _l16 := true
+	while _l16:
+		_l16 = false
+		for _l15 in _l12:
+			if _l15.position.y < _l10 - 0.5 and _l15.end.y > _l10 + 0.5:
+				_l10 = _l15.position.y
+				_l16 = true
+		for _l15 in _l13:
+			if _l15.position.y < _l10 - 0.5 and _l15.end.y <= _l10 + 0.5 and _l10 - _l15.end.y <= S2 + 0.5:
+				_l10 = _l15.position.y
+				_l16 = true
+		for _l15 in _l14:
+			if _l15.position.y < _l10 - 0.5 and _l15.end.y > _l10 + 0.5 and _l10 - _l15.position.y <= S6:
+				_l10 = _l15.position.y
+				_l16 = true
+	for _l15 in _l12:
+		if _l15.end.y <= _l10 + 0.5 and _l15.end.y > _l8.position.y:
+			_l11 = maxf(_l11, _l15.end.y)
+	var _l17 := _unit_rect(_l2).position.y
+	var _l18 := _unit_rect(_l2).size.y
+	var _l19 := clampf(_l10 - _l17, 0.0, _l18)
+	var _l20 := clampf(maxf(_l11, _l10 - S6) - _l17, 0.0, _l19)
+	_l4.visible = true
+	_l4.offset_top = _l19
+	_l4.offset_bottom = 0.0
+	_l4.anchor_top = 0.0
+	_l3.visible = _l19 - _l20 >= 2.0
+	_l3.offset_top = _l20
+	_l3.offset_bottom = _l19
+	_l3.anchor_top = 0.0
+	_l3.anchor_bottom = 0.0
+
+var _fade_tex: ImageTexture
+func _fade_texture() -> ImageTexture:
+	if _fade_tex != null:
+		return _fade_tex
+	var _l0 := Image.create(1, 16, false, Image.FORMAT_RGBA8)
+	var _l1 := theme.panel
+	for _l2 in 16:
+		var _l3 := _l2 / 15.0
+		_l0.set_pixel(0, _l2, Color(_l1.r, _l1.g, _l1.b, _l3 * _l3 * (3.0 - 2.0 * _l3)))
+	_fade_tex = ImageTexture.create_from_image(_l0)
+	return _fade_tex
+
+func _scroller() -> ScrollContainer:
+	var _l0 := ScrollContainer.new()
+	_l0.name = SCROLL_NAME
+	_l0.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_l0.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_l0.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_l0.follow_focus = true
+	return _l0
+
+func _settle() -> void:
+	if _portrait_scroll != null and is_instance_valid(_portrait_scroll):
+		var _l0: Control = _portrait_scroll.get_child(0)
+		var _l1 := _l0.get_combined_minimum_size().y
+		var _l2 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER
+		var _l3 := _portrait_scroll.custom_minimum_size.y
+		var _l4 := _card.get_combined_minimum_size().y + theme.shadow_offset - _l3
+		var _l5 := maxf(0.0, minf(_l1, _l2 - _l4))
+		if absf(_l5 - _l3) > 0.5:
+			_portrait_scroll.custom_minimum_size.y = _l5
+			_settle_frames = maxi(_settle_frames, 2)
+	_trim_to_fold()
+	for _l6 in _folds:
+		_update_fold(_l6)
+
+func _unit_rect(_l0: Control) -> Rect2:
+	var _l1 := _l0.get_global_rect()
+	var _l2 := _frame.get_global_transform().affine_inverse()
+	return Rect2(_l2 * _l1.position, _l1.size / _scale)
+
+func unit_rect(_l0: Control) -> Rect2:
+	return _unit_rect(_l0)
+
 func _build_spawn(_l0: Array) -> void:
-	_left.add_child(_preview(_left_w() * 0.88 if _land else 150.0))
-	_left.add_child(_label("Become a " + theme.brand, true))
+	_left.add_child(_preview(_preview_h(0.80, 140.0)))
+	var _l1 := _heading("Become a " + theme.brand, TR.HEADING)
+	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margin_top(_l1, S3)
+	_left.add_child(_l1)
 	if not theme.welcome_subtitle.is_empty():
 		_left.add_child(_hint(theme.welcome_subtitle))
 	_left.add_child(_hint("Roll until it looks like you. Nothing is saved yet."))
-	var _l1 := _grid_box(3)
-	for _l2 in range(ctl.deal.size()):
-		_l1["content"].add_child(_cell(_thumb(ctl.deal[_l2]), _l2 == ctl.deal_index, ctl.pick_deal.bind(_l2), _l1["cell"]))
-	_right.add_child(_l1["view"])
-	_right.add_child(_link("Already a player? Log in", ctl.start_login.bind(false)))
+	var _l2 := _grid_box(3, ctl.deal.size())
+	for _l3 in range(ctl.deal.size()):
+		_l2.content.add_child(_cell(_thumb(ctl.deal[_l3]), _l3 == ctl.deal_index, ctl.pick_deal.bind(_l3), _l2.cell))
+	_right.add_child(_l2.view)
+	var _l4 := HFlowContainer.new()
+	_l4.name = "tz-links"
+	_l4.alignment = FlowContainer.ALIGNMENT_CENTER
+	_l4.add_child(_link("Not now", back_pressed))
+	_l4.add_child(_link("Already a player? Log in", ctl.start_login.bind(false)))
+	_below_actions.append(_l4)
 	_l0[0] = _button("Reroll", ctl.reroll, false)
 	_l0[1] = _button("That's me", ctl.this_is_me, true)
 
+func _part_cols() -> int:
+	var _l0 := 4
+	if not _compact:
+		return _l0
+	var _l1 := _inner_h() - (_rs(TR.TITLE) * 1.15 + S3) - (_pill_h() + maxf(1.0, theme.shadow_offset) + S2) - 2.0 * (MIN_HIT + S1) - 2.0 * S2
+	while _l0 < 6 and floorf((_right_w() - 2.0 * S2 - _l0 * S2) / _l0) + S2 > _l1:
+		_l0 += 1
+	return _l0
+
 func _build_customise(_l0: Array) -> void:
-	_left.add_child(_face_or_body(_left_w() * 0.88 if _land else 140.0))
-	_left.add_child(_view_toggle())
-	if _land:
-		_left.add_child(_label(TygaZenWizardController.tab_label(ctl.tab)))
+	_left.add_child(_face_or_body(_preview_h(0.80, 96.0)))
+	if _land and not _compact:
+		_left.add_child(_label(TygaZenWizardController.tab_label(ctl.tab), true))
 		_left.add_child(_hint("Skin, hair, eyes, mouth, clothes, beard, hat, glasses, extras."))
 	var _l1 := HFlowContainer.new()
-	_l1.add_theme_constant_override("h_separation", 4)
-	_l1.add_theme_constant_override("v_separation", 4)
+	_l1.name = "tz-tabs"
+	_l1.add_theme_constant_override("h_separation", roundi(S1))
+	_l1.add_theme_constant_override("v_separation", roundi(S1))
 	for _l2 in TygaZenWizardController.TABS:
-		_l1.add_child(_chip(TygaZenWizardController.tab_label(_l2), _l2 == ctl.tab, ctl.select_tab.bind(_l2)))
-	_right.add_child(_margin(_l1, 0, 4))
-
-	var _l3 := TygaZenWizardController.tab_options(ctl.tab)
-	var _l4 := TygaZenWizardController.tab_colors(ctl.tab)
-	if _l3.size() > 0:
-		var _l5 := TygaZenWizardController.nullable(ctl.tab)
-		var _l6 := _grid_box(4)
-		var _l7 := ctl.current_part(ctl.tab)
-		if _l5:
-			var _l8 := ctl.config.clone()
-			_l8.set_part_off(ctl.tab)
-			var _l9 := _cell(_thumb(_l8), _l7.is_empty(), ctl.set_part.bind(ctl.tab, ""), _l6["cell"])
-			_l9.tooltip_text = TygaZenWizardController.off_label(ctl.tab)
-			_l6["content"].add_child(_l9)
-		for v in _l3:
-			_l6["content"].add_child(_cell(_thumb(TygaZenPixelArtRenderer.thumb_config(ctl.config, ctl.tab, v)), v == _l7, ctl.set_part.bind(ctl.tab, v), _l6["cell"]))
-		_right.add_child(_l6["view"])
-	else:
-		var _l10 := _panel()
-		var _l11 := _hint("Skin has colours only. Pick one below.")
-		_l11.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		_l11.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_l10.add_child(_l11)
-		_right.add_child(_boxed(_l10))
+		var _l3 := _chip(TygaZenWizardController.tab_label(_l2), _l2 == ctl.tab, ctl.select_tab.bind(_l2))
+		_l3.name = "Tab_" + _l2
+		_l1.add_child(_l3)
+	FX.margin_bottom(_l1, S1)
+	_right.add_child(_l1)
+	var _l4 := TygaZenWizardController.tab_options(ctl.tab)
+	var _l5 := TygaZenWizardController.tab_colors(ctl.tab)
+	var _l6 := _l5.size() > 0
+	var _l7 := _part_cols()
 	if _l4.size() > 0:
-		_right.add_child(_label("Colour"))
-		var _l12 := HFlowContainer.new()
-		_l12.add_theme_constant_override("h_separation", 4)
-		_l12.add_theme_constant_override("v_separation", 4)
+		var _l8 := TygaZenWizardController.nullable(ctl.tab)
+		var _l9 := _grid_box(_l7, _l4.size() + (1 if _l8 else 0))
+		var _l10 := ctl.current_part(ctl.tab)
+		if _l8:
+			var _l11 := ctl.config.clone()
+			_l11.set_part_off(ctl.tab)
+			var _l12 := _cell(_thumb(_l11), _l10.is_empty(), ctl.set_part.bind(ctl.tab, ""), _l9.cell)
+			_l12.tooltip_text = TygaZenWizardController.off_label(ctl.tab)
+			_l9.content.add_child(_l12)
+		for v in _l4:
+			_l9.content.add_child(_cell(_thumb(TygaZenPixelArtRenderer.thumb_config(ctl.config, ctl.tab, v)), v == _l10, ctl.set_part.bind(ctl.tab, v), _l9.cell))
+		_right.add_child(_l9.view)
+	elif _l5.size() > 0:
+		var _l9 := _grid_box(_l7, _l5.size())
 		var _l13 := ctl.current_color(ctl.tab)
-		for _l14 in _l4:
-			_l12.add_child(_swatch(_l14, _l14.to_lower() == _l13.to_lower(), ctl.set_color.bind(ctl.tab, _l14)))
-		_right.add_child(_l12)
+		for _l14 in _l5:
+			var _l15 := ctl.config.clone()
+			_l15.colors[ctl.tab] = _l14.trim_prefix("#")
+			_l9.content.add_child(_cell(_thumb(_l15), _l14.trim_prefix("#").to_lower() == _l13.to_lower(), ctl.set_color.bind(ctl.tab, _l14), _l9.cell))
+		_right.add_child(_l9.view)
+		_l6 = false
+	var _l16 := _left if _compact else _right
+	if _l6:
+		var _l17 := _label("Colour")
+		_l17.set_meta(PLAYER_META, true)
+		_l16.add_child(_l17)
+		var _l18 := HFlowContainer.new()
+		_l18.name = "tz-swatches"
+		_l18.add_theme_constant_override("h_separation", 0)
+		_l18.add_theme_constant_override("v_separation", 0)
+		var _l13 := ctl.current_color(ctl.tab)
+		for _l14 in _l5:
+			_l18.add_child(_swatch(_l14, _l14.to_lower() == _l13.to_lower(), ctl.set_color.bind(ctl.tab, _l14)))
+		_balance(_l18, _l5.size(), _left_w() if _l16 == _left else _right_w())
+		_l18.set_meta(PLAYER_META, true)
+		_l16.add_child(_l18)
+	_left.add_child(_kind_chips())
 	if ctl.edit_only:
 		_l0[0] = _button("Cancel", _finish.bind(null), false)
-		_l0[1] = _button("Save", _save_edit, true)
+		_l0[1] = _button("Next", ctl.customise_next, true) if _edit_through_body() else _button("Save", _save_edit, true)
 	else:
 		_l0[0] = _button("Back", ctl.back, false)
 		_l0[1] = _button("Next", ctl.customise_next, true)
 
+func _edit_through_body() -> bool:
+	return ctl.is_3d() and ctl.body_kind == TygaZenAvatarLook.VOXEL
+
 func _build_handle(_l0: Array) -> void:
-	_left.add_child(_preview(_left_w() * 0.62 if _land else 110.0))
+	_left.add_child(_preview(_preview_h(0.56, 96.0)))
 	_left.add_child(_label("Your handle"))
 	var _l1 := _field(ctl.handle, 14)
 	_l1.name = "HandleField"
 	_handle_field = _l1
 	_handle_hint = _hint("Don't use your real name.")
 	_handle_hint.name = "HandleHint"
+	_handle_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_l1.text_changed.connect(func(v: String) -> void:
 		ctl.handle = v
 		ctl.error = ""
@@ -408,17 +1057,17 @@ func _build_handle(_l0: Array) -> void:
 		_right.add_child(_label("Pick your flag"))
 		_right.add_child(_country_grid())
 	else:
+		_board_around = _ask_board()
 		_right.add_child(_label("You're on the board. Keep it?"))
 		var _l2 := _panel()
-		_board_host = VBoxContainer.new()
+		_board_host = FX.make(false, BOARD_NAME)
 		_l2.add_child(_board_host)
 		_update_board_row()
-		var _l3 := Control.new()
-		_l3.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var _l3 := _hint("Your row on the World League, in this game and " + theme.every_game + ". A taken or rude handle turns the field red before you can go on.")
+		_l3.name = BOARD_WHY_NAME
+		_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		FX.margin_top(_l3, S3)
 		_l2.add_child(_l3)
-		var _l4 := _hint("Your row on the World League, in this game and " + theme.every_game + ". A taken or rude handle turns the field red before you can go on.")
-		_l4.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		_l2.add_child(_l4)
 		_right.add_child(_boxed(_l2))
 	_l0[0] = _button("Back", ctl.back, false)
 	_l0[1] = _button("That's me", handle_next, true)
@@ -444,12 +1093,13 @@ func _handle_state() -> void:
 		_handle_field.add_theme_stylebox_override(_l7, _l6)
 	_handle_hint.text = w(_l4) if _l5 else w("Don't use your real name.")
 	_handle_hint.label_settings.font_color = theme.field_error if _l5 else theme.muted
-	_handle_hint.label_settings.font = _bold(theme.body, 0.0) if _l5 else null
+	_handle_hint.label_settings.font = _font(theme.body, _l5, 0.0)
+	_line_height(_handle_hint, TR.BODY)
 	var _l8 := _l2 and _l3.is_empty()
 	if _handle_primary != null and is_instance_valid(_handle_primary):
-		_handle_primary.modulate.a = 1.0 if _l8 else 0.45
+		_handle_primary.set_disabled_look(not _l8)
 	if _board_host != null and is_instance_valid(_board_host):
-		_board_host.modulate.a = 1.0 if _l8 else 0.4
+		_board_host.modulate.a = 1.0 if _l8 else 0.45
 
 func _refuse_handle(_l0: String) -> void:
 	ctl.error = _l0
@@ -459,15 +1109,24 @@ func _refuse_handle(_l0: String) -> void:
 	if _handle_field == null or not is_instance_valid(_handle_field):
 		return
 	var _l1 := _handle_field
-	var _l2 := _l1.position.x
-	var _l3 := _l1.create_tween()
-	_l3.tween_method(func(t: float) -> void:
-		if is_instance_valid(_l1):
-			_l1.position.x = _l2 + sin(t * 60.0) * 9.0 * maxf(0.0, 1.0 - t / 0.35), 0.0, 0.36, 0.36)
-	_l3.tween_callback(func() -> void:
-		if is_instance_valid(_l1):
-			_l1.position.x = _l2)
+	if not reduced_motion:
+		if _shake != null:
+			_shake.kill()
+		_shake = _l1.create_tween()
+		_shake.tween_method(func(t: float) -> void:
+			if is_instance_valid(_l1):
+				var _l2 := 1.0 - t
+				_l1.set_meta("tz_shake", sin(t * 6.0 * PI) * 8.0 * maxf(0.0, _l2 * _l2))
+				_l1.queue_redraw(), 0.0, 1.0, SHAKE_S)
+		_shake.tween_callback(func() -> void:
+			if is_instance_valid(_l1):
+				_l1.set_meta("tz_shake", 0.0))
 	_l1.grab_focus()
+
+func shake_offset() -> float:
+	if _handle_field == null or not is_instance_valid(_handle_field):
+		return 0.0
+	return float(_handle_field.get_meta("tz_shake", 0.0))
 
 func handle_next() -> void:
 	var _l0 := ctl.handle_problem()
@@ -501,9 +1160,6 @@ func show_country_picker(open: bool) -> void:
 	_country_open = open
 	_rebuild()
 
-func refresh() -> void:
-	_rebuild()
-
 func scroll_selections(_l0: int) -> float:
 	if _grid == null:
 		return -1.0
@@ -518,261 +1174,492 @@ func selections_scrollable_height() -> float:
 	var _l0 := _grid.get_v_scroll_bar()
 	return maxf(_l0.max_value - _l0.page, 0.0)
 
-func _flag_chip(_l0: String, _l1: float) -> Control:
-	var _l2 := Panel.new()
-	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l2.custom_minimum_size = Vector2(_l1 * 10.0 / 7.0, _l1)
-	var _l3 := _flat(theme.cell_bg, 3)
-	_l3.set_border_width_all(1)
-	_l3.border_color = theme.cell_stroke
-	_l2.add_theme_stylebox_override("panel", _l3)
-	_l2.clip_contents = true
-	var _l4 := TygaZenCountries.flag(_l0)
-	if _l4 != null:
-		var _l5 := TextureRect.new()
-		_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l5.texture = _l4
-		_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_l5.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		_l5.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		_l2.add_child(_l5)
-	else:
-		var _l6 := _text("?", roundi(_l1 * 0.6), theme.muted, true)
+func _flag_chip(_l0: String, _l1: float, _l2: bool = false) -> Control:
+	var _l3 := Panel.new()
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l3.custom_minimum_size = Vector2(roundf(_l1 * 10.0 / 7.0), _l1)
+	var _l4 := _flat(theme.cell_bg, S1)
+	_l4.set_border_width_all(1)
+	_l4.border_color = theme.cell_stroke
+	_l3.add_theme_stylebox_override("panel", _l4)
+	_l3.clip_contents = true
+	var _l5 := TygaZenCountries.flag(_l0)
+	if _l5 != null:
+		var _l6 := TextureRect.new()
+		_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l6.texture = _l5
 		_l6.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		_l2.add_child(_l6)
-	return _l2
+		_l6.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_l6.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		_l3.add_child(_l6)
+	elif _l2:
+		var _l7 := _text("?", TR.TITLE, theme.muted, true, false)
+		_l7.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_l7.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l7.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_l3.add_child(_l7)
+	return _l3
+
+func _chevron(_l0: bool, _l1: Color, _l2: float) -> Control:
+	var _l3 := Control.new()
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l3.custom_minimum_size = Vector2(_l2, _l2)
+	_l3.draw.connect(func() -> void:
+		var _l4 := _l3.size * 0.5
+		var _l5 := _l2 * 0.3
+		var _l6 := PackedVector2Array([_l4 + Vector2(-_l5, _l5 * 0.5), _l4 + Vector2(_l5, _l5 * 0.5), _l4 + Vector2(0, -_l5 * 0.6)]) if _l0 \
+			else PackedVector2Array([_l4 + Vector2(-_l5, -_l5 * 0.5), _l4 + Vector2(_l5, -_l5 * 0.5), _l4 + Vector2(0, _l5 * 0.6)])
+		_l3.draw_colored_polygon(_l6, _l1))
+	return _l3
 
 func _country_field() -> Control:
 	var _l0 := Button.new()
+	_l0.name = "tz-country-field"
 	_l0.focus_mode = Control.FOCUS_NONE
-	_l0.custom_minimum_size = Vector2(0, 30 * _k)
-	var _l1 := _flat(theme.field, 12 if theme.button_radius < 0 else theme.button_radius * 0.6)
+	_l0.custom_minimum_size = Vector2(0, _field_h())
+	var _l1 := _flat(theme.field, _field_radius())
 	_l1.set_border_width_all(2)
 	_l1.border_color = theme.panel_stroke if _country_open else theme.field_stroke
-	_l1.content_margin_left = 8
-	_l1.content_margin_right = 8
 	for _l2 in ["normal", "hover", "pressed", "focus"]:
 		_l0.add_theme_stylebox_override(_l2, _l1)
 	_l0.pressed.connect(func() -> void:
 		_country_open = not _country_open
 		_rebuild())
-	var _l3 := HBoxContainer.new()
-	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l3 := FX.make(true)
+	_l3.align_items = FX.Align.CENTER
 	_l3.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l3.offset_left = 8
-	_l3.offset_right = -8
-	_l3.alignment = BoxContainer.ALIGNMENT_BEGIN
-	_l3.add_theme_constant_override("separation", 8)
-	_l3.add_child(_flag_chip(ctl.country, 16 * _k))
+	_l3.offset_left = S3
+	_l3.offset_right = -S3
+	_l3.add_child(_flag_chip(ctl.country, roundf(_rs(TR.BODY) * 1.15)))
 	var _l4 := ctl.country.is_empty()
-	var _l5 := _text("Pick your flag" if _l4 else TygaZenCountries.name_of(ctl.country), roundi(13 * _k), theme.muted if _l4 else theme.field_ink, not _l4)
-	_l5.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var _l5 := _text("Pick your flag" if _l4 else TygaZenCountries.name_of(ctl.country), TR.BODY, theme.muted if _l4 else theme.field_ink, not _l4)
+	_l5.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l5.clip_text = true
 	_l5.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	FX.margins(_l5, 0, 0, S2, 0)
+	FX.grow(_l5, 1.0)
 	_l3.add_child(_l5)
-	var _l6 := _text("⌄" if not _country_open else "⌃", roundi(13 * _k), theme.muted, true)
-	_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var _l6 := _chevron(_country_open, theme.muted, _rs(TR.BODY))
+	FX.margins(_l6, 0, 0, S1, 0)
 	_l3.add_child(_l6)
 	_l0.add_child(_l3)
 	return _l0
 
+func flag_columns() -> int:
+	var _l0 := float(_rs(TR.CAPTION))
+	var _l1 := _l0 * 6.1 + 2.0 * S2 + S2
+	return clampi(floori((_right_w() - 2.0 * S2) / _l1), 2, 3 if _tier == TT.DESKTOP else 4)
+
 func _country_grid() -> Control:
-	var _l0 := 4 if _land else 3
-	var _l1 := _grid_box(_l0)
-	var w: float = _l1["cell"]
-	var _l2 := floorf((w - 10.0) * 0.7)
-	var _l3 := _l2 + 2.0 * 8.5 * _k * 1.3 + 14.0
-	for _l4 in TygaZenCountries.LIST:
-		var _l5: String = _l4[0]
-		var _l6 := _l5 == ctl.country
-		var _l7 := Button.new()
-		_l7.focus_mode = Control.FOCUS_NONE
-		_l7.custom_minimum_size = Vector2(w, _l3)
-		var _l8 := _flat(theme.cell_bg, 8 if theme.panel_radius > 0 else 0)
-		_l8.set_border_width_all(roundi(2.6 if _l6 else 1.2))
-		_l8.border_color = theme.panel_stroke if _l6 else theme.cell_stroke
-		for _l9 in ["normal", "hover", "pressed", "focus"]:
-			_l7.add_theme_stylebox_override(_l9, _l8)
-		_l7.pressed.connect(func() -> void:
-			ctl.country = _l5
+	var _l0 := flag_columns()
+	var _l1 := _grid_box(_l0, TygaZenCountries.LIST.size())
+	var _l2 := float(_rs(TR.CAPTION))
+	var _l3: float = _l1.cell
+	var _l4 := _l3 - 2.0 * S2
+	var _l5 := floorf(_l4 * 0.7)
+	var _l6 := S2 + _l5 + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2
+	for _l7 in TygaZenCountries.LIST:
+		var _l8: String = _l7[0]
+		var _l9 := _l8 == ctl.country
+		var _l10 := Button.new()
+		_l10.focus_mode = Control.FOCUS_NONE
+		_l10.custom_minimum_size = Vector2(_l3, _l6)
+		var _l11 := _flat(theme.cell_bg, _cell_radius())
+		_l11.set_border_width_all(3 if _l9 else 1)
+		_l11.border_color = theme.ink if _l9 else theme.cell_stroke
+		for _l12 in ["normal", "hover", "pressed", "focus"]:
+			_l10.add_theme_stylebox_override(_l12, _l11)
+		_l10.pressed.connect(func() -> void:
+			ctl.country = _l8
 			_country_open = false
 			_rebuild())
-		var _l10 := VBoxContainer.new()
-		_l10.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l10.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_l10.offset_left = 5
-		_l10.offset_right = -5
-		_l10.offset_top = 5
-		_l10.alignment = BoxContainer.ALIGNMENT_BEGIN
-		_l10.add_theme_constant_override("separation", 3)
-		var _l11 := _flag_chip(_l5, _l2)
-		_l11.custom_minimum_size = Vector2(w - 10.0, _l2)
-		_l10.add_child(_l11)
-		var _l12 := _text("Prefer not to say" if _l5.is_empty() else _l4[1], roundi(8.5 * _k), theme.ink if _l6 else theme.muted, _l6)
-		_l12.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_l12.name = "Name"
-		_l12.custom_minimum_size = Vector2(w - 8.0, 0)
-		_l12.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_l12.max_lines_visible = 2
-		_l12.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		_l10.add_child(_l12)
-		_l7.add_child(_l10)
-		if _l6:
-			_l7.add_child(_dot())
-		_l1["content"].add_child(_l7)
-	return _l1["view"]
+		var _l13 := _flag_chip(_l8, _l5, true)
+		_l13.position = Vector2(S2, S2)
+		_l13.size = Vector2(_l4, _l5)
+		_l13.custom_minimum_size = Vector2(_l4, _l5)
+		_l10.add_child(_l13)
+		var _l14 := _text("Prefer not to say" if _l8.is_empty() else _l7[1], TR.CAPTION, theme.ink if _l9 else theme.muted, _l9)
+		_l14.name = "Name"
+		_l14.set_meta(CAPTION_META, true)
+		_l14.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l14.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_l14.position = Vector2(S2, S2 + _l5 + S1)
+		_l14.size = Vector2(_l4, _l6 - (S2 + _l5 + S1) - S2)
+		_l10.add_child(_l14)
+		if _l9:
+			_l10.add_child(_check_dot())
+		_l1.content.add_child(_l10)
+	return _l1.view
+
+func _ask_board() -> Dictionary:
+	if not theme.board_neighbours.is_valid():
+		return {}
+	var _l0: Variant = theme.board_neighbours.call()
+	return _l0 if _l0 is Dictionary else {}
+
+static func nearest(_l0: Variant, _l1: bool, _l2: int = 2) -> Array:
+	var _l3: Array = []
+	if _l0 is Array:
+		for r: Variant in _l0:
+			if r is Dictionary and not str(r.get("handle", "")).is_empty():
+				_l3.append(r)
+	var _l4 := clampi(_l2, 0, 2)
+	if _l1:
+		return _l3.slice(maxi(0, _l3.size() - _l4))
+	return _l3.slice(0, mini(_l4, _l3.size()))
 
 func _update_board_row() -> void:
-	if _board_host == null:
+	if _board_host == null or not is_instance_valid(_board_host):
 		return
 	for _l0 in _board_host.get_children():
 		_board_host.remove_child(_l0)
 		_l0.queue_free()
-	var _l1: Control = null
+	var _l1 := nearest(_board_around.get("above"), true, _board_most)
+	var _l2 := nearest(_board_around.get("below"), false, _board_most)
+	var _l3 := _l1.size() + _l2.size() > 0
+	for n: Dictionary in _l1:
+		_board_host.add_child(_neighbour_row(n))
+	var _l4: Control = null
 	if theme.board_row.is_valid():
-		_l1 = theme.board_row.call(_face_texture(), ctl.handle, ctl.country)
-	_board_host.add_child(_l1 if _l1 != null else _default_board_row())
+		_l4 = theme.board_row.call(_face_texture(), ctl.handle, ctl.country)
+	var _l5: Control = _l4 if _l4 != null else _default_board_row(int(_board_around.get("yourRank", 0)), _l3)
+	_l5.name = YOUR_ROW_NAME
+	_board_host.add_child(_l5)
+	for n: Dictionary in _l2:
+		_board_host.add_child(_neighbour_row(n))
+	for _l6 in range(1, _board_host.get_child_count()):
+		FX.margin_top(_board_host.get_child(_l6), S1)
+	if _l3:
+		_align_rank_column()
+	_settle_frames = maxi(_settle_frames, 2)
 
-func _default_board_row() -> Control:
-	var _l0 := PanelContainer.new()
-	var _l1 := _flat(theme.accent * Color(0.45, 0.45, 0.45, 1.0), 6)
-	_l1.set_border_width_all(2)
-	_l1.border_color = theme.panel_stroke
-	_l1.content_margin_left = 8
-	_l1.content_margin_right = 8
-	_l1.content_margin_top = 5 * _k
-	_l1.content_margin_bottom = 5 * _k
-	_l0.add_theme_stylebox_override("panel", _l1)
-	var _l2 := HBoxContainer.new()
-	_l2.add_theme_constant_override("separation", 8)
-	_l2.add_child(_text("#", roundi(11 * _k), theme.muted, true))
-	var _l3 := TextureRect.new()
-	_l3.texture = _face_texture()
-	_l3.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_l3.custom_minimum_size = Vector2(22 * _k, 22 * _k)
-	_l3.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_l3.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_l2.add_child(_l3)
-	var _l4 := ctl.handle.strip_edges()
-	var _l5 := _text("@" + ("you" if _l4.is_empty() else _l4), roundi(12 * _k), theme.ink, true)
-	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l2.add_child(_l5)
+func _rank_w() -> float:
+	return ceilf(_rs(TR.CAPTION) * 2.6 / 4.0) * 4.0
+
+func _align_rank_column() -> void:
+	var _l0 := _board_host.find_children(RANK_NAME + "*", "Label", true, false)
+	var _l1 := _rank_w()
+	for l: Label in _l0:
+		var _l2 := l.label_settings
+		_l1 = maxf(_l1, ceilf(_l2.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2.font_size).x / 4.0) * 4.0 + 4.0)
+	for l: Label in _l0:
+		FX.fixed(l, _l1)
+		l.custom_minimum_size.x = _l1
+
+func _trim_to_fold() -> void:
+	if _board_host == null or not is_instance_valid(_board_host) or not _board_host.is_inside_tree():
+		return
+	var _l0 := _scroll_ancestor(_board_host)
+	var _l1 := _board_host.get_node_or_null(YOUR_ROW_NAME) as Control
+	if _l0 == null or _l1 == null or _l0.scroll_vertical > 0 or _l0.size.y < 1.0:
+		return
+	var _l2 := _unit_rect(_l0)
+	var _l3 := _unit_rect(_l1)
+	if _l3.end.y <= _l2.end.y + 0.5:
+		for _l4 in _board_host.get_children():
+			if _l4 != _l1 and _l4 is Control and (_l4 as Control).visible:
+				var _l5 := _unit_rect(_l4)
+				if _l5.position.y > _l3.position.y and _l5.end.y > _l2.end.y + 0.5:
+					(_l4 as Control).visible = false
+		var _l6 := _board_host.get_parent().get_node_or_null(BOARD_WHY_NAME) as Control
+		if _l6 != null and _l6.visible:
+			var _l7 := _unit_rect(_l6)
+			if _l7.position.y < _l2.end.y - 0.5 and _l7.end.y > _l2.end.y + 0.5:
+				_l6.visible = false
+		return
+	if _board_most == 0:
+		return
+	_board_most -= 1
+	_update_board_row()
+
+func _scroll_ancestor(_l0: Node) -> ScrollContainer:
+	var _l1 := _l0.get_parent()
+	while _l1 != null and _l1 != _frame:
+		if _l1 is ScrollContainer and _l1.name != GRID_NAME:
+			return _l1
+		_l1 = _l1.get_parent()
+	return null
+
+func _neighbour_row(_l0: Dictionary) -> Control:
+	var _l1 := PanelContainer.new()
+	_l1.name = NEIGHBOUR_ROW_NAME
+	var _l2 := _flat(theme.panel, S2)
+	_l2.set_border_width_all(2)
+	_l2.border_color = theme.cell_stroke
+	_l2.content_margin_left = S3
+	_l2.content_margin_right = S3
+	_l2.content_margin_top = S2
+	_l2.content_margin_bottom = S2
+	_l1.add_theme_stylebox_override("panel", _l2)
+	var _l3 := FX.make(true)
+	_l3.align_items = FX.Align.CENTER
+	var _l4 := float(_rs(TR.BODY))
+	var _l5 := roundf(_l4 * 1.8)
+	var _l6 := int(_l0.get("rank", 0))
+	var _l7 := _text("#" + str(_l6) if _l6 > 0 else "#", TR.CAPTION, theme.muted, true, false)
+	_l7.name = RANK_NAME
+	_l7.autowrap_mode = TextServer.AUTOWRAP_OFF
+	FX.fixed(_l7, _rank_w())
+	_l3.add_child(_l7)
+	var _l8 := str(_l0.get("handle", "")).lstrip("@")
+	var _l9: Variant = _l0.get("face")
+	var _l10: Control
+	if _l9 is Texture2D:
+		var _l11 := TextureRect.new()
+		_l11.texture = _l9
+		_l11.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		_l11.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_l11.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		_l10 = _l11
+	else:
+		var _l12 := PanelContainer.new()
+		var _l13 := _flat(theme.cell_bg, S1)
+		_l13.set_border_width_all(1)
+		_l13.border_color = theme.cell_stroke
+		_l12.add_theme_stylebox_override("panel", _l13)
+		var _l14 := _text(_l8.substr(0, 1).to_upper(), TR.CAPTION, theme.muted, true, false)
+		_l14.name = "Initial"
+		_l14.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_l14.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l14.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_l12.add_child(_l14)
+		_l10 = _l12
+	_l10.custom_minimum_size = Vector2(_l5, _l5)
+	FX.margins(_l10, 0, 0, 0, S2)
+	FX.align(_l10, FX.Align.CENTER)
+	_l3.add_child(_l10)
+	var _l15 := _text("@" + _l8, TR.BODY, theme.ink, false, false)
+	_one_line(_l15)
+	FX.grow(_l15, 1.0)
+	_l3.add_child(_l15)
+	var _l16 := str(_l0.get("country", ""))
+	if not _l16.is_empty():
+		var _l17 := _flag_chip(_l16, roundf(_l4))
+		FX.margins(_l17, 0, 0, S2, S2)
+		FX.align(_l17, FX.Align.CENTER)
+		_l3.add_child(_l17)
+	var _l18: Variant = _l0.get("score")
+	if _l18 != null and not str(_l18).is_empty():
+		var _l19 := _text(str(_l18), TR.CAPTION, theme.muted, false, false)
+		_l19.autowrap_mode = TextServer.AUTOWRAP_OFF
+		if _l16.is_empty():
+			FX.margins(_l19, 0, 0, S2, 0)
+		_l3.add_child(_l19)
+	_l1.add_child(_l3)
+	return _l1
+
+func _default_board_row(_l0: int = 0, _l1: bool = false) -> Control:
+	var _l2 := PanelContainer.new()
+	var _l3 := _flat(theme.accent * Color(0.45, 0.45, 0.45, 1.0), S2)
+	_l3.set_border_width_all(2)
+	_l3.border_color = theme.panel_stroke
+	_l3.content_margin_left = S3
+	_l3.content_margin_right = S3
+	_l3.content_margin_top = S2
+	_l3.content_margin_bottom = S2
+	_l2.add_theme_stylebox_override("panel", _l3)
+	var _l4 := FX.make(true)
+	_l4.align_items = FX.Align.CENTER
+	var _l5 := float(_rs(TR.BODY))
+	var _l6 := _text("#" + str(_l0) if _l0 > 0 else "#", TR.CAPTION, theme.accent_ink, true, false)
+	_l6.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if _l1:
+		_l6.name = RANK_NAME
+		FX.fixed(_l6, _rank_w())
+	_l4.add_child(_l6)
+	var _l7 := TextureRect.new()
+	_l7.texture = _face_texture()
+	_l7.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_l7.custom_minimum_size = Vector2(roundf(_l5 * 1.8), roundf(_l5 * 1.8))
+	_l7.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l7.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	FX.margins(_l7, 0, 0, 0.0 if _l1 else S2, S2)
+	FX.align(_l7, FX.Align.CENTER)
+	_l4.add_child(_l7)
+	var _l8 := _text("@" + _shown_handle(), TR.BODY, theme.accent_ink, true, false)
+	_one_line(_l8)
+	FX.grow(_l8, 1.0)
+	_l4.add_child(_l8)
 	if not ctl.country.is_empty():
-		_l2.add_child(_flag_chip(ctl.country, 12 * _k))
-	var _l6 := Control.new()
-	_l6.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l2.add_child(_l6)
-	var _l7 := _text("you", roundi(11 * _k), theme.heading, true)
-	_l7.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l2.add_child(_l7)
-	_l0.add_child(_l2)
-	return _l0
+		var _l9 := _flag_chip(ctl.country, roundf(_l5))
+		FX.margins(_l9, 0, 0, S2, S2)
+		FX.align(_l9, FX.Align.CENTER)
+		_l4.add_child(_l9)
+	var _l10 := _text("you", TR.CAPTION, theme.accent_ink, true)
+	_l10.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if ctl.country.is_empty():
+		FX.margins(_l10, 0, 0, S2, 0)
+	_l4.add_child(_l10)
+	_l2.add_child(_l4)
+	return _l2
+
+func _shown_handle() -> String:
+	var _l0 := ctl.handle.strip_edges()
+	return "you" if _l0.is_empty() else _l0
 
 func _build_claim(_l0: Array) -> void:
-	_left.add_child(_preview(_left_w() * 0.46 if _land else 110.0))
-	_left.add_child(_handle_line())
+	_left.add_child(_preview(_preview_h(CLAIM_PREVIEW_SHARE, 96.0)))
+	if not _compact:
+		_left.add_child(_handle_line())
 	if not _land:
 		_left.add_child(_hint("Keep this player in " + theme.every_game + "."))
-
-	_right.add_child(_label("Email"))
 	var _l1 := _field(ctl.email, 0)
+	_l1.name = "EmailField"
 	_l1.text_changed.connect(func(v: String) -> void: ctl.email = v)
-	_right.add_child(_l1)
-	_right.add_child(_label("Date of birth"))
-	var _l2 := HBoxContainer.new()
-	_l2.add_theme_constant_override("separation", 6)
+	var _l2 := FX.make(true, "tz-dob")
 	_l2.add_child(_small("DD", ctl.dob_day, func(v: String) -> void: ctl.dob_day = v, 1.0))
 	_l2.add_child(_small("MM", ctl.dob_month, func(v: String) -> void: ctl.dob_month = v, 1.0))
-	_l2.add_child(_small("YYYY", ctl.dob_year, func(v: String) -> void: ctl.dob_year = v, 2.0))
-	_right.add_child(_l2)
-	_right.add_child(_hint("You must be 18 or over. We won't show it."))
-	var _l3 := _panel()
-	_l3.name = "Perks"
-	_boxed(_l3).size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	var _l4 := _label("Your email makes you a " + theme.brand)
-	(_l4.get_child(0) as Label).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_l3.add_child(_l4)
-	var _l5 := roundi(11 * _k)
-	for _l6 in ["This player in " + theme.every_game, "Your row on the World League", "Clans, chat and versus", "A home at " + theme.home_url]:
-		var _l7 := HBoxContainer.new()
-		_l7.add_theme_constant_override("separation", 7)
-		var _l8 := Control.new()
-		_l8.custom_minimum_size = Vector2(7 * _k, 7 * _k)
-		_l8.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		var _l9 := Panel.new()
-		_l9.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l9.size = Vector2(7 * _k, 7 * _k)
-		_l9.position = Vector2(0, maxf(0.0, _l5 * 0.62 - 3.5 * _k))
-		_l9.add_theme_stylebox_override("panel", _flat(theme.heading, 99))
-		_l8.add_child(_l9)
-		_l7.add_child(_l8)
-		var _l10 := _text(_l6, _l5, theme.ink, false, null, 0.0, true)
-		_l10.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l7.add_child(_l10)
-		_l3.add_child(_margin(_l7, 0, 4 * _k))
-	(_left if _land else _right).add_child(_margin(_boxed(_l3), 8, 0))
-	var _l11 := Control.new()
-	_l11.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_l2.add_child(_small("YYYY", ctl.dob_year, func(v: String) -> void: ctl.dob_year = v, 2.0, true))
+	if _compact:
+		var _l3 := FX.make(true, "tz-email-dob")
+		_l3.align_items = FX.Align.END
+		var _l4 := FX.make(false)
+		FX.grow(_l4, 52.0)
+		FX.margin_right(_l4, S2)
+		var _l5 := FX.make(false)
+		FX.grow(_l5, 48.0)
+		var _l6 := _label("Email")
+		FX.margin_top(_l6, 0)
+		_l4.add_child(_l6)
+		_l4.add_child(_l1)
+		var _l7 := _label("Date of birth")
+		FX.margin_top(_l7, 0)
+		_l5.add_child(_l7)
+		_l5.add_child(_l2)
+		for _l8 in _l2.get_children():
+			for _l9 in ["normal", "focus", "read_only"]:
+				var _l10 := (_l8 as LineEdit).get_theme_stylebox(_l9).duplicate() as StyleBoxFlat
+				_l10.content_margin_left = S2
+				_l10.content_margin_right = S2
+				(_l8 as LineEdit).add_theme_stylebox_override(_l9, _l10)
+		_l3.add_child(_l4)
+		_l3.add_child(_l5)
+		_right.add_child(_l3)
+		_add_check(_right, _right_w())
+	else:
+		_right.add_child(_label("Email"))
+		_right.add_child(_l1)
+		_right.add_child(_label("Date of birth"))
+		_right.add_child(_l2)
+	var _l11 := _hint("You must be 18 or over. We won't show it.")
+	_l11.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_right.add_child(_l11)
-	_add_check(_right)
-	var _l12 := _hint("No password. Ever. We email you a link that keeps this player. By tapping Send, you agree to the Terms and Privacy Policy.")
-	_l12.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_right.add_child(_l12)
+	var _l12 := _panel()
+	_l12.name = "Perks"
+	FX.margin_top(_boxed(_l12), S3)
+	var _l13 := _label("Your email makes you a " + theme.brand)
+	FX.margin_top(_l13, 0)
+	_l12.add_child(_l13)
+	var _l14 := float(_rs(TR.BODY))
+	for _l15 in ["This player in " + theme.every_game, "Your row on the World League", "Clans, chat and versus", "A home at " + theme.home_url]:
+		var _l16 := FX.make(true)
+		_l16.align_items = FX.Align.START
+		FX.margin_top(_l16, S1)
+		var _l17 := Panel.new()
+		_l17.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l17.custom_minimum_size = Vector2(S2, S2)
+		_l17.add_theme_stylebox_override("panel", _flat(theme.heading, 99))
+		FX.margins(_l17, roundf(_l14 * TygaZenTheme.line_height(TR.BODY) * 0.5 - S1), 0, 0, S2)
+		_l16.add_child(_l17)
+		var _l18 := _text(_l15, TR.BODY, theme.ink)
+		FX.grow(_l18, 1.0)
+		_l16.add_child(_l18)
+		_l12.add_child(_l16)
+	(_left if _land and not _compact else _right).add_child(_boxed(_l12))
+	if not _compact:
+		_add_check(_right, _right_w())
+	var _l19 := _hint("No password. Ever. We email you a link that keeps this player. By tapping Send, you agree to the Terms and Privacy Policy.")
+	_l19.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	FX.margin_top(_l19, S3)
+	if _compact:
+		FX.margin_top(_l19, S2)
+		_l19.set_meta(PLAYER_META, true)
+		_left.add_child(_l19)
+	else:
+		_right.add_child(_l19)
 	_l0[0] = _button("Back", ctl.back, false)
 	_l0[1] = _button("Send magic link", send_magic_link, true)
 
 func _build_login(_l0: Array) -> void:
-	_left.add_child(_label("Already a " + theme.brand + "?", true))
-	_left.add_child(_hint("Sign in with the email you joined with. Your player, handle and clan come back with you, in this game and every other."))
-	_right.add_child(_label("Email"))
-	var _l1 := _field(ctl.email, 0)
-	_l1.text_changed.connect(func(v: String) -> void: ctl.email = v)
-	_right.add_child(_l1)
-	var _l2 := Control.new()
-	_l2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_right.add_child(_l2)
-	_add_check(_right)
-	var _l3 := _hint("No password. We email you a link that signs you in.")
-	_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_right.add_child(_l3)
-	_l0[0] = _button("New here? Join", ctl.start_join, false)
+	var _l1 := _heading("Already a " + theme.brand + "?", TR.HEADING)
+	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l1.set_meta(PLAYER_META, true)
+	_left.add_child(_l1)
+	var _l2 := _hint("Sign in with your email or your handle. Your player, handle and clan come back with you, in this game and every other.")
+	FX.margin_top(_l2, S2)
+	if not _compact:
+		_l2.set_meta(PLAYER_META, true)
+		_left.add_child(_l2)
+	if _compact:
+		var _l3 := FX.make(false, "tz-check-box")
+		_l3.set_meta(PLAYER_META, true)
+		_add_check(_l3, _left_w())
+		if _l3.get_child_count() > 0:
+			_left.add_child(_l3)
+		var _l4 := _label(LOGIN_ID_LABEL)
+		FX.margin_top(_l4, 0)
+		_left.add_child(_l4)
+	else:
+		_left.add_child(_label(LOGIN_ID_LABEL))
+	var _l5 := _field(ctl.email, 0)
+	_l5.name = "EmailField"
+	_l5.text_changed.connect(func(v: String) -> void: ctl.email = v)
+	_left.add_child(_l5)
+	var _l6 := _hint("No password. We email you a link that signs you in.")
+	_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if _compact:
+		_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_left.add_child(_l2)
+		_left.add_child(_l6)
+	else:
+		_left.add_child(_l6)
+		_add_check(_left, _single_w() if _land else _inner_w())
+	_l0[0] = _button("Back", back_pressed, false)
 	_l0[1] = _button("Send sign-in link", send_login_link, true)
+	if ctl.login_only:
+		var _l7 := _link("New here? Join", ctl.start_join)
+		if _compact:
+			_l7.set_meta(PLAYER_META, true)
+			_left.add_child(_l7)
+		else:
+			_below_actions.append(_l7)
 
 func _build_inbox(_l0: Array) -> void:
 	if ctl.logging_in:
-		_left.add_child(_label("Signing in", true))
+		var _l1 := _heading("Signing in", TR.HEADING)
+		_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l1.set_meta(PLAYER_META, true)
+		_left.add_child(_l1)
 	else:
-		_left.add_child(_preview(_left_w() * 0.78 if _land else 110.0))
+		_left.add_child(_preview(_preview_h(INBOX_PREVIEW_SHARE, 96.0)))
 		_left.add_child(_handle_line())
-	_left.add_child(_hint("Waiting for the link."))
-	var _l1 := _panel()
-	_l1.alignment = BoxContainer.ALIGNMENT_CENTER
-	var _l2 := _text("Your link is on its way to\n" + (ctl.email.strip_edges() if ctl.sent_to.is_empty() else ctl.sent_to), roundi(13 * _k), theme.ink, true)
-	_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l1.add_child(_l2)
-	var _l3 := _hint(("Tap it and you are signed in, here and in every other " + theme.brand + " game." if ctl.logging_in
+	var _l2 := _panel()
+	FX.margin_top(_boxed(_l2), S4)
+	var _l3 := _text("Your link is on its way to\n" + (ctl.email.strip_edges() if ctl.sent_to.is_empty() else ctl.sent_to), TR.BODY, theme.ink, true)
+	_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l2.add_child(_l3)
+	var _l4 := _hint(("Tap it and you are signed in, here and in every other " + theme.brand + " game." if ctl.logging_in
 			else "Tap it and your player is verified: a " + theme.brand.to_lower() + ", in this game and every other.")
 		+ " The game keeps checking in the background, so leave this open or come back later.")
-	_l2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_l1.add_child(_margin(_l3, 8, 0))
-	_right.add_child(_boxed(_l1))
-	_add_check(_right)
-	_l0[0] = _button("Use a different email", ctl.different_email, false)
-	var _l4 := ctl.can_resend()
-	var _l5 := _button("Resend" if _l4 else "Resend in " + str(ctl.resend_wait_seconds()) + "s", resend_link, true)
-	if not _l4:
-		_l5.disabled = true
-		_l5.modulate.a = 0.75
-	_l0[1] = _l5
+	FX.margin_top(_l4, S2)
+	_l2.add_child(_l4)
+	_left.add_child(_boxed(_l2))
+	if ctl.resend_pass.is_empty():
+		_add_check(_left, _single_w() if _land else _inner_w())
+	_l0[0] = _button("Use another email", ctl.different_email, false)
+	var _l5 := ctl.can_resend()
+	var _l6 := _button("Resend" if _l5 else "Resend in " + str(ctl.resend_wait_seconds()) + "s", resend_link, true)
+	if not _l5:
+		_l6.disable()
+	_l0[1] = _l6
 	if not _poll_running:
 		_poll_claim()
 	if not _ticking:
 		_tick()
 
 func _build_code(_l0: Array) -> void:
-	_left.add_child(_preview(_left_w() * 0.62 if _land else 110.0))
+	_left.add_child(_preview(_preview_h(0.56, 96.0)))
 	_left.add_child(_hint("Already a " + theme.brand.to_lower() + "? Sign in with the code from your browser."))
 	_left.add_child(_label("Your sign-in code"))
 	var _l1 := _field(ctl.code, 64)
@@ -782,19 +1669,16 @@ func _build_code(_l0: Array) -> void:
 	_left.add_child(_l1)
 	_left.add_child(_hint("Codes last about a minute. Expired? Open the page again for a fresh one."))
 	var _l2 := _panel()
-	var _l3 := _text("1. Open the " + theme.brand + " sign-in page.\n2. Sign in there, in your browser.\n3. It shows a short code: type it here.",
-		roundi(12 * _k), theme.ink, true, null, 0.0, true)
+	var _l3 := _text("1. Open the " + theme.brand + " sign-in page.\n2. Sign in there, in your browser.\n3. It shows a short code: type it here.", TR.BODY, theme.ink, true)
 	_l2.add_child(_l3)
-	var _l4 := Control.new()
-	_l4.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var _l4 := _hint("The code works once, and goes nowhere but this game's own server.")
+	FX.margin_top(_l4, S3)
 	_l2.add_child(_l4)
-	_l2.add_child(_hint("The code works once, and goes nowhere but this game's own server."))
 	_right.add_child(_boxed(_l2))
 	_l0[0] = _button("Open the page", open_hub_page, false)
 	var _l5 := _button("Sign in", submit_code, true)
 	if _pending > 0:
-		_l5.disabled = true
-		_l5.modulate.a = 0.75
+		_l5.disable()
 	_l0[1] = _l5
 
 func open_hub_page() -> void:
@@ -831,9 +1715,10 @@ func _code_flow() -> void:
 	var _l1: Dictionary = _l0["data"] if _l0["data"] is Dictionary else {}
 	var _l2: Variant = _l1.get("avatar")
 	if _l2 is Dictionary and not str(_l2.get("configJson", "")).is_empty():
-		save_my_face(str(_l2["configJson"]))
+		var _l3: Variant = session.current() if session != null else null
+		save_my_face(str(_l2["configJson"]), _l3.persona_key if _l3 != null else "")
 		face_changed.emit(str(_l1.get("handle", "")))
-	ctl.claimed()
+	ctl.claimed(true)
 
 static func handoff_message(_l0: Dictionary) -> String:
 	var _l1 := str(_l0.get("error", ""))
@@ -852,25 +1737,33 @@ static func handoff_message(_l0: Dictionary) -> String:
 	return _l5 if not _l5.is_empty() else "Sign-in failed. Try again."
 
 func _build_done(_l0: Array) -> void:
-	var _l1 := session.current()
-	_left.add_child(_face_or_body(_left_w() * 0.88 if _land else 150.0))
-	if ctl.is_3d():
-		_left.add_child(_view_toggle())
-	_left.add_child(_handle_line(_l1.handle if _l1 != null else ""))
-	_left.add_child(_hint("One player, " + theme.every_game + "."))
-	var _l2 := _l1.member_url(theme.home_url) if _l1 != null else ""
-	if not _l2.is_empty():
-		_left.add_child(_hint(_l2.replace("https://", "")))
-	var _l3 := _panel()
-	var t := _text("Change your look any time and it follows you.", roundi(12 * _k), theme.ink, true, null, 0.0, true)
-	_l3.add_child(t)
-	_l3.add_child(_margin(_default_board_row(), 6, 6))
-	_l3.add_child(_hint("Your face and handle now show on the board, in chat, in clans and in versus, in this game and every other " + theme.brand + " game you open with this email."))
-	var _l4 := Control.new()
-	_l4.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l3.add_child(_l4)
-	_l3.add_child(_hint("Tap your avatar in the lobby to come back to MAKE IT YOURS."))
-	_right.add_child(_boxed(_l3))
+	var _l1 = session.current() if session != null else null
+	var _l2: String = _l1.member_url(theme.home_url) if _l1 != null else ""
+	var _l3: String = _l1.handle if _l1 != null else ""
+	var _l4 := "" if _l2.is_empty() else "\n" + _l2.replace("https://", "")
+	if _shows_body():
+		_left.add_child(_body_view(minf(_inner_w(), PHONE_DONE_BODY_MAX) if _tier == TT.PHONE else _inner_w()))
+		_left.add_child(_handle_line(_l3))
+		_left.add_child(_hint("Your face, now in 3D. It goes with you to every " + theme.brand + " game. Change your look any time from the lobby." + _l4))
+		var _l5 := _default_board_row()
+		_l5.name = YOUR_ROW_NAME
+		FX.margin_top(_l5, S3)
+		_left.add_child(_l5)
+	else:
+		_left.add_child(_preview(_preview_h(DONE_PREVIEW_SHARE, 120.0)))
+		_left.add_child(_handle_line(_l3))
+		_left.add_child(_hint("One player, " + theme.every_game + "." + _l4))
+		var _l6 := _panel()
+		FX.margin_top(_boxed(_l6), S4)
+		var _l7 := _text("Change your look any time from the lobby.", TR.BODY, theme.ink, true)
+		_l7.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l6.add_child(_l7)
+		var _l8 := _default_board_row()
+		_l8.name = YOUR_ROW_NAME
+		FX.margins(_l8, S3, S3)
+		_l6.add_child(_l8)
+		_l6.add_child(_hint("Your face and handle now show on the board, in chat, in clans and in versus, in this game and every other " + theme.brand + " game you open with this email."))
+		_left.add_child(_boxed(_l6))
 	_l0[0] = null if _l2.is_empty() else _button("Copy link", func() -> void: DisplayServer.clipboard_set(_l2), false)
 	_l0[1] = _button("Play", play, true)
 
@@ -883,131 +1776,195 @@ func _tick() -> void:
 	_ticking = false
 
 func _save_edit() -> void:
-	save_my_face(ctl.pixel_config_json())
-	var _l0 := session.current()
+	var _l0 = session.current() if session != null else null
+	save_my_face(ctl.pixel_config_json(), _l0.persona_key if _l0 != null else "")
+	if ctl.is_3d():
+		TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
 	if _l0 != null:
 		face_changed.emit(_l0.handle)
 	_close(_l0)
 
 const _AE := preload("res://addons/tygazen/avatar_editor/editor_screen.gd")
 const _VB := preload("res://addons/tygazen/avatar_editor/voxel_build.gd")
-const _BR := preload("res://addons/tygazen/avatar_editor/body_rig.gd")
-var _body_preview: SubViewportContainer
-var _body_rig: Dictionary = {}
+const _FACE := preload("res://addons/tygazen/avatar_editor/face_grid.gd")
+var _body_preview: TygaZenBodyPreview
+
+func _body_model() -> Dictionary:
+	return _VB.build(TygaZenAvatarLook.recipe_of(ctl.config), ctl.body_picks, [])
+
+func _body_key() -> String:
+	return JSON.stringify([TygaZenAvatarLook.recipe_of(ctl.config), ctl.body_picks])
+
+func body_preview() -> TygaZenBodyPreview:
+	return _body_preview if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.is_inside_tree() else null
 
 func _body_view(_l0: float) -> Control:
-	var _l1 := _VB.build(TygaZenAvatarLook.recipe_of(ctl.config), ctl.body_picks, [])
+	var _l1 := Panel.new()
+	_l1.name = BODY_TILE_NAME
+	_l1.set_meta(PLAYER_META, true)
+	_l1.add_theme_stylebox_override("panel", _flat(theme.cell_bg, S3 if theme.panel_radius > 0 else 0.0))
+	TygaZenThemeSlot.apply(_l1, theme.profile_card, false)
+	_l1.clip_contents = true
+	if _grow_preview():
+		_grow(_l1)
+	else:
+		_l1.custom_minimum_size = Vector2(0, _l0)
 	if _body_preview == null:
-		_body_preview = SubViewportContainer.new()
-		_body_preview.name = "BodyPreview"
-		_body_preview.stretch = true
-		var _l2 := SubViewport.new()
-		_l2.own_world_3d = true
-		_l2.transparent_bg = true
-		_l2.msaa_3d = Viewport.MSAA_4X
-		_body_preview.add_child(_l2)
-		var _l3 := Node3D.new()
-		_l3.name = "Turntable"
-		_l2.add_child(_l3)
-		_body_rig = _BR.load_rig()
-		if not _body_rig.is_empty():
-			_l3.add_child(_body_rig.root)
-		var _l4 := Camera3D.new()
-		_l4.fov = 30.0
-		_l4.transform = Transform3D.IDENTITY.looking_at(_AE.CAM_AT - _AE.CAM_EYE, Vector3.UP).translated(_AE.CAM_EYE)
-		_l2.add_child(_l4)
-		var _l5 := DirectionalLight3D.new()
-		_l5.rotation_degrees = Vector3(-40, 30, 0)
-		_l2.add_child(_l5)
-		var _l6 := WorldEnvironment.new()
-		_l6.environment = Environment.new()
-		_l6.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-		_l6.environment.ambient_light_color = Color(0.75, 0.75, 0.8)
-		_l6.environment.ambient_light_energy = 0.9
-		_l2.add_child(_l6)
-		var _l7 := _l3.create_tween().set_loops()
-		_l7.tween_property(_l3, "rotation_degrees:y", 360.0, 20.0).from(0.0)
-	if not _body_rig.is_empty():
-		_BR.dress(_body_rig, _l1)
-		if not (_body_rig.player as AnimationPlayer).is_playing():
-			_BR.play(_body_rig, "Idle")
-	_body_preview.custom_minimum_size = Vector2(0, _l0)
-	_body_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	return _body_preview
+		_body_preview = TygaZenBodyPreview.new()
+	_body_preview.auto_turn = not reduced_motion
+	_body_preview.dress(_body_model(), _body_key())
+	_body_preview.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l1.add_child(_body_preview)
+	return _l1
 
 func _shows_body() -> bool:
 	var _l0 := TygaZenWizardController.Step
-	return ctl.is_3d() and (ctl.step == _l0.BODY or (ctl.body_kind == TygaZenAvatarLook.VOXEL
+	return ctl.is_3d() and (ctl.step == _l0.BODY or ctl.step == _l0.REVEAL or (ctl.body_kind == TygaZenAvatarLook.VOXEL
 		and (ctl.step == _l0.CUSTOMISE or ctl.step == _l0.DONE)))
 
 func _face_or_body(_l0: float) -> Control:
 	return _body_view(_l0) if _shows_body() else _preview(_l0)
 
-func _view_toggle() -> Control:
-	var _l0 := HBoxContainer.new()
+func _kind_chips() -> Control:
+	var _l0 := HFlowContainer.new()
 	_l0.name = "BodyKinds"
-	_l0.alignment = BoxContainer.ALIGNMENT_CENTER
-	_l0.add_theme_constant_override("separation", 4)
+	_l0.alignment = FlowContainer.ALIGNMENT_CENTER
+	_l0.add_theme_constant_override("h_separation", 0)
+	_l0.set_meta(PLAYER_META, true)
+	FX.margin_top(_l0, S1)
 	if not ctl.is_3d():
+		_l0.visible = false
 		return _l0
 	for _l1 in TygaZenAvatarLook.BODY_KINDS:
 		var _l2 := String(_l1.id)
 		var _l3 := _chip(String(_l1.label), ctl.body_kind == _l2, ctl.set_body_kind.bind(_l2))
 		_l3.name = "Kind_" + _l2
 		_l0.add_child(_l3)
-	return _margin(_l0, 4, 4)
+	return _l0
 
 func _build_body(_l0: Array) -> void:
-	_left.add_child(_body_view(_left_w() * 1.1 if _land else 170.0))
-	var _l1: Dictionary = _VB.build(TygaZenAvatarLook.recipe_of(ctl.config), ctl.body_picks, []).meta.colours
-	var _l2: Dictionary = _VB.spec()
-	for _l3 in _AE.BODY_ROWS:
-		var _l4: String = _l3[0]
-		_right.add_child(_label(_l3[1]))
-		var _l5 := HFlowContainer.new()
-		_l5.name = "Body_" + _l4
-		_l5.add_theme_constant_override("h_separation", 4)
-		_l5.add_theme_constant_override("v_separation", 4)
-		for _l6 in _l2[_l3[2]]:
-			var _l7 := String(_l6)
-			var _l8 := String(_l1.get(_l4, "")).to_lower() == _l7.to_lower()
-			var _l9 := _swatch(_l7.trim_prefix("#"), _l8, ctl.choose_body.bind(_l4, _l7))
-			_l9.name = "Body_%s_%s" % [_l4, _l7.trim_prefix("#")]
-			_l9.tooltip_text = String(_AE.BODY_NAMES.get(_l7.to_lower(), _l7))
-			_l5.add_child(_l9)
-		_right.add_child(_margin(_l5, 0, 4))
-	_right.add_child(_label("Back ID"))
-	var _l10 := HFlowContainer.new()
-	_l10.add_theme_constant_override("h_separation", 4)
-	for _l11 in [["qr", "QR code"], ["pixel", "Pixel tag"]]:
-		var _l12 := _chip(_l11[1], String(ctl.body_picks.get("idTag", "qr")) == _l11[0], ctl.choose_body.bind("idTag", _l11[0]))
-		_l12.name = "Body_id_" + _l11[0]
-		_l10.add_child(_l12)
-	_right.add_child(_margin(_l10, 0, 4))
+	var _l1 := _body_view(PHONE_BODY_H if _tier == TT.PHONE else _inner_w())
+	_left.add_child(_l1)
+	var _l2 := "Your face, in 3D. Drag to turn. Pick the rest."
+	if _land and not _compact:
+		var _l3 := _text(_l2, TR.CAPTION, theme.muted)
+		_l3.name = BODY_CAPTION_NAME
+		_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l3.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		_l3.anchor_right = 1.0
+		_l3.anchor_top = 1.0
+		_l3.anchor_bottom = 1.0
+		_l3.offset_left = S3
+		_l3.offset_right = -S3
+		_l3.offset_bottom = -S3
+		_l3.offset_top = -S3 - ceilf(2.0 * _rs(TR.CAPTION) * 1.3)
+		_l1.add_child(_l3)
+	elif _land:
+		_left.add_child(_hint(_l2))
+	var _l4: Dictionary = _body_model().meta.colours
+	var _l5: Dictionary = _VB.spec()
+	var _l6 := _panel()
+	var _l7 := ceilf(_rs(TR.CAPTION) * 6.5 / 4.0) * 4.0
+	var _l8 := _right_w() - 2.0 * S3 >= _l7 + 9.0 * MIN_HIT
+	if _l8:
+		var _l9 := _boxed(_l6).get_theme_stylebox("panel") as StyleBoxFlat
+		_l9.content_margin_top = S1
+		_l9.content_margin_bottom = S1
+	for _l10 in _AE.BODY_ROWS:
+		var _l11: String = _l10[0]
+		var _l12 := HFlowContainer.new()
+		_l12.name = "Body_" + _l11
+		_l12.add_theme_constant_override("h_separation", 0)
+		_l12.add_theme_constant_override("v_separation", 0)
+		for _l13 in _l5[_l10[2]]:
+			var _l14 := String(_l13)
+			var _l15 := String(_l4.get(_l11, "")).to_lower() == _l14.to_lower()
+			var _l16 := _swatch(_l14.trim_prefix("#"), _l15, ctl.choose_body.bind(_l11, _l14))
+			_l16.name = "Body_%s_%s" % [_l11, _l14.trim_prefix("#")]
+			_l16.tooltip_text = String(_AE.BODY_NAMES.get(_l14.to_lower(), _l14))
+			_l12.add_child(_l16)
+		_balance(_l12, _l12.get_child_count(), _right_w() - 2.0 * S3 - _l7 if _l8 else _right_w() - 2.0 * S3)
+		_l6.add_child(_pick_row(_l10[1], _l12, _l8, _l7))
+	var _l17 := HFlowContainer.new()
+	_l17.add_theme_constant_override("h_separation", 0)
+	for _l18 in [["qr", "QR code"], ["pixel", "Pixel tag"]]:
+		var _l19 := _chip(_l18[1], String(ctl.body_picks.get("idTag", "qr")) == _l18[0], ctl.choose_body.bind("idTag", _l18[0]))
+		_l19.name = "Body_id_" + _l18[0]
+		_l17.add_child(_l19)
+	_l6.add_child(_pick_row("Back ID", _l17, _l8, _l7))
+	if not _l8 or _land:
+		var _l20 := _hint("The QR on your back is your citizen ID: scan it to find you.")
+		_l20.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		FX.margin_top(_l20, S3)
+		_l6.add_child(_l20)
+	_right.add_child(_boxed(_l6))
 	_l0[0] = _button("Back", ctl.back, false)
-	_l0[1] = _button("Next", ctl.body_next, true)
+	_l0[1] = _button("Save", _save_edit, true) if ctl.edit_only else _button("Next", ctl.body_next, true)
+
+static func _balance(_l0: HFlowContainer, _l1: int, _l2: float) -> void:
+	var _l3 := maxi(1, floori((_l2 + 0.5) / MIN_HIT))
+	if _l1 <= _l3:
+		return
+	var _l4 := ceili(_l1 / float(_l3))
+	var _l5 := ceili(_l1 / float(_l4))
+	_l0.custom_minimum_size.x = _l5 * MIN_HIT + 0.5
+	FX.align(_l0, FX.Align.START)
+
+func _pick_row(_l0: String, _l1: Control, _l2: bool, _l3: float) -> Control:
+	var _l4 := _label(_l0)
+	if not _l2:
+		var _l5 := FX.make(false)
+		_l5.add_child(_l4)
+		_l5.add_child(_l1)
+		return _l5
+	var _l6 := FX.make(true)
+	_l6.align_items = FX.Align.CENTER
+	FX.margins(_l4, 0, 0)
+	FX.fixed(_l4, _l3)
+	_l4.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l6.add_child(_l4)
+	FX.grow(_l1, 1.0)
+	_l6.add_child(_l1)
+	return _l6
 
 func _build_reveal(_l0: Array) -> void:
-	var _l1 := session.current() if session != null else null
-	if _land:
-		_left.custom_minimum_size = Vector2(150, 0)
-	_left.add_child(_handle_line(_l1.handle if _l1 != null else ctl.handle))
-	_left.add_child(_hint("Your face, now in 3D. It goes with you to every " + theme.brand + " game."))
-	var _l2 = _AE.new()
-	_l2.name = "TygaZenAvatarEditor"
-	_l2.reveal_only = true
-	_l2.ground_colour = Color(0, 0, 0, 0)
-	_l2.custom_minimum_size = Vector2(0, (CARD_H - 140.0) if _land else 380.0)
-	_l2.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l2.open(TygaZenAvatarLook.recipe_of(ctl.config), ctl.body_picks)
-	_right.add_child(_l2)
-	_l2.play_reveal()
-	if _l2.reveal == null:
-		ctl.reveal_done.call_deferred()
+	var _l1 = session.current() if session != null else null
+	_left.add_child(_body_view(_inner_w()))
+	var _l2: String = "@" + (str(_l1.handle) if _l1 != null else _shown_handle())
+	var _l3 := HFlowContainer.new()
+	_l3.name = REVEAL_CAPTION_NAME
+	_l3.add_theme_constant_override("h_separation", roundi(S3))
+	var _l4 := _heading(_l2, TR.HEADING, false)
+	_l4.label_settings.font_color = theme.ink
+	_l4.autowrap_mode = TextServer.AUTOWRAP_OFF
+	var _l5 := _text("This is you, in 3D.", TR.BODY, theme.muted)
+	_l5.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l3.add_child(_l4)
+	_l3.add_child(_l5)
+	if _compact:
+		_l3.alignment = FlowContainer.ALIGNMENT_CENTER
+		_right.add_child(_l3)
 	else:
-		_l2.reveal.finished.connect(ctl.reveal_done, CONNECT_ONE_SHOT)
-	_l0[1] = _button("Skip", ctl.reveal_done, true)
+		_actions_lead = _l3
+	var _l6: Dictionary = TygaZenAvatarLook.recipe_of(ctl.config).duplicate(true)
+	if _l6.get("seed") == null:
+		_l6.seed = ""
+	if not _body_preview.reveal_finished.is_connected(_on_reveal_finished):
+		_body_preview.reveal_finished.connect(_on_reveal_finished)
+	if _body_preview.morph == null or _body_preview.morph.t < 0.0:
+		if not _body_preview.reveal(_body_model(), _FACE.image(_l6), _body_key(), reduced_motion):
+			ctl.reveal_done.call_deferred()
+	_l0[1] = _button("Skip", _skip_reveal, true)
+
+func _on_reveal_finished() -> void:
+	if ctl.step == TygaZenWizardController.Step.REVEAL:
+		ctl.reveal_done.call_deferred()
+
+func _skip_reveal() -> void:
+	if _body_preview != null:
+		_body_preview.skip_reveal()
+	if ctl.step == TygaZenWizardController.Step.REVEAL:
+		ctl.reveal_done()
 
 func send_magic_link() -> void:
 	var _l0 := ctl.claim_problem()
@@ -1061,6 +2018,7 @@ func _sent(_l0: Dictionary) -> void:
 	ctl.claim_poll = str(_l0.get("poll", "")) if _l0.get("poll") != null else ""
 	var _l1 := str(_l0.get("sentTo", "")) if _l0.get("sentTo") != null else ""
 	ctl.sent_to = ctl.email.strip_edges() if _l1.is_empty() else _l1
+	ctl.resend_pass = str(_l0.get("resendPass", "")) if _l0.get("resendPass") != null else ""
 	TygaZenPendingLink.save(ctl.logging_in, ctl.claimed_email, ctl.claim_poll, ctl.sent_to)
 	ctl.sent_magic_link()
 
@@ -1119,12 +2077,14 @@ func _resend_flow() -> void:
 	_pending += 1
 	var _l0 := ctl.has_check_answer()
 	var _l1: Dictionary = await client.resend(ctl.claimed_email if not ctl.claimed_email.is_empty() else ctl.email.strip_edges(),
-		ctl.check_token if _l0 else "", ctl.check_answer if _l0 else "")
+		ctl.check_token if _l0 else "", ctl.check_answer if _l0 else "", ctl.resend_pass)
 	_pending -= 1
 	if _closed:
 		return
-	_after_send(_l1)
 	var _l2 := TygaZenGameCenterClient.refusal(_l1)
+	if _l2["field"] == "check":
+		ctl.resend_pass = ""
+	_after_send(_l1)
 	if _l1["status"] == 429 and _l2["reason"].is_empty():
 		ctl.sent_magic_link()
 		return
@@ -1134,7 +2094,7 @@ func _resend_flow() -> void:
 	TygaZenPendingLink.save(ctl.logging_in, ctl.claimed_email, ctl.claim_poll, ctl.sent_to)
 	ctl.sent_magic_link()
 
-func _add_check(_l0: Control) -> void:
+func _add_check(_l0: Control, _l1: float) -> void:
 	if not ctl.check_loaded:
 		if not _check_loading:
 			_load_check()
@@ -1142,19 +2102,46 @@ func _add_check(_l0: Control) -> void:
 	if ctl.check_token.is_empty():
 		return
 	_l0.add_child(_label(ctl.check_question))
-	var _l1 := GridContainer.new()
-	_l1.name = "CheckChips"
-	_l1.columns = 3
-	_l1.add_theme_constant_override("h_separation", 4)
-	_l1.add_theme_constant_override("v_separation", 4)
+	_chip_pad = S2
+	var _l2 := _check_chips()
+	var _l3: Array[float] = _l2.get_meta("tz_widths")
+	var _l4 := 0.0
+	for w in _l3:
+		_l4 += w
+	if _compact and _l4 > _l1 + 0.5:
+		_l2.free()
+		_chip_pad = S1
+		_l2 = _check_chips()
+		_l3 = _l2.get_meta("tz_widths")
+		_l4 = 0.0
+		for w in _l3:
+			_l4 += w
+	if _l4 > _l1 + 0.5 and _l3.size() > 1:
+		_l3.sort()
+		_l3.reverse()
+		var _l5 := (_l3.size() + 1) / 2
+		var _l6 := 0.0
+		for _l7 in _l5:
+			_l6 += _l3[_l7]
+		if _l6 <= _l1:
+			_l2.custom_minimum_size.x = ceilf(_l6) + 2.0
+			FX.align(_l2, FX.Align.START)
+	_l0.add_child(_l2)
+
+func _check_chips() -> HFlowContainer:
+	var _l0 := HFlowContainer.new()
+	_l0.name = CHECK_ROW_NAME
+	_l0.add_theme_constant_override("h_separation", roundi(S1))
+	_l0.add_theme_constant_override("v_separation", roundi(S1))
+	var _l1: Array[float] = []
 	for _l2 in ctl.check_options:
 		var _l3: String = _l2
-		var _l4 := TygaZenCandyButton.make(w(_l3), theme, _l3 == ctl.check_answer, _land, _k, roundi(11 * _k), theme.button_height * 0.7)
-		_l4.pressed.connect(func() -> void: ctl.answer_check(_l3))
-		_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var _l4 := _chip(_l3, _l3 == ctl.check_answer, func() -> void: ctl.answer_check(_l3))
 		_l4.name = "Check_" + _l3
-		_l1.add_child(_l4)
-	_l0.add_child(_margin(_l1, 2, 4))
+		_l0.add_child(_l4)
+		_l1.append(_chip_width(_l4) + S1)
+	_l0.set_meta("tz_widths", _l1)
+	return _l0
 
 func _load_check() -> void:
 	if client == null:
@@ -1213,7 +2200,7 @@ func _poll_claim() -> void:
 			TygaZenPendingLink.clear()
 			if ctl.logging_in:
 				_poll_running = false
-				_close(_l5)
+				_finish(_l5)
 				return
 			ctl.claimed()
 			break
@@ -1227,32 +2214,72 @@ func play() -> void:
 	_finish(session.current())
 
 func _finish(_l0) -> void:
+	if _l0 != null:
+		save_signed_in_as(_l0.persona_key, ctl.sent_to)
 	if _l0 != null and not ctl.edit_only and not ctl.via_code and not ctl.logging_in:
-		save_my_face(ctl.pixel_config_json())
+		save_my_face(ctl.pixel_config_json(), _l0.persona_key)
 		if ctl.is_3d():
 			TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
+	elif _l0 != null and ctl.logging_in and load_my_face(_l0.persona_key).is_empty() and prime_my_face.is_valid():
+		prime_my_face.call(_l0)
 	_close(_l0)
 
 func _close(_l0) -> void:
 	if _closed:
 		return
 	_closed = true
+	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
+		_body_preview.morph.set_process(false)
 	var _l1 := on_done
 	on_done = Callable()
 	queue_free()
 	if _l1.is_valid():
 		_l1.call(_l0)
 
-static func save_my_face(_l0: String) -> void:
+static func save_my_face(_l0: String, _l1: String = "") -> void:
+	if _l0.is_empty():
+		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tygazen"))
-	var _l1 := FileAccess.open(MY_FACE_FILE, FileAccess.WRITE)
-	if _l1 != null:
-		_l1.store_string(_l0)
+	var _l2 := FileAccess.open(MY_FACE_FILE, FileAccess.WRITE)
+	if _l2 != null:
+		_l2.store_string(_l0)
+		_l2.close()
+	var _l3 := FileAccess.open(MY_FACE_OWNER_FILE, FileAccess.WRITE)
+	if _l3 != null:
+		_l3.store_string(_l1)
+		_l3.close()
 
-static func load_my_face() -> String:
+static func load_my_face(_l0: String = "*") -> String:
 	if not FileAccess.file_exists(MY_FACE_FILE):
 		return ""
-	return FileAccess.get_file_as_string(MY_FACE_FILE)
+	var _l1 := FileAccess.get_file_as_string(MY_FACE_FILE)
+	if _l0 == "*" or _l1.is_empty():
+		return _l1
+	var _l2 := FileAccess.get_file_as_string(MY_FACE_OWNER_FILE) if FileAccess.file_exists(MY_FACE_OWNER_FILE) else ""
+	return _l1 if _l2.is_empty() or _l2 == _l0 else ""
+
+static func signed_in_as(_l0: String) -> Variant:
+	if not FileAccess.file_exists(SIGNED_IN_AS_FILE):
+		return null
+	var v := FileAccess.get_file_as_string(SIGNED_IN_AS_FILE)
+	var _l1 := v.find("|")
+	if _l1 < 0:
+		return null
+	return v.substr(_l1 + 1) if v.substr(0, _l1) == _l0 else null
+
+static func save_signed_in_as(_l0: String, _l1: String) -> void:
+	if _l0.is_empty() or _l1.is_empty() or _l1.find("\u2022") < 0:
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tygazen"))
+	var _l2 := FileAccess.open(SIGNED_IN_AS_FILE, FileAccess.WRITE)
+	if _l2 != null:
+		_l2.store_string(_l0 + "|" + _l1)
+		_l2.close()
+
+static func clear_my_face() -> void:
+	for _l0 in [MY_FACE_FILE, MY_FACE_OWNER_FILE, SIGNED_IN_AS_FILE]:
+		if FileAccess.file_exists(_l0):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(_l0))
 
 func _face_texture() -> Texture2D:
 	return _thumb(ctl.config)
@@ -1264,100 +2291,123 @@ func _thumb(_l0: TygaZenPixelConfig) -> Texture2D:
 	return _thumbs[_l1]
 
 func _preview(_l0: float) -> Control:
+	if _shows_body():
+		return _body_view(_l0)
 	var _l1 := Panel.new()
-	_l1.custom_minimum_size = Vector2(0, _l0)
-	_l1.add_theme_stylebox_override("panel", _flat(theme.cell_bg, 10 if theme.panel_radius > 0 else 0))
+	_l1.name = PREVIEW_NAME
+	_l1.set_meta(PLAYER_META, true)
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.add_theme_stylebox_override("panel", _flat(theme.cell_bg, S3 if theme.panel_radius > 0 else 0.0))
 	TygaZenThemeSlot.apply(_l1, theme.profile_card, false)
-	var _l2: Control = _framed(_face_texture(), _l0 * 0.8, false)
-	_l2.anchor_left = 0.5
-	_l2.anchor_right = 0.5
-	_l2.anchor_top = 0.5
-	_l2.anchor_bottom = 0.5
-	_l2.offset_left = -_l0 * 0.4
-	_l2.offset_right = _l0 * 0.4
-	_l2.offset_top = -_l0 * 0.4
-	_l2.offset_bottom = _l0 * 0.4
-	_l1.add_child(_l2)
+	var _l2 := 0.8
+	var _l3: Control = _framed(_face_texture(), roundf(_l0 * _l2), false)
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.add_child(_l3)
+	if _grow_preview():
+		_grow(_l1)
+	else:
+		_l1.custom_minimum_size = Vector2(0, _l0)
+	_l1.resized.connect(func() -> void:
+		var _l4 := roundf(minf(_l1.size.x, _l1.size.y) * _l2)
+		_l3.size = Vector2(_l4, _l4)
+		_l3.position = ((_l1.size - _l3.size) * 0.5).floor())
 	return _l1
+
+func _grow(_l0: Control) -> void:
+	FX.grow(_l0, 1.0)
+	var _l1 := 0.0
+	if _compact and _grid_step():
+		_l1 = 96.0
+	elif _portrait_grow():
+		_l1 = 96.0 if _tier == TT.PHONE else 144.0
+	_l0.custom_minimum_size = Vector2(0, _l1)
 
 func _framed(_l0: Texture2D, _l1: float, _l2: bool) -> Control:
 	if TygaZenThemeSlot.is_set(theme.avatar_frame):
 		var _l3 := Panel.new()
 		_l3.name = "AvatarFrame"
 		_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l3.custom_minimum_size = Vector2(_l1, _l1)
+		_l3.size = Vector2(_l1, _l1)
 		TygaZenThemeSlot.apply(_l3, theme.avatar_frame, _l2)
 		_l3.add_child(TygaZenThemeSlot.window(_l0, theme.avatar_frame.inner_window))
 		return _l3
 	var _l4 := TextureRect.new()
+	_l4.name = "Face"
 	_l4.texture = _l0
 	_l4.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_l4.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_l4.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_l4.size = Vector2(_l1, _l1)
 	return _l4
 
-func _handle_line(_l0: String = "") -> Control:
-	var _l1 := _l0 if not _l0.is_empty() else ("you" if ctl.handle.strip_edges().is_empty() else ctl.handle.strip_edges())
-	var _l2 := _text("@" + _l1, roundi(13 * _k), theme.ink, true)
-	_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return _margin(_l2, 6, 0)
+func _handle_line(_l0: String = "") -> Label:
+	var _l1 := _heading("@" + (_l0 if not _l0.is_empty() else _shown_handle()), TR.HEADING, false)
+	_l1.label_settings.font_color = theme.ink
+	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margin_top(_l1, S2)
+	return _l1
 
-func _panel() -> VBoxContainer:
+func _panel() -> TygaZenFlexBox:
 	var _l0 := PanelContainer.new()
-	_l0.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var _l1 := _flat(theme.field, 8 if theme.panel_radius > 0 else 0)
-	_l1.content_margin_left = 10
-	_l1.content_margin_right = 10
-	_l1.content_margin_top = 8
-	_l1.content_margin_bottom = 8
+	_l0.name = PANEL_NAME
+	var _l1 := _flat(theme.field, S2 if theme.panel_radius > 0 else 0.0)
+	_l1.content_margin_left = S3
+	_l1.content_margin_right = S3
+	_l1.content_margin_top = S3
+	_l1.content_margin_bottom = S3
 	_l0.add_theme_stylebox_override("panel", _l1)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
+	var v := FX.make(false)
 	_l0.add_child(v)
 	return v
 
 static func _boxed(v: Control) -> Control:
 	return v.get_parent()
 
-func _grid_box(_l0: int) -> Dictionary:
-	var _l1 := 5.0
-	var _l2 := 4.0
-	var w := _right_w() - 2.0 * _l1 - _l0 * _l2 - 2.0
-	var _l3 := floorf(w / _l0)
-	_l0 = clampi(floori((_right_w() - _frame_inset_w() - 2.0 * _l1 - 2.0) / (_l3 + _l2)), 1, _l0)
-	var _l4 := ScrollContainer.new()
-	_l4.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_l4.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	_l4.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var _l5 := _flat(theme.field, 8 if theme.panel_radius > 0 else 0)
-	_l5.content_margin_left = _l1
-	_l5.content_margin_right = _l1
-	_l5.content_margin_top = _l1
-	_l5.content_margin_bottom = _l1
-	_l4.add_theme_stylebox_override("panel", _l5)
-	_grid = _l4
-	var _l6 := CenterContainer.new()
-	_l6.name = "Centre"
-	_l6.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l6.use_top_left = false
-	_l4.add_child(_l6)
-	var _l7 := GridContainer.new()
-	_l7.name = "Cells"
-	_l7.columns = _l0
-	_l7.add_theme_constant_override("h_separation", roundi(_l2))
-	_l7.add_theme_constant_override("v_separation", roundi(_l2))
-	_l6.add_child(_l7)
-	_grid_cells = _l7
-	return {"view": _l4, "content": _l7, "cell": _l3}
+func _grid_box(_l0: int, _l1: int) -> Dictionary:
+	var _l2 := S2
+	var _l3 := S2
+	var _l4 := floorf((_right_w() - 2.0 * _l2 - _l0 * _l3) / _l0)
+	var _l5 := ScrollContainer.new()
+	_l5.name = GRID_NAME
+	_l5.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_l5.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var _l6 := _flat(theme.field, S2 if theme.panel_radius > 0 else 0.0)
+	_l6.content_margin_left = _l2
+	_l6.content_margin_right = _l2
+	_l6.content_margin_top = _l2
+	_l6.content_margin_bottom = _l2
+	_l5.add_theme_stylebox_override("panel", _l6)
+	_grid = _l5
+	var _l7 := ceili(_l1 / float(maxi(1, _l0)))
+	FX.grow(_l5, 1.0)
+	FX.max_main(_l5, _l7 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
+	FX.pref_main(_l5, _l7 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
+	var _l8 := CenterContainer.new()
+	_l8.name = "Centre"
+	_l8.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l5.add_child(_l8)
+	var _l9 := GridContainer.new()
+	_l9.name = "Cells"
+	_l9.columns = _l0
+	_l9.add_theme_constant_override("h_separation", roundi(_l3))
+	_l9.add_theme_constant_override("v_separation", roundi(_l3))
+	_l8.add_child(_l9)
+	_grid_cells = _l9
+	return {"view": _l5, "content": _l9, "cell": _l4}
 
-func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Control:
+func _cell_radius() -> float:
+	return S2 if theme.panel_radius > 0 else 0.0
+
+func _field_radius() -> float:
+	return S3 if theme.button_radius < 0 else minf(theme.button_radius, S3)
+
+func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Button:
 	var _l4 := Button.new()
 	_l4.focus_mode = Control.FOCUS_NONE
 	_l4.custom_minimum_size = Vector2(_l3, _l3)
-	var _l5 := _flat(theme.cell_bg, 8 if theme.panel_radius > 0 else 0)
-	_l5.set_border_width_all(roundi(2.6 if _l1 else 1.2))
-	_l5.border_color = theme.panel_stroke if _l1 else theme.cell_stroke
+	var _l5 := _flat(theme.cell_bg, _cell_radius())
+	_l5.set_border_width_all(3 if _l1 else 1)
+	_l5.border_color = theme.ink if _l1 else theme.cell_stroke
 	for _l6 in ["normal", "hover", "pressed", "focus"]:
 		_l4.add_theme_stylebox_override(_l6, _l5)
 	_l4.pressed.connect(_l2)
@@ -1366,125 +2416,191 @@ func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Control:
 	_l7.texture = _l0
 	_l7.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_l7.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l7.offset_left = 2
-	_l7.offset_top = 2
-	_l7.offset_right = -2
-	_l7.offset_bottom = -2
+	_l7.offset_left = S1
+	_l7.offset_top = S1
+	_l7.offset_right = -S1
+	_l7.offset_bottom = -S1
 	_l7.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_l7.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_l4.add_child(_l7)
 	if _l1:
-		_l4.add_child(_dot())
+		_l4.add_child(_check_dot())
 	return _l4
 
-func _dot() -> Control:
+func _check_dot() -> Control:
 	var _l0 := Panel.new()
+	_l0.name = "Tick"
 	_l0.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l0.anchor_left = 1.0
 	_l0.anchor_right = 1.0
-	_l0.offset_left = -12
-	_l0.offset_right = -4
-	_l0.offset_top = 4
-	_l0.offset_bottom = 12
-	_l0.add_theme_stylebox_override("panel", _flat(theme.panel_stroke, 99))
+	_l0.offset_left = -S1 - S3
+	_l0.offset_right = -S1
+	_l0.offset_top = S1
+	_l0.offset_bottom = S1 + S3
+	var _l1 := _flat(theme.ink, 99)
+	_l1.set_border_width_all(2)
+	_l1.border_color = theme.cell_bg
+	_l0.add_theme_stylebox_override("panel", _l1)
 	return _l0
 
 func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	var _l3 := Button.new()
 	_l3.focus_mode = Control.FOCUS_NONE
 	_l3.text = w(_l0)
-	_l3.custom_minimum_size = Vector2(0, 22 * _k)
-	_l3.add_theme_font_size_override("font_size", roundi(9.5 * _k))
-	_l3.add_theme_color_override("font_color", theme.accent_ink if _l1 else theme.muted)
-	_l3.add_theme_color_override("font_hover_color", theme.accent_ink if _l1 else theme.ink)
-	_l3.add_theme_color_override("font_pressed_color", theme.accent_ink if _l1 else theme.ink)
-	_l3.add_theme_font_override("font", _bold(theme.body, 1.0))
-	var _l4 := _flat(theme.accent if _l1 else theme.field, 8 if theme.panel_radius > 0 else 0)
-	_l4.set_border_width_all(2 if _l1 else 1)
+	_l3.set_meta(ROLE_META, TR.CAPTION)
+	_l3.custom_minimum_size = Vector2(MIN_HIT, MIN_HIT)
+	_l3.add_theme_font_size_override("font_size", _rs(TR.CAPTION))
+	_l3.add_theme_font_override("font", _font(theme.body, true, 0.0 if _compact and _chip_pad < S2 else 0.5))
+	for _l4 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		_l3.add_theme_color_override(_l4, theme.accent_ink if _l1 else theme.ink)
+	var _l5 := _flat(theme.accent if _l1 else theme.field, S2 if theme.panel_radius > 0 else 0.0)
+	_l5.set_border_width_all(2 if _l1 else 1)
 	if _l1:
-		_l4.border_width_bottom = 3
-	_l4.border_color = TygaZenTheme.darken(theme.accent, 0.46) if _l1 else theme.cell_stroke
-	_l4.content_margin_left = 10
-	_l4.content_margin_right = 10
-	for _l5 in ["normal", "hover", "pressed", "focus"]:
-		_l3.add_theme_stylebox_override(_l5, _l4)
+		_l5.border_width_bottom = roundi(S1)
+	_l5.border_color = TygaZenTheme.darken(theme.accent, 0.46) if _l1 else theme.cell_stroke
+	var _l6 := _chip_pad if _compact else S3
+	_l5.content_margin_left = _l6
+	_l5.content_margin_right = _l6
+	_l5.content_margin_top = 0
+	_l5.content_margin_bottom = 0
+	for _l7 in ["normal", "hover", "pressed", "focus"]:
+		_l3.add_theme_stylebox_override(_l7, _l5)
+	if theme.text_shadow and _l1:
+		_l3.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		_l3.add_theme_constant_override("shadow_offset_y", 1)
 	_l3.pressed.connect(_l2)
 	return _l3
+
+func _chip_width(_l0: Button) -> float:
+	var _l1: Font = _l0.get_theme_font("font")
+	var _l2 := _l0.get_theme_font_size("font_size")
+	var _l3 := _l0.get_theme_stylebox("normal")
+	return maxf(MIN_HIT, ceilf(_l1.get_string_size(_l0.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2).x) + _l3.content_margin_left + _l3.content_margin_right)
 
 func _swatch(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	var _l3 := Button.new()
 	_l3.focus_mode = Control.FOCUS_NONE
-	_l3.custom_minimum_size = Vector2(22 * _k, 22 * _k)
-	var _l4 := _flat(Color("#" + _l0.trim_prefix("#")), 6 if theme.panel_radius > 0 else 0)
-	_l4.set_border_width_all(3 if _l1 else 1)
-	_l4.border_color = theme.ink if _l1 else theme.cell_stroke
+	_l3.custom_minimum_size = Vector2(MIN_HIT, MIN_HIT)
+	_l3.tooltip_text = _l0
+	var _l4 := StyleBoxEmpty.new()
 	for _l5 in ["normal", "hover", "pressed", "focus"]:
 		_l3.add_theme_stylebox_override(_l5, _l4)
+	var _l6 := Panel.new()
+	_l6.name = "Chip"
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l7 := _flat(Color("#" + _l0.trim_prefix("#")), S2 if theme.panel_radius > 0 else 0.0)
+	_l7.set_border_width_all(3 if _l1 else 1)
+	_l7.border_color = theme.ink if _l1 else theme.cell_stroke
+	_l6.add_theme_stylebox_override("panel", _l7)
+	_l6.anchor_left = 0.5
+	_l6.anchor_right = 0.5
+	_l6.anchor_top = 0.5
+	_l6.anchor_bottom = 0.5
+	_l6.offset_left = -S8 * 0.5
+	_l6.offset_right = S8 * 0.5
+	_l6.offset_top = -S8 * 0.5
+	_l6.offset_bottom = S8 * 0.5
+	_l3.add_child(_l6)
 	_l3.pressed.connect(_l2)
 	return _l3
 
 func _button(_l0: String, _l1: Callable, _l2: bool) -> TygaZenCandyButton:
-	var _l3 := TygaZenCandyButton.make(w(_l0), theme, _l2, _land, _k)
+	var _l3 := TygaZenCandyButton.make(w(_l0), theme, _l2, _rs(TR.BUTTON), _pill_h(), ceili(min_text()), reduced_motion)
+	_l3.name = "tz-pill"
 	_l3.pressed.connect(_l1)
 	return _l3
 
-func _heading(_l0: String, _l1: int, _l2: float) -> Label:
-	var _l3 := _text_raw(w(_l0).to_upper() if theme.upper_headings else w(_l0), _l1, theme.heading, true, theme.display, _l2)
+func _heading(_l0: String, _l1: int, _l2: bool = true) -> Label:
+	var t := w(_l0)
+	var _l3 := _text(t.to_upper() if _l2 and theme.upper_headings else t, _l1, theme.heading, true, false)
 	if theme.text_shadow:
 		_l3.label_settings.shadow_size = 2
 		_l3.label_settings.shadow_color = Color(0, 0, 0, 0.55)
 		_l3.label_settings.shadow_offset = Vector2(0, 1.5)
 	return _l3
 
-func _link(_l0: String, _l1: Callable) -> Control:
-	var _l2 := _text(_l0, roundi(11 * _k), theme.heading)
-	_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l2.mouse_filter = Control.MOUSE_FILTER_STOP
+func _link(_l0: String, _l1: Callable) -> Button:
+	var _l2 := Button.new()
+	_l2.name = "tz-link"
+	_l2.set_meta(LINK_META, true)
+	_l2.focus_mode = Control.FOCUS_NONE
 	_l2.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	_l2.gui_input.connect(func(ev: InputEvent) -> void:
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_l1.call())
-	return _margin(_l2, 6, 0)
-
-func _bold(_l0: Font, _l1: float) -> FontVariation:
-	var _l2 := FontVariation.new()
-	_l2.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
-	_l2.variation_embolden = 0.6
-	_l2.spacing_glyph = roundi(_l1)
+	var _l3 := StyleBoxEmpty.new()
+	_l3.content_margin_left = S3
+	_l3.content_margin_right = S3
+	for _l4 in ["normal", "hover", "pressed", "focus"]:
+		_l2.add_theme_stylebox_override(_l4, _l3)
+	var _l5 := _text(_l0, TR.BODY, theme.heading, true)
+	_l5.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l5.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l5.offset_left = S3
+	_l5.offset_right = -S3
+	_l5.draw.connect(func() -> void:
+		var _l6 := _l5.label_settings
+		var _l7 := _l6.font.get_string_size(_l5.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6.font_size).x
+		var _l8 := _l5.size.y * 0.5 + _l6.font_size * 0.62
+		var _l9 := (_l5.size.x - _l7) * 0.5
+		_l5.draw_line(Vector2(_l9, _l8), Vector2(_l9 + _l7, _l8), _l6.font_color, maxf(1.0, _l6.font_size / 14.0)))
+	_l2.add_child(_l5)
+	var _l6 := _l5.label_settings
+	var _l7 := _l6.font.get_string_size(_l5.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6.font_size).x
+	_l2.custom_minimum_size = Vector2(ceilf(_l7) + 2.0 * S3, MIN_HIT)
+	FX.margin_top(_l2, S2)
+	FX.align(_l2, FX.Align.CENTER)
+	_l2.pressed.connect(_l1)
 	return _l2
 
-func _text(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: Font = null, _l5: float = 0.0, _l6: bool = false) -> Label:
-	return _text_raw(w(_l0), _l1, _l2, _l3, _l4, _l5, _l6)
+func _font(_l0: Font, _l1: bool, _l2: float) -> FontVariation:
+	var _l3 := FontVariation.new()
+	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
+	if _l1:
+		_l3.variation_embolden = 0.6
+	_l3.spacing_glyph = roundi(_l2)
+	return _l3
 
-func _text_raw(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: Font = null, _l5: float = 0.0, _l6: bool = false) -> Label:
-	var _l7 := Label.new()
-	_l7.text = _l0
-	if _l6:
-		_l7.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var _l8 := LabelSettings.new()
-	_l8.font_size = _l1
-	_l8.font_color = _l2
-	var _l9: Font = _l4 if _l4 != null else theme.body
-	if _l3:
-		_l8.font = _bold(_l9, _l5)
-	elif _l9 != null or _l5 != 0.0:
-		var _l10 := FontVariation.new()
-		_l10.base_font = _l9 if _l9 != null else ThemeDB.fallback_font
-		_l10.spacing_glyph = roundi(_l5)
-		_l8.font = _l10
-	_l7.label_settings = _l8
-	return _l7
+func _text(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: bool = true) -> Label:
+	var _l5 := Label.new()
+	_l5.text = w(_l0) if _l4 else _l0
+	_l5.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l5.set_meta(ROLE_META, _l1)
+	var _l6 := LabelSettings.new()
+	_l6.font_size = _rs(_l1)
+	_l6.font_color = _l2
+	var _l7 := _l1 in [TR.TITLE, TR.HEADING, TR.BUTTON]
+	_l6.font = _font(theme.display if _l7 and theme.display != null else theme.body, _l3, 0.0)
+	_l5.label_settings = _l6
+	_line_height(_l5, _l1)
+	return _l5
 
-func _label(_l0: String, _l1: bool = false) -> Control:
-	var _l2 := _text_raw(w(_l0).to_upper(), roundi(9.5 * _k), theme.heading, true, null, 2.0)
+func _line_height(_l0: Label, _l1: int) -> void:
+	var _l2 := _l0.label_settings
+	_l2.line_spacing = TygaZenTheme.line_height(_l1) * _l2.font_size - _l2.font.get_height(_l2.font_size)
+
+func _spacing(_l0: Label, _l1: float) -> void:
+	(_l0.label_settings.font as FontVariation).spacing_glyph = roundi(_l1)
+
+func _one_line(_l0: Label) -> void:
+	_l0.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l0.clip_text = true
+	_l0.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_l0.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+
+func _label(_l0: String, _l1: bool = false) -> Label:
+	var _l2 := _text(w(_l0).to_upper(), TR.CAPTION, theme.heading, true, false)
+	_spacing(_l2, 1.0)
+	_l2.set_meta(FIELD_LABEL_META, true)
 	if _l1:
 		_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	return _margin(_l2, 6, 3)
+	FX.margins(_l2, S2 if _compact else S3, S1)
+	return _l2
 
 func _hint(_l0: String) -> Label:
-	var _l1 := _text(_l0, roundi(10.5 * _k), theme.muted, false, null, 0.0, true)
+	var _l1 := _text(_l0, TR.BODY, theme.muted)
 	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margin_top(_l1, S1)
 	return _l1
 
 func _field(_l0: String, _l1: int) -> LineEdit:
@@ -1492,30 +2608,36 @@ func _field(_l0: String, _l1: int) -> LineEdit:
 	_l2.text = _l0
 	_l2.max_length = _l1
 	_l2.caret_blink = true
-	_style_field(_l2)
+	_l2.set_meta(ROLE_META, TR.BODY)
+	_l2.add_theme_font_size_override("font_size", _rs(TR.BODY))
+	if theme.body != null:
+		_l2.add_theme_font_override("font", theme.body)
+	_l2.add_theme_color_override("font_color", theme.field_ink)
+	_l2.add_theme_color_override("font_placeholder_color", theme.muted)
+	_l2.add_theme_color_override("caret_color", theme.field_ink)
+	_l2.custom_minimum_size = Vector2(0, _field_h())
+	_l2.add_theme_constant_override("minimum_character_width", 0)
+	var _l3 := _flat(theme.field, _field_radius())
+	_l3.set_border_width_all(2)
+	_l3.border_color = theme.field_stroke
+	_l3.content_margin_left = S3
+	_l3.content_margin_right = S3
+	for _l4 in ["normal", "focus", "read_only"]:
+		_l2.add_theme_stylebox_override(_l4, _l3)
+	_l2.draw.connect(func() -> void:
+		var _l5 := float(_l2.get_meta("tz_shake", 0.0))
+		_l2.draw_set_transform(Vector2(_l5, 0)))
 	return _l2
 
-func _small(_l0: String, _l1: String, _l2: Callable, _l3: float) -> LineEdit:
-	var _l4 := _field(_l1, _l0.length())
-	_l4.placeholder_text = w(_l0)
-	_l4.text_changed.connect(_l2)
-	_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l4.size_flags_stretch_ratio = _l3
-	return _l4
-
-func _style_field(_l0: LineEdit) -> void:
-	_l0.add_theme_font_size_override("font_size", roundi(13 * _k))
-	_l0.add_theme_color_override("font_color", theme.field_ink)
-	_l0.add_theme_color_override("font_placeholder_color", theme.muted)
-	_l0.add_theme_color_override("caret_color", theme.field_ink)
-	_l0.custom_minimum_size = Vector2(0, 30 * _k)
-	var _l1 := _flat(theme.field, 12 if theme.button_radius < 0 else theme.button_radius * 0.6)
-	_l1.set_border_width_all(2)
-	_l1.border_color = theme.field_stroke
-	_l1.content_margin_left = 8
-	_l1.content_margin_right = 8
-	for _l2 in ["normal", "focus", "read_only"]:
-		_l0.add_theme_stylebox_override(_l2, _l1)
+func _small(_l0: String, _l1: String, _l2: Callable, _l3: float, _l4: bool = false) -> LineEdit:
+	var _l5 := _field(_l1, _l0.length())
+	_l5.placeholder_text = w(_l0)
+	_l5.text_changed.connect(_l2)
+	_l5.custom_minimum_size.x = MIN_HIT
+	FX.grow(_l5, _l3)
+	if not _l4:
+		FX.margin_right(_l5, S2)
+	return _l5
 
 static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	var _l2 := StyleBoxFlat.new()
@@ -1523,14 +2645,3 @@ static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	_l2.set_corner_radius_all(roundi(_l1))
 	_l2.anti_aliasing = true
 	return _l2
-
-static func _margin(_l0: Control, _l1: float, _l2: float) -> Control:
-	var _l3 := MarginContainer.new()
-	_l3.add_theme_constant_override("margin_top", roundi(_l1))
-	_l3.add_theme_constant_override("margin_bottom", roundi(_l2))
-	_l3.add_theme_constant_override("margin_left", 0)
-	_l3.add_theme_constant_override("margin_right", 0)
-	_l3.size_flags_horizontal = _l0.size_flags_horizontal
-	_l3.size_flags_vertical = _l0.size_flags_vertical
-	_l3.add_child(_l0)
-	return _l3

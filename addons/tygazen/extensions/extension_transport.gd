@@ -46,6 +46,43 @@ static func fetch(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: S
 		_l10["data"] = integral(_l10["data"])
 	return _l10
 
+static func read(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: String,
+		proxy_suffix: String, public_path: String, query: String, not_configured_detail := "") -> Dictionary:
+	if _l0 == null or _l0.config == null:
+		return TygaZenGameCenterClient.fail(_l1 + "-not-configured", "TygaZen.Init was not called")
+	var _l4 := _l0.config
+	var _l5 := ("?" + query) if not query.is_empty() else ""
+	var _l6 := ""
+	var _l7 := PackedStringArray()
+	var _l8 := _l3.strip_edges()
+	var _l9 := TygaZenClipsRuntime.tooling_game_key()
+	if not _l8.is_empty():
+		_l6 = _l8.trim_suffix("/") + proxy_suffix + _l5
+		var _l10 := str(_l4.player_token.call()) if _l4.player_token.is_valid() else ""
+		if not _l10.is_empty():
+			_l7.append("Authorization: Bearer " + _l10)
+	elif not _l9.is_empty():
+		_l6 = _l4.base_url() + _l2 + _l5
+		_l7.append("Authorization: Bearer " + _l9)
+	elif not public_path.is_empty():
+		if _l4.title_slug.is_empty():
+			return TygaZenGameCenterClient.fail("title-required",
+				"the keyless read names the title by TygaZenGameCenterConfig.title_slug")
+		_l6 = _l4.base_url() + public_path + "?title=" + esc(_l4.title_slug) + (("&" + query) if not query.is_empty() else "")
+	else:
+		if not not_configured_detail.is_empty():
+			return TygaZenGameCenterClient.fail(_l1 + "-not-configured", not_configured_detail)
+		return not_configured(_l1)
+	var _l11: Dictionary = await _l0.send(HTTPClient.METHOD_GET, _l6, "", _l7)
+	if not _l11["ok"] and _l11["error"] == "http":
+		var _l12 := ""
+		if _l11["data"] is Dictionary and _l11["data"].get("error") is String:
+			_l12 = _l11["data"]["error"]
+		_l11["error"] = "http " + str(_l11["status"]) + (": " + _l12 if not _l12.is_empty() else "")
+	if _l11["ok"]:
+		_l11["data"] = integral(_l11["data"])
+	return _l11
+
 static func integral(_l0: Variant, _l1 := "") -> Variant:
 	if _l0 is float and _l1 != "lat" and _l1 != "lng" and is_equal_approx(_l0, roundf(_l0)) and absf(_l0) < 9.0e15:
 		return int(_l0)
