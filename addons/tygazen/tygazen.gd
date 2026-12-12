@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.29.0"
+const VERSION := "0.30.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -23,6 +23,7 @@ var Founders: FoundersApi
 var Title: TitleApi
 var Rooms: RoomsApi
 var Safety: SafetyApi
+var Reviews: ReviewsApi
 var Capture: CaptureApi
 var Speech: SpeechApi
 
@@ -55,12 +56,15 @@ func _init() -> void:
 	Title = TitleApi.new(self)
 	Rooms = RoomsApi.new(self)
 	Safety = SafetyApi.new(self)
+	Reviews = ReviewsApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
 
 func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
 	if not _session.signed_out.is_connected(_forget_member_on_device):
 		_session.signed_out.connect(_forget_member_on_device)
+	if not _session.renew_retired.is_connected(_retire_renew):
+		_session.renew_retired.connect(_retire_renew)
 	if not signed_in.is_connected(_read_blocks_on_sign_in):
 		signed_in.connect(_read_blocks_on_sign_in)
 	Config = _l0
@@ -86,6 +90,10 @@ func _forget_member_on_device(_l0 = null) -> void:
 	TygaZenWizardScreen.clear_my_face()
 	TygaZenAvatarLook.clear_draft()
 	Safety.Forget()
+
+func _retire_renew(_l0: String) -> void:
+	if Client != null and is_inside_tree():
+		await Client.revoke_renew(_l0)
 
 func _read_blocks_on_sign_in(p = null) -> void:
 	if Config != null and not Config.safety_proxy_url.strip_edges().is_empty() and p != null \
@@ -136,6 +144,54 @@ class SessionApi:
 		_z.Avatar._mine = null
 		if _l0 != null:
 			_z.Events.Emit("signedOut", _l0)
+	func CanRenew() -> bool:
+		return _z._session.can_renew()
+	var _last_renew_error := ""
+	var _renewing := false
+	signal _renewed(code: String)
+	func LastRenewError() -> String:
+		return _last_renew_error
+	func Renew(_l0: Callable = Callable()) -> String:
+		var _l1 := ""
+		if _renewing:
+			_l1 = await _renewed
+		else:
+			_renewing = true
+			_l1 = await _renew_once()
+			_renewing = false
+			_renewed.emit(_l1)
+		if _l0.is_valid():
+			_l0.call(_l1)
+		return _l1
+	func _renew_once() -> String:
+		var _l0: String = _z._session.renew_secret()
+		if _l0.is_empty():
+			_last_renew_error = "no_renew_secret"
+			return ""
+		if _z.Client == null:
+			_last_renew_error = "renew_failed"
+			return ""
+		var _l1: Dictionary = await _z.Client.renew(_l0)
+		var _l2: Dictionary = _l1["data"] if _l1["data"] is Dictionary else {}
+		var _l3 := str(_l2.get("code", "")) if _l2.get("code") != null else ""
+		var _l4 := str(_l2.get("renewSecret", "")) if _l2.get("renewSecret") != null else ""
+		if int(_l1["status"]) == 404:
+			_z._session.drop_renew()
+			_last_renew_error = "not_found"
+			return ""
+		if not _l1["ok"] or _l3.is_empty() or not TygaZenGameCenterClient.is_poll_token(_l4):
+			var e := str(_l1["error"])
+			if e == "http":
+				e = "http " + str(_l1["status"])
+			_last_renew_error = e if not e.is_empty() else "renew_failed"
+			return ""
+		_z._session.keep_renew(_l4)
+		_last_renew_error = ""
+		if _l2.get("player") is Dictionary and not str(_l2["player"].get("personaKey", "")).is_empty():
+			var p := TygaZenSession.PlayerRef.from_dict(_l2["player"])
+			_z._session.set_player(p)
+			_z.Events.Emit("signInCode", p, _l3)
+		return _l3
 	func ReadHandoffCode(_l0: PackedStringArray = PackedStringArray()) -> String:
 		if _l0.is_empty():
 			_l0 = OS.get_cmdline_args()
@@ -832,6 +888,44 @@ class SafetyApi:
 		_owner = _l0
 		_blocked.assign(_l1)
 
+class ReviewsApi:
+	var _z
+	var _kept: Variant = null
+	var _kept_at := -1
+	const KEEP_MS := 30000
+	func _init(_l0) -> void:
+		_z = _l0
+	func _c() -> TygaZenReviewsClient:
+		return TygaZenReviewsClient.new(_z.Client)
+	func _me() -> String:
+		var p = _z._session.current()
+		return "" if p == null else str(p.persona_key)
+	func List(_l0 := 1, _l1 := 20, _l2 := false, _l3 := "") -> Dictionary:
+		return await _c().list(_l0, _l1, _l2, _l3)
+	func Summary(_l0 := false, _l1 := false) -> Dictionary:
+		if not _l1 and _kept != null and _kept_at >= 0 and Time.get_ticks_msec() - _kept_at < KEEP_MS:
+			return {"ok": true, "status": 200, "error": "", "detail": "", "data": _kept}
+		var _l2: Dictionary = await _c().summary(_l0)
+		if _l2["ok"]:
+			_kept = _l2["data"]
+			_kept_at = Time.get_ticks_msec()
+		return _l2
+	func Mine() -> Dictionary:
+		return await _c().mine(_me())
+	func Submit(_l0: int, _l1: String, _l2: String) -> Dictionary:
+		var _l3: Dictionary = await _c().submit(_me(), _l0, _l1, _l2)
+		if _l3["ok"]:
+			Forget()
+		return _l3
+	func Remove() -> Dictionary:
+		var _l0: Dictionary = await _c().remove(_me())
+		if _l0["ok"]:
+			Forget()
+		return _l0
+	func Forget() -> void:
+		_kept = null
+		_kept_at = -1
+
 class PresenceApi:
 	var _z
 	func _init(_l0) -> void:
@@ -995,8 +1089,8 @@ class WishlistApi:
 		return await _w().signup(_l0, _l1)
 	func Count() -> Dictionary:
 		return await _w().count()
-	func Tree(_l0 := "") -> Dictionary:
-		return await _w().tree(_l0)
+	func Tree(_l0 := "", _l1 := "") -> Dictionary:
+		return await _w().tree(_l0, _l1)
 	func Me(_l0: String) -> Dictionary:
 		return await _w().me(_l0)
 	func Show(_l0: Dictionary = {}, _l1: Callable = Callable()) -> TygaZenWishlistTree:
@@ -1061,6 +1155,12 @@ class FoundersApi:
 		return TygaZenFounderBadge.texture(_l0, _l1)
 	func Lookup(_l0: Array, _l1 := "") -> Dictionary:
 		return await TygaZenFoundersClient.new(_z.Client).lookup(_l0, _l1)
+	func SetWallVisible(_l0: bool, _l1 := "") -> Dictionary:
+		var _l2 := _l1
+		if _l2.is_empty():
+			var p = _z._session.current()
+			_l2 = "" if p == null else str(p.persona_key)
+		return await TygaZenFoundersClient.new(_z.Client).set_wall_visible(_l2, _l0)
 
 class TitleApi:
 	var _z

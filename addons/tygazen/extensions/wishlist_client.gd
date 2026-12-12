@@ -146,15 +146,34 @@ func count() -> Dictionary:
 				_l3["reached"] = _l3.get("reached") == true
 	return _l0
 
-func tree(_l0 := "") -> Dictionary:
-	var _l1 := PackedStringArray()
-	if not _l0.is_empty():
-		_l1.append("node=" + _l0.uri_encode())
-	var _l2 := await _read("/tree", _l1)
+func tree(_l0 := "", _l1 := "") -> Dictionary:
+	var _l2: Dictionary
+	var _l3 := _l1.strip_edges().to_lower()
+	var _l4 := client.config.wishlist_proxy_url.strip_edges() if client != null and client.config != null else ""
+	if _l4.is_empty() or not is_persona_key(_l3):
+		var _l5 := PackedStringArray()
+		if not _l0.is_empty():
+			_l5.append("node=" + _l0.uri_encode())
+		_l2 = await _read("/tree", _l5)
+	else:
+		var _l6 := _ready_to_send()
+		if not _l6.is_empty():
+			return _l6
+		var _l7 := "/tree?" + ("node=" + _l0.uri_encode() + "&" if not _l0.is_empty() else "") + "viewer=" + _l3
+		_l2 = await TygaZenExtensionTransport.fetch(client, "wishlist", _l4, PREFIX, _l7)
+		_l2["httpStatus"] = _l2["status"]
+		if not _l2["ok"] and _l2["data"] is Dictionary and _l2["data"].get("error") is String and not _l2["data"]["error"].is_empty():
+			_l2["error"] = _l2["data"]["error"]
+		if _l2["ok"] and not (_l2["data"] is Dictionary):
+			return TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l2["status"])
 	if _l2["ok"]:
-		for _l3 in ["path", "children", "harvesters"]:
-			if not (_l2["data"].get(_l3) is Array):
-				_l2["data"][_l3] = []
+		for _l8 in ["path", "children", "harvesters"]:
+			if not (_l2["data"].get(_l8) is Array):
+				_l2["data"][_l8] = []
+		for _l9 in _l2["data"]["harvesters"]:
+			if _l9 is Dictionary:
+				_l9["founder"] = _l9.get("founder") == true
+				_l9["you"] = _l9.get("you") == true
 	return _l2
 
 func me(_l0: String) -> Dictionary:

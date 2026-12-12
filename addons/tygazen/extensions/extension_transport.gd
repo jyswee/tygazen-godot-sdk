@@ -47,15 +47,15 @@ static func fetch(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: S
 	return _l10
 
 static func read(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: String,
-		proxy_suffix: String, public_path: String, query: String, not_configured_detail := "") -> Dictionary:
+		proxy_suffix: String, public_path: String, query: String, not_configured_detail := "", keyless := false) -> Dictionary:
 	if _l0 == null or _l0.config == null:
 		return TygaZenGameCenterClient.fail(_l1 + "-not-configured", "TygaZen.Init was not called")
 	var _l4 := _l0.config
 	var _l5 := ("?" + query) if not query.is_empty() else ""
 	var _l6 := ""
 	var _l7 := PackedStringArray()
-	var _l8 := _l3.strip_edges()
-	var _l9 := TygaZenClipsRuntime.tooling_game_key()
+	var _l8 := "" if keyless else _l3.strip_edges()
+	var _l9 := "" if keyless else TygaZenClipsRuntime.tooling_game_key()
 	if not _l8.is_empty():
 		_l6 = _l8.trim_suffix("/") + proxy_suffix + _l5
 		var _l10 := str(_l4.player_token.call()) if _l4.player_token.is_valid() else ""

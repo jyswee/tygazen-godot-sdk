@@ -2192,6 +2192,7 @@ func _poll_claim() -> void:
 			if _l5.persona_key.is_empty():
 				_l5.persona_key = _l5.id
 			session.set_player(_l5)
+			session.keep_renew(str(_l4.get("renewSecret", "")) if _l4.get("renewSecret") != null else "")
 			var _l6 := str(_l4.get("code", "")) if _l4.get("code") != null else ""
 			if not _l6.is_empty():
 				sign_in_code.emit(_l5, _l6)

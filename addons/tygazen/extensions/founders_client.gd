@@ -118,3 +118,16 @@ func lookup(_l0: Array, _l1 := "") -> Dictionary:
 
 static func _lookup_fail(_l0: String, _l1 := "") -> Dictionary:
 	return {"ok": false, "byPersonaKey": {}, "error": _l0, "detail": _l1, "status": 0}
+
+func set_wall_visible(_l0: String, _l1: bool) -> Dictionary:
+	if _l0.is_empty():
+		return TygaZenExtensionTransport.refuse("personaKey-required")
+	var _l2 := "{\"personaKey\":\"" + _l0.replace("\\", "").replace("\"", "") + "\",\"visible\":" + ("true" if _l1 else "false") + "}"
+	var _l3: String = client.config.founders_proxy_url if client != null and client.config != null else ""
+	var _l4: Dictionary = await TygaZenExtensionTransport.fetch(client, MODULE, _l3, "/api/v1/founders", "/wall-visibility",
+		_l2, HTTPClient.METHOD_PUT)
+	if _l4["ok"] and _l4["data"] is Dictionary:
+		var _l5: Dictionary = _l4["data"]
+		_l5["visible"] = _l5.get("visible") == true
+		_l5["changed"] = _l5.get("changed") == true
+	return _l4

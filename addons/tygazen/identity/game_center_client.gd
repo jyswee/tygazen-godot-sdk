@@ -34,7 +34,8 @@ static func envelope(_l0: int, _l1: String) -> Dictionary:
 		_l5 = NOT_LIVE if ((_l0 == 404 and _l3 == null) or (_l0 == 200 and _l3 == null)) else "http"
 	return {"ok": _l4, "status": _l0, "error": _l5, "detail": "" if _l4 else _l1.left(400), "data": _l3}
 
-const _METHOD_NAMES := {HTTPClient.METHOD_POST: "POST", HTTPClient.METHOD_PATCH: "PATCH", HTTPClient.METHOD_DELETE: "DELETE"}
+const _METHOD_NAMES := {HTTPClient.METHOD_POST: "POST", HTTPClient.METHOD_PATCH: "PATCH", HTTPClient.METHOD_PUT: "PUT",
+	HTTPClient.METHOD_DELETE: "DELETE"}
 
 var last_text := ""
 
@@ -46,7 +47,7 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 	_l4.timeout = TIMEOUT_SECONDS
 	_host.add_child(_l4)
 	var _l5 := headers(_l3)
-	if _l0 == HTTPClient.METHOD_POST or _l0 == HTTPClient.METHOD_PATCH:
+	if _l0 == HTTPClient.METHOD_POST or _l0 == HTTPClient.METHOD_PATCH or _l0 == HTTPClient.METHOD_PUT:
 		_l5.append("Content-Type: application/json")
 	var _l6 := _l4.request(_l1, _l5, _l0, _l2)
 	if _l6 != OK:
@@ -138,6 +139,20 @@ func claim_status(_l0: String) -> Dictionary:
 		last_result["data"] = {"ok": false, "reason": POLL_REQUIRED}
 		return last_result
 	return await _http_get("/auth/join/status?poll=" + _l1)
+
+const RENEW_SECRET_REQUIRED := "renew_secret_required"
+
+func renew(_l0: String) -> Dictionary:
+	if not is_poll_token(_l0):
+		last_result = fail(RENEW_SECRET_REQUIRED, "", 400)
+		return last_result
+	return await _http_post("/auth/join/renew", "{\"renewSecret\":\"" + _l0 + "\"}")
+
+func revoke_renew(_l0: String) -> Dictionary:
+	if not is_poll_token(_l0):
+		last_result = fail(RENEW_SECRET_REQUIRED, "", 400)
+		return last_result
+	return await _http_post("/auth/join/renew/revoke", "{\"renewSecret\":\"" + _l0 + "\"}")
 
 static func is_poll_token(_l0: String) -> bool:
 	if _l0.length() != 64:

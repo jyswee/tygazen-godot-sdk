@@ -36,16 +36,46 @@ func _enter_tree() -> void:
 	else:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var _l1 := get_viewport().get_visible_rect().size
-	tier = TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), DisplayServer.screen_get_dpi(), OS.has_feature("mobile"))
+	tier = tier_now(_l1) if _device_points() else \
+		TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), DisplayServer.screen_get_dpi(), OS.has_feature("mobile"))
+
+func _device_points() -> bool:
+	return false
+
+static func tier_now(_l0: Vector2) -> int:
+	var _l1 := _l0
+	if TygaZenWizardScreen.device_override.is_empty() and device_mobile():
+		var _l2 := Vector2(DisplayServer.window_get_size())
+		if _l2.x > 0.0 and _l2.y > 0.0:
+			_l1 = _l2
+	return TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), device_dpi(), device_mobile())
+
+static func device_dpi() -> float:
+	var _l0: Array = TygaZenWizardScreen.device_override
+	return float(_l0[0]) if _l0.size() == 2 else float(DisplayServer.screen_get_dpi())
+
+static func device_mobile() -> bool:
+	var _l0: Array = TygaZenWizardScreen.device_override
+	return bool(_l0[1]) if _l0.size() == 2 else OS.has_feature("mobile")
+
+static func panel_scale(_l0: float, _l1: float) -> float:
+	_l0 = maxf(1.0, _l0)
+	_l1 = maxf(1.0, _l1)
+	if device_mobile() and device_dpi() > 0.0:
+		var _l2 := 1.0
+		if TygaZenWizardScreen.device_override.is_empty():
+			var _l3 := Vector2(DisplayServer.window_get_size())
+			if _l3.x > 0.0:
+				_l2 = _l3.x / _l0
+		return device_dpi() / 160.0 / _l2
+	return _l1 / 800.0 if _l0 > _l1 else sqrt((_l0 / 390.0) * (_l1 / 844.0))
 
 func _fit() -> void:
 	var _l0 := get_viewport().get_visible_rect().size
-	var _l1 := maxf(1.0, _l0.x)
-	var _l2 := maxf(1.0, _l0.y)
-	var _l3 := _l2 / 800.0 if _l1 > _l2 else sqrt((_l1 / 390.0) * (_l2 / 844.0))
+	var _l1 := panel_scale(_l0.x, _l0.y) if _device_points() else (_l0.y / 800.0 if _l0.x > _l0.y else sqrt((maxf(1.0, _l0.x) / 390.0) * (maxf(1.0, _l0.y) / 844.0)))
 	position = Vector2.ZERO
-	scale = Vector2(_l3, _l3)
-	size = _l0 / _l3
+	scale = Vector2(_l1, _l1)
+	size = _l0 / _l1
 	_fit_size = _l0
 
 func close() -> void:

@@ -32,6 +32,8 @@ extends Resource
 @export var rooms_proxy_url := ""
 @export var title_proxy_url := ""
 @export var founders_proxy_url := ""
+@export var wishlist_proxy_url := ""
+@export var reviews_proxy_url := ""
 @export var presence_channel_prefix := ""
 
 @export_group("Sign-in handoff")

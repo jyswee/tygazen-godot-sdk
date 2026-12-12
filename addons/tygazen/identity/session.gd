@@ -78,11 +78,44 @@ func set_player(_l0: PlayerRef) -> void:
 
 signal signed_out(player)
 
+signal renew_retired(secret: String)
+
 func sign_out() -> void:
 	var _l0 := current()
+	var _l1 := renew_secret()
+	_remove(RENEW_FILE)
 	set_player(null)
+	if not _l1.is_empty():
+		renew_retired.emit(_l1)
 	if _l0 != null:
 		signed_out.emit(_l0)
+
+const RENEW_FILE := "user://tygazen/renew.cfg"
+
+func renew_secret() -> String:
+	var _l0 := ConfigFile.new()
+	if _l0.load(RENEW_FILE) != OK:
+		return ""
+	var _l1 := str(_l0.get_value("renew", "secret", ""))
+	return _l1 if TygaZenGameCenterClient.is_poll_token(_l1) else ""
+
+func keep_renew(_l0: String) -> void:
+	if not TygaZenGameCenterClient.is_poll_token(_l0):
+		return
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tygazen"))
+	var _l1 := ConfigFile.new()
+	_l1.set_value("renew", "secret", _l0)
+	_l1.save(RENEW_FILE)
+
+func drop_renew() -> void:
+	_remove(RENEW_FILE)
+
+func can_renew() -> bool:
+	return not renew_secret().is_empty()
+
+static func _remove(_l0: String) -> void:
+	if FileAccess.file_exists(_l0):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(_l0))
 
 func last_player() -> PlayerRef:
 	var _l0 := ConfigFile.new()

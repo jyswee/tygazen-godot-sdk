@@ -7,17 +7,25 @@ const COUNT_NAME := "tz-founders-count"
 const MORE_NAME := "tz-founders-more"
 const CTA_NAME := "tz-founders-cta"
 const CLOSE_NAME := "tz-founders-close"
+const SCROLL_NAME := "tz-founders-scroll"
 const CARD_CLASS := "tz-founders-card"
+const HANDLE_CLASS := "tz-founders-handle"
+const SINCE_CLASS := "tz-founders-since"
+const TIER_CLASS := "tz-founders-tier"
 const WORDS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
 	"thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-const GAP := 10.0
 const LAYOUT := {
-	"top": 68, "top_built_in": 28,
-	"kicker_title": 16, "title_sub": 17, "sub_count": 40, "count_noun": 10, "noun_panel": 21, "more": 14, "cta": 26,
-	"card_top": 21, "face_handle": 10, "handle_when": 9, "when_tier": 17, "card_bottom": 19,
-	"number_top": 12,
-	"close_right": 17, "close_top": 14,
+	"bar_side": 16, "bar_top": 12, "bar_bottom": 4,
+	"top": 17, "top_built_in": 24, "side": 16, "bottom": 32,
+	"kicker_title": 16, "title_sub": 19, "sub_count": 40, "count_noun": 10, "noun_panel": 21, "more": 14, "cta": 26,
+	"panel_pad": 14, "phone_panel_pad": 6,
+	"card_top": 21, "face_handle": 10, "handle_when": 9, "when_tier": 15, "card_bottom": 17,
+	"number_left": 6, "number_top": 4,
+	"card_pad": 4, "handle_room": 4, "min_card": 112, "gap": 10,
+	"handle_inset": 8, "bold_overhang": 2,
+	"handle_pad": 4, "phone_handle_pad": 2,
+	"phone_grid": 400, "phone_gap": 6, "phone_pad": 0, "phone_room": 2,
 }
 const CIRCLE := "shader_type canvas_item;\nvoid fragment() { if (distance(UV, vec2(0.5)) > 0.5) { discard; } }"
 
@@ -29,13 +37,21 @@ var count_noun: Label
 var cta_note: Label
 var more_button: Button
 var cta_button: Button
+var close_button: Button
+var scroll: ScrollContainer
+var wall_panel: PanelContainer
 var cursor := ""
 var shown := 0
 var loading := false
 var grid_width := 0.0
+var columns := 3
+var card_width := 0.0
 var _col: VBoxContainer
 var _sub: Label
 var _circle: Shader
+var _bar: MarginContainer
+var _inner: VBoxContainer
+var _last_size_key := ""
 
 static func show_wall(_l0: Node, _l1: Dictionary = {}, _l2: Callable = Callable()) -> TygaZenFoundersWall:
 	var _l3 := TygaZenFoundersWall.new()
@@ -51,6 +67,12 @@ static func build(_l0: Control, _l1: Dictionary = {}, _l2: Node = null) -> TygaZ
 	_l0.add_child(_l3)
 	return _l3
 
+func _device_points() -> bool:
+	return true
+
+func _show_close() -> bool:
+	return full_screen and opts.get("showClose") != false
+
 func _name() -> String:
 	return _os("titleName", "this game")
 
@@ -62,51 +84,95 @@ func _ready() -> void:
 	_circle = Shader.new()
 	_circle.code = CIRCLE
 	var _l0 := ColorRect.new()
-	_l0.color = _c("background", Color8(0x14, 0x16, 0x1B, 0xF2))
+	_l0.color = Color(_c("background", Color8(0x14, 0x16, 0x1B)), 1.0)
 	_l0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_l0.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_l0)
-	var _l1 := ScrollContainer.new()
+	var _l1 := Control.new()
 	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l1.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.draw.connect(func() -> void: _vignette(_l1))
+	_l1.resized.connect(_l1.queue_redraw)
 	add_child(_l1)
-	var _l2 := CenterContainer.new()
-	_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l2.use_top_left = false
-	_l1.add_child(_l2)
+	var _l2 := VBoxContainer.new()
+	_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l2.add_theme_constant_override("separation", 0)
+	add_child(_l2)
+	if _show_close():
+		_bar = MarginContainer.new()
+		_l2.add_child(_bar)
+		close_button = pill(_os("close", "Close"), _c("card", Color(1, 1, 1, 0.05)), _c("text", Color8(0xF4, 0xF6, 0xFA)),
+			_c("line", Color(1, 1, 1, 0.18)), 15, close)
+		close_button.name = CLOSE_NAME
+		close_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_bar.add_child(close_button)
+		_safe_bar()
+	scroll = ScrollContainer.new()
+	scroll.name = SCROLL_NAME
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_l2.add_child(scroll)
 	var _l3 := MarginContainer.new()
-	_l3.add_theme_constant_override("margin_left", 16)
-	_l3.add_theme_constant_override("margin_right", 16)
-	_l3.add_theme_constant_override("margin_top", int(_gap("top") if full_screen else _gap("top_built_in")))
-	_l3.add_theme_constant_override("margin_bottom", 32)
-	_l2.add_child(_l3)
+	_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3.add_theme_constant_override("margin_left", int(_gap("side")))
+	_l3.add_theme_constant_override("margin_right", int(_gap("side")))
+	_l3.add_theme_constant_override("margin_top", int(_gap("top") if _show_close() else _gap("top_built_in")))
+	_l3.add_theme_constant_override("margin_bottom", int(_gap("bottom")))
+	scroll.add_child(_l3)
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 0)
+	_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l3.add_child(_col)
 	resized.connect(_width_changed)
+	resized.connect(_safe_bar)
 	_compose()
 	_width_changed()
-	if full_screen:
-		var _l4 := pill(_os("close", "Close"), _c("card", Color(1, 1, 1, 0.05)), _c("text", Color8(0xF4, 0xF6, 0xFA)),
-			_c("line", Color(1, 1, 1, 0.18)), 15, close)
-		_l4.name = CLOSE_NAME
-		add_child(_l4)
-		_l4.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		var _l5 := func() -> void:
-			_l4.position = Vector2(size.x - _gap("close_right") - _l4.get_combined_minimum_size().x, _gap("close_top"))
-		_l5.call()
-		resized.connect(_l5)
 	_load(true)
+
+func _safe_bar() -> void:
+	if _bar == null:
+		return
+	var _l0 := 0.0
+	var _l1 := 0.0
+	if OS.has_feature("mobile"):
+		var _l2 := Vector2(DisplayServer.window_get_size())
+		var _l3 := Rect2(DisplayServer.get_display_safe_area())
+		if _l2.x > 0 and _l2.y > 0 and _l3.has_area():
+			_l0 = maxf(0.0, _l3.position.y / _l2.y * size.y)
+			_l1 = maxf(0.0, _l3.position.x / _l2.x * size.x)
+	_bar.add_theme_constant_override("margin_left", int(_gap("bar_side") + _l1))
+	_bar.add_theme_constant_override("margin_right", int(_gap("bar_side")))
+	_bar.add_theme_constant_override("margin_top", int(_gap("bar_top") + _l0))
+	_bar.add_theme_constant_override("margin_bottom", int(_gap("bar_bottom")))
+
+func _vignette(_l0: Control) -> void:
+	var _l1 := _l0.size.x
+	var _l2 := _l0.size.y
+	if _l1 <= 0.0 or _l2 <= 0.0:
+		return
+	var _l3 := minf(220.0, _l2 * 0.28)
+	var _l4 := Color(0, 0, 0, 0.28)
+	var _l5 := Color(0, 0, 0, 0)
+	_l0.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(_l1, 0), Vector2(_l1, _l3), Vector2(0, _l3)]),
+		PackedColorArray([_l4, _l4, _l5, _l5]))
+	_l0.draw_polygon(PackedVector2Array([Vector2(0, _l2 - _l3), Vector2(_l1, _l2 - _l3), Vector2(_l1, _l2), Vector2(0, _l2)]),
+		PackedColorArray([_l5, _l5, _l4, _l4]))
 
 func _width_changed() -> void:
 	if _col == null:
 		return
-	var _l0 := minf(1040.0 - 32.0, maxf(100.0, size.x - 32.0))
-	_col.custom_minimum_size.x = _l0
+	var _l0 := maxf(100.0, size.x - 2.0 * _gap("side"))
 	if _sub != null:
 		_sub.custom_minimum_size.x = minf(600.0, _l0)
 	if cta_note != null:
 		cta_note.custom_minimum_size.x = minf(560.0, _l0)
+	var _l1 := _l0 - 4.0 - 2.0 * _gap("panel_pad")
+	if _l1 < _gap("phone_grid"):
+		_l1 = _l0 - 4.0 - 2.0 * _gap("phone_panel_pad")
+	if absf(_l1 - grid_width) > 0.5:
+		grid_width = _l1
+		_size_cards()
 
 func _compose() -> void:
 	var _l0 := _c("accent", Color8(0xFF, 0xD2, 0x3F))
@@ -146,54 +212,50 @@ func _compose() -> void:
 	count_noun.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_col.add_child(count_noun)
 	_col.add_child(gap(_gap("noun_panel")))
-	var _l10 := PanelContainer.new()
-	var _l11 := box(_c("panel", Color(1, 1, 1, 0.07)), _c("line", Color(1, 1, 1, 0.18)), 2, 20)
-	_l11.set_content_margin_all(14)
-	_l10.add_theme_stylebox_override("panel", _l11)
-	_col.add_child(_l10)
-	var _l12 := VBoxContainer.new()
-	_l12.add_theme_constant_override("separation", 0)
-	_l10.add_child(_l12)
+	wall_panel = PanelContainer.new()
+	var _l10 := box(_c("panel", Color(1, 1, 1, 0.07)), _c("line", Color(1, 1, 1, 0.18)), 2, 20)
+	_l10.set_content_margin_all(_gap("panel_pad"))
+	wall_panel.add_theme_stylebox_override("panel", _l10)
+	_col.add_child(wall_panel)
+	_inner = VBoxContainer.new()
+	_inner.add_theme_constant_override("separation", 0)
+	wall_panel.add_child(_inner)
 	grid = GridContainer.new()
 	grid.name = GRID_NAME
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", int(GAP))
-	grid.add_theme_constant_override("v_separation", int(GAP))
-	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l12.add_child(grid)
-	grid.resized.connect(func() -> void:
-		if absf(grid.size.x - grid_width) > 1.0:
-			grid_width = grid.size.x
-			_size_cards())
+	grid.add_theme_constant_override("h_separation", int(_gap("gap")))
+	grid.add_theme_constant_override("v_separation", int(_gap("gap")))
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_inner.add_child(grid)
 	message_box = VBoxContainer.new()
 	message_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	message_box.visible = false
-	_l12.add_child(message_box)
+	_inner.add_child(message_box)
 	more_button = pill(_os("more", "Show more"), _c("card", Color(1, 1, 1, 0.05)), _c("text", Color8(0xF4, 0xF6, 0xFA)),
 		_c("line", Color(1, 1, 1, 0.18)), 15, func() -> void: _load(false))
 	more_button.name = MORE_NAME
 	more_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	more_button.visible = false
-	_l12.add_child(gap(_gap("more")))
-	_l12.add_child(more_button)
+	_inner.add_child(gap(_gap("more")))
+	_inner.add_child(more_button)
 	cta_box = VBoxContainer.new()
 	cta_box.name = CTA_NAME
 	cta_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_col.add_child(gap(_gap("cta")))
 	_col.add_child(cta_box)
-	var _l13 := _os("wishlistUrl")
-	if _l13.is_empty():
+	var _l11 := _os("wishlistUrl")
+	if _l11.is_empty():
 		cta_box.visible = false
 		return
 	cta_button = pill(_os("cta", "Join the wishlist"), _l0, _c("background", Color8(0x14, 0x16, 0x1B)), _l0, 16,
-		func() -> void: OS.shell_open(_l13))
+		func() -> void: OS.shell_open(_l11))
 	cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_box.add_child(cta_button)
 	cta_note = wrapped(text(_os("ctaNote", "Confirm your wishlist before launch and you are a %s of %s. Bring 3 or more people with your link and you are a Recruiter." % [_noun(), _name()]), 14, _l2))
-	var _l14 := CenterContainer.new()
-	_l14.add_child(cta_note)
+	var _l12 := CenterContainer.new()
+	_l12.add_child(cta_note)
 	cta_box.add_child(gap(10))
-	cta_box.add_child(_l14)
+	cta_box.add_child(_l12)
 	if opts.get("launchedAt") != null:
 		_close_cta_at(str(opts["launchedAt"]))
 	else:
@@ -220,27 +282,123 @@ func _close_cta_at(_l0: String) -> void:
 	cta_button.visible = false
 	cta_note.text = _os("closed", "%s has launched: the %ss are final." % [_name(), _noun().to_lower()])
 
-func _columns() -> int:
-	if grid_width <= 0.0:
-		return 3
-	return 3 if grid_width < 560.0 else (4 if grid_width < 860.0 else 6)
-
 func _avatar_size() -> float:
 	return 56.0 if grid_width > 0.0 and grid_width < 560.0 else (72.0 if grid_width < 860.0 else 88.0)
 
+func _phone_grid() -> bool:
+	return grid_width > 0.0 and grid_width < _gap("phone_grid")
+
+func _handle_base() -> int:
+	return style.text_size(14, tier)
+
+func text_floor() -> float:
+	return style.min_text(tier)
+
+static func _text_w(_l0: Label, _l1: String, _l2: int) -> float:
+	var _l3: Font = _l0.label_settings.font if _l0.label_settings != null and _l0.label_settings.font != null else _l0.get_theme_font("font")
+	return _l3.get_string_size(_l1, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2).x
+
 func _size_cards() -> void:
-	var _l0 := _columns()
-	grid.columns = _l0
-	var _l1 := floorf((grid_width - GAP * (_l0 - 1)) / _l0) - 0.5
-	var _l2 := _avatar_size()
-	for _l3 in grid.get_children():
-		_l3.custom_minimum_size.x = maxf(1.0, _l1)
-		var _l4: Control = _l3.get_meta("face") if _l3.has_meta("face") else null
-		if _l4 != null:
-			_l4.custom_minimum_size = Vector2(_l2, _l2)
-			var _l5: StyleBoxFlat = _l4.get_theme_stylebox("panel")
-			if _l5 != null:
-				_l5.set_corner_radius_all(roundi(_l2 / 2.0))
+	if grid == null:
+		return
+	var _l0 := _phone_grid()
+	var _l1 := _gap("phone_gap") if _l0 else _gap("gap")
+	var _l2 := _gap("phone_pad") if _l0 else _gap("card_pad")
+	var _l3 := _gap("phone_handle_pad") if _l0 else _gap("handle_pad")
+	var _l4 := (_gap("phone_room") if _l0 else _gap("handle_room")) + _l3
+	var _l5 := _gap("phone_panel_pad") if _l0 else _gap("panel_pad")
+	var _l6 := wall_panel.get_theme_stylebox("panel") as StyleBoxFlat
+	if absf(_l6.content_margin_left - _l5) > 0.5:
+		_l6.content_margin_left = _l5
+		_l6.content_margin_right = _l5
+	grid.add_theme_constant_override("h_separation", int(_l1))
+	grid.add_theme_constant_override("v_separation", int(_l1))
+	var _l7 := _handle_base()
+	var _l8 := 0.0
+	var _l9 := 0.0
+	for _l10 in grid.get_children():
+		var _l11: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
+		if _l11 != null:
+			_l8 = maxf(_l8, _text_w(_l11, _l11.get_meta("full"), _l7))
+		var _l12: Label = _l10.get_meta("since") if _l10.has_meta("since") else null
+		if _l12 != null and not _l12.text.is_empty():
+			_l9 = maxf(_l9, _text_w(_l12, _l12.text, _l12.label_settings.font_size) + 2.0)
+		var _l13: Label = _l10.get_meta("tier") if _l10.has_meta("tier") else null
+		if _l13 != null:
+			_l9 = maxf(_l9, _text_w(_l13, _l13.text, _l13.label_settings.font_size) + 2.0 + 24.0)
+		if _l10.has_meta("face"):
+			_l9 = maxf(_l9, _avatar_size() + 4.0)
+	var _l14 := grid_width if grid_width > 0.0 else 600.0
+	var _l15 := _gap("handle_inset")
+	var _l16 := func(hw: float) -> float: return ceilf(maxf(_gap("min_card"), maxf(maxf(hw + 2.0 * _l2 + _l4, hw + 2.0 * _l15 + 1.0 + _gap("bold_overhang")),
+		_l9 + 2.0 * _l2 + _l4 - _l3)))
+	var _l17 := func(hw: float) -> int: return clampi(floori((_l14 + _l1) / (_l16.call(hw) + _l1)), 1, 6)
+	var _l18: int = _l17.call(_l8)
+	var _l19: float = _l16.call(_l8)
+	if _l18 < 2:
+		var _l20 := 0.0
+		var _l21 := text_floor()
+		for _l10 in grid.get_children():
+			var _l22: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
+			if _l22 != null:
+				_l20 = maxf(_l20, tight_width(_l22, _l22.get_meta("full"), ceili(_l21)))
+		_l18 = mini(2, _l17.call(_l20))
+		_l19 = (floorf((_l14 - _l1) / 2.0) - 0.5) if _l18 == 2 else minf(_l19, _l14)
+	columns = _l18
+	card_width = _l19
+	grid.columns = _l18
+	var _l23 := _avatar_size()
+	for _l10 in grid.get_children():
+		_l10.custom_minimum_size.x = maxf(1.0, _l19)
+		var _l24 := _l10.get_theme_stylebox("panel") as StyleBoxFlat
+		if _l24 != null and _l10.is_in_group(CARD_CLASS):
+			_l24.content_margin_left = _l2
+			_l24.content_margin_right = _l2
+		var _l25: Control = _l10.get_meta("face") if _l10.has_meta("face") else null
+		if _l25 != null:
+			_l25.custom_minimum_size = Vector2(_l23, _l23)
+			var _l26: StyleBoxFlat = _l25.get_theme_stylebox("panel")
+			if _l26 != null:
+				_l26.set_corner_radius_all(roundi(_l23 / 2.0))
+		var _l27: Label = _l10.get_meta("number") if _l10.has_meta("number") else null
+		if _l27 != null:
+			_l27.position = Vector2(_gap("number_left") - _l2, _gap("number_top") - _gap("card_top"))
+		var _l11: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
+		if _l11 != null:
+			fit_handle(_l11, minf(_l19 - 2.0 * _l2 - _l4, _l19 - 2.0 * _l15 - 1.0 - _gap("bold_overhang")), _l7, text_floor())
+
+static func fit_handle(_l0: Label, _l1: float, _l2: int, _l3: float = 14.0) -> void:
+	var _l4 := str(_l0.get_meta("full", _l0.text))
+	if _l4.is_empty() or _l1 <= 1.0:
+		return
+	if _l0.text != _l4:
+		_l0.text = _l4
+	var _l5 := _l0.label_settings
+	var _l6: Font = (_l5.font as FontVariation).base_font if _l5.font is FontVariation else _l5.font
+	var _l7 := _l2
+	var _l8 := roundi(BOLD_SPACING_EM * _l2)
+	while _l8 > 0 and _width_at(_l6, _l4, _l7, _l8) > _l1:
+		_l8 -= 1
+	if _width_at(_l6, _l4, _l7, _l8) > _l1:
+		_l8 = 0
+		var _l9 := _width_at(_l6, _l4, _l2, 0)
+		_l7 = maxi(ceili(_l3), floori(_l2 * _l1 / _l9))
+		while _l7 > ceili(_l3) and _width_at(_l6, _l4, _l7, 0) > _l1:
+			_l7 -= 1
+	var _l10 := font_of(_l6, true)
+	_l10.spacing_glyph = _l8
+	_l5.font_size = _l7
+	_l5.font = _l10
+	_l5.line_spacing = roundf(LINE_PITCH_EM * _l7) - _l10.get_height(_l7)
+
+static func _width_at(_l0: Font, _l1: String, _l2: int, _l3: int) -> float:
+	var _l4 := font_of(_l0, true)
+	_l4.spacing_glyph = _l3
+	return _l4.get_string_size(_l1, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2).x
+
+static func tight_width(_l0: Label, _l1: String, _l2: int) -> float:
+	var _l3: Font = (_l0.label_settings.font as FontVariation).base_font if _l0.label_settings.font is FontVariation else _l0.label_settings.font
+	return _width_at(_l3, _l1, _l2, 0)
 
 func reload() -> void:
 	_load(true)
@@ -338,8 +496,8 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	var _l5 := box(_c("card", Color(1, 1, 1, 0.05)), _c("cardLine", Color(1, 1, 1, 0.10)), 1, 14)
 	_l5.content_margin_top = _gap("card_top")
 	_l5.content_margin_bottom = _gap("card_bottom")
-	_l5.content_margin_left = 4
-	_l5.content_margin_right = 4
+	_l5.content_margin_left = _gap("card_pad")
+	_l5.content_margin_right = _gap("card_pad")
 	_l4.add_theme_stylebox_override("panel", _l5)
 	var _l6 := VBoxContainer.new()
 	_l6.add_theme_constant_override("separation", 0)
@@ -366,30 +524,38 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	if not _l12.is_empty():
 		_avatar(_l12, _l10)
 	_l6.add_child(gap(_gap("face_handle")))
-	var _l13 := text(str(_l0.get("handle", "")) if _l0.get("handle") != null else "", 14, _c("text", Color8(0xF4, 0xF6, 0xFA)), true)
-	_l13.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l13.clip_text = true
-	_l13.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_l13.custom_minimum_size.x = 1
-	_l6.add_child(_l13)
+	var _l13 := str(_l0.get("handle", "")) if _l0.get("handle") != null else ""
+	var _l14 := text(_l13, 14, _c("text", Color8(0xF4, 0xF6, 0xFA)), true)
+	_l14.add_to_group(HANDLE_CLASS)
+	_l14.set_meta("full", _l13)
+	_l14.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l14.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l14.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_l4.set_meta("handle", _l14)
+	_l6.add_child(_l14)
 	_l6.add_child(gap(_gap("handle_when")))
-	var when := wrapped(text(since_text(_l0.get("since")), 11, _l3))
-	when.custom_minimum_size.x = 1
+	var when := text(since_text(_l0.get("since")), 11, _l3)
+	when.add_to_group(SINCE_CLASS)
+	when.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l4.set_meta("since", when)
 	_l6.add_child(when)
 	_l6.add_child(gap(_gap("when_tier")))
-	var _l14 := HBoxContainer.new()
-	_l14.alignment = BoxContainer.ALIGNMENT_CENTER
-	_l14.add_theme_constant_override("separation", 4)
-	_l14.add_child(TygaZenFounderBadge.control(_l0.get("tier"), 20.0))
-	var _l15 := text("Recruiter" if _l0.get("tier") == "recruiter" else _noun(), 12, _l2, true)
-	_l14.add_child(_l15)
-	_l6.add_child(_l14)
-	var _l16 := text("#" + str(_l1 + 1), 10, _l3, false, _display_font(), true)
-	_l16.position = Vector2(6 - 4, _gap("number_top") - _gap("card_top"))
-	var _l17 := Control.new()
-	_l17.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l17.add_child(_l16)
-	_l4.add_child(_l17)
+	var _l15 := HBoxContainer.new()
+	_l15.alignment = BoxContainer.ALIGNMENT_CENTER
+	_l15.add_theme_constant_override("separation", 4)
+	_l15.add_child(TygaZenFounderBadge.control(_l0.get("tier"), 20.0))
+	var _l16 := text("Recruiter" if _l0.get("tier") == "recruiter" else _noun(), 12, _l2, true)
+	_l16.add_to_group(TIER_CLASS)
+	_l4.set_meta("tier", _l16)
+	_l15.add_child(_l16)
+	_l6.add_child(_l15)
+	var _l17 := text("#" + str(_l1 + 1), 9, _l3, false, _display_font())
+	_l17.position = Vector2(_gap("number_left") - _gap("card_pad"), _gap("number_top") - _gap("card_top"))
+	_l4.set_meta("number", _l17)
+	var _l18 := Control.new()
+	_l18.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l18.add_child(_l17)
+	_l4.add_child(_l18)
 	return _l4
 
 func _avatar(_l0: String, _l1: TextureRect) -> void:
