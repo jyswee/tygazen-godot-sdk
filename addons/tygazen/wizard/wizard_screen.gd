@@ -53,6 +53,9 @@ const YOUR_ROW_NAME := "tz-board-you"
 const NEIGHBOUR_ROW_NAME := "tz-board-row"
 const BOARD_WHY_NAME := "tz-board-why"
 const RANK_NAME := "tz-board-rank"
+const BOARD_HANDLE_NAME := "tz-board-handle"
+const BOARD_HANDLE_COLUMN_NAME := "tz-board-handle-col"
+const BOARD_HANDLE_BASE_META := "tz_board_handle_base"
 const REVEAL_CAPTION_NAME := "tz-reveal-caption"
 const BODY_CAPTION_NAME := "tz-body-caption"
 const ROLE_META := "tz_role"
@@ -90,6 +93,8 @@ var _grid_cells: GridContainer
 var _board_host: TygaZenFlexBox
 var _board_around: Dictionary = {}
 var _board_most := 2
+var _board_stacked := false
+var _board_stacked_for := Vector2i(-1, -1)
 var _thumbs: Dictionary = {}
 var _land := false
 var _tier: int = TT.DESKTOP
@@ -440,6 +445,10 @@ func _rebuild() -> void:
 	_handle_primary = null
 	_board_host = null
 	_board_most = 2
+	var _l0 := Vector2i(get_viewport().get_visible_rect().size)
+	if _board_stacked_for != _l0:
+		_board_stacked = false
+		_board_stacked_for = _l0
 	_below_actions.clear()
 	_actions_lead = null
 	_portrait_scroll = null
@@ -452,267 +461,267 @@ func _rebuild() -> void:
 	if not _shows_body() and _body_preview != null:
 		_body_preview.queue_free()
 		_body_preview = null
-	for _l0 in _frame.get_children():
-		_frame.remove_child(_l0)
-		_l0.queue_free()
+	for _l1 in _frame.get_children():
+		_frame.remove_child(_l1)
+		_l1.queue_free()
 	_backdrop.color = Color(0, 0, 0, theme.dim_alpha) if theme.dim_over_game else theme.background
-	var _l1 := TygaZenWizardController.Step
+	var _l2 := TygaZenWizardController.Step
 	_compact = _land and _card_h() < DESK_CARD_H - 0.5
 	_single = single_column(ctl.step) and not _compact
-	var _l2 := _grid_step()
-	_tall = _land and (_l2 or _compact or hero_3d())
-	var _l3 := theme.shadow_offset
+	var _l3 := _grid_step()
+	_tall = _land and (_l3 or _compact or hero_3d())
+	var _l4 := theme.shadow_offset
 
-	var _l4 := MarginContainer.new()
-	_l4.name = "tz-root"
-	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var _l5 := 0.0 if _land else GUTTER
-	_l4.add_theme_constant_override("margin_left", roundi(_insets.x + _l5))
-	_l4.add_theme_constant_override("margin_top", roundi(_insets.y + _l5))
-	_l4.add_theme_constant_override("margin_right", roundi(_insets.z + _l5))
-	_l4.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l5))
-	_frame.add_child(_l4)
-	var _l6 := FX.make(false, "tz-column")
-	_l6.justify = FX.Justify.CENTER
-	_l6.align_items = FX.Align.CENTER
-	_l4.add_child(_l6)
+	var _l5 := MarginContainer.new()
+	_l5.name = "tz-root"
+	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var _l6 := 0.0 if _land else GUTTER
+	_l5.add_theme_constant_override("margin_left", roundi(_insets.x + _l6))
+	_l5.add_theme_constant_override("margin_top", roundi(_insets.y + _l6))
+	_l5.add_theme_constant_override("margin_right", roundi(_insets.z + _l6))
+	_l5.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l6))
+	_frame.add_child(_l5)
+	var _l7 := FX.make(false, "tz-column")
+	_l7.justify = FX.Justify.CENTER
+	_l7.align_items = FX.Align.CENTER
+	_l5.add_child(_l7)
 
-	var _l7 := MarginContainer.new()
-	_l7.name = "tz-shadow"
-	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l7.add_theme_constant_override("margin_right", roundi(_l3))
-	_l7.add_theme_constant_override("margin_bottom", roundi(_l3))
-	var _l8 := _flat(theme.panel_shadow, theme.panel_radius)
-	_l7.draw.connect(func() -> void:
-		if _l3 > 0.0:
-			_l7.draw_style_box(_l8, Rect2(Vector2(_l3, _l3), _l7.size - Vector2(_l3, _l3))))
+	var _l8 := MarginContainer.new()
+	_l8.name = "tz-shadow"
+	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l8.add_theme_constant_override("margin_right", roundi(_l4))
+	_l8.add_theme_constant_override("margin_bottom", roundi(_l4))
+	var _l9 := _flat(theme.panel_shadow, theme.panel_radius)
+	_l8.draw.connect(func() -> void:
+		if _l4 > 0.0:
+			_l8.draw_style_box(_l9, Rect2(Vector2(_l4, _l4), _l8.size - Vector2(_l4, _l4))))
 	_card = PanelContainer.new()
 	_card.name = CARD_NAME
-	var _l9 := _flat(theme.panel, theme.panel_radius)
-	_l9.set_border_width_all(roundi(theme.panel_stroke_width))
-	_l9.border_color = theme.panel_stroke
-	_card.add_theme_stylebox_override("panel", _l9)
-	var _l10 := TygaZenThemeSlot.apply(_card, theme.panel_frame, false)
-	var _l11: StyleBox = _card.get_theme_stylebox("panel")
-	var _l12 := theme.panel_frame
-	var _l13 := _stroke()
-	_l11.content_margin_left = _pad() + _l13 + (_l12.border_left if _l10 else 0)
-	_l11.content_margin_right = _pad() + _l13 + (_l12.border_right if _l10 else 0)
-	_l11.content_margin_top = _pad() + _l13 + (_l12.border_top if _l10 else 0)
-	_l11.content_margin_bottom = _pad() + _l13 + (_l12.border_bottom if _l10 else 0)
+	var _l10 := _flat(theme.panel, theme.panel_radius)
+	_l10.set_border_width_all(roundi(theme.panel_stroke_width))
+	_l10.border_color = theme.panel_stroke
+	_card.add_theme_stylebox_override("panel", _l10)
+	var _l11 := TygaZenThemeSlot.apply(_card, theme.panel_frame, false)
+	var _l12: StyleBox = _card.get_theme_stylebox("panel")
+	var _l13 := theme.panel_frame
+	var _l14 := _stroke()
+	_l12.content_margin_left = _pad() + _l14 + (_l13.border_left if _l11 else 0)
+	_l12.content_margin_right = _pad() + _l14 + (_l13.border_right if _l11 else 0)
+	_l12.content_margin_top = _pad() + _l14 + (_l13.border_top if _l11 else 0)
+	_l12.content_margin_bottom = _pad() + _l14 + (_l13.border_bottom if _l11 else 0)
 	_card.clip_contents = true
-	_l7.add_child(_card)
-	_l6.add_child(_l7)
+	_l8.add_child(_card)
+	_l7.add_child(_l8)
 	if _land:
 		_card.custom_minimum_size = Vector2(_card_w(), _card_h() if _tall else (0.0 if _compact else minf(DESK_CARD_MIN_H, _card_h())))
 		if _tall:
-			FX.fixed(_l7, _card_h() + _l3)
+			FX.fixed(_l8, _card_h() + _l4)
 	else:
-		var _l14 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER
-		var _l15 := _panel_w() - _insets.x - _insets.z - 2.0 * GUTTER
+		var _l15 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER
+		var _l16 := _panel_w() - _insets.x - _insets.z - 2.0 * GUTTER
 		if _tier != TT.PHONE:
-			_l15 = minf(_l15, TABLET_CARD_W + _l3)
-		_l7.custom_minimum_size.x = _l15
-		if _l2:
+			_l16 = minf(_l16, TABLET_CARD_W + _l4)
+		_l8.custom_minimum_size.x = _l16
+		if _l3:
 			if _tier == TT.PHONE:
-				FX.grow(_l7, 1.0)
+				FX.grow(_l8, 1.0)
 			else:
-				FX.fixed(_l7, minf(TABLET_CARD_H, _l14))
+				FX.fixed(_l8, minf(TABLET_CARD_H, _l15))
 	_card_col = FX.make(false, "tz-card-col")
 	_card.add_child(_card_col)
 	if _land and not _tall:
 		_card_col.justify = FX.Justify.CENTER
 
-	var _l16 := _heading(_title(), TR.TITLE)
-	_l16.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_spacing(_l16, 1.0)
-	FX.margin_bottom(_l16, S4 if _land and not _compact else (S2 if _compact else S3))
-	var _l17: Control = _l16
-	if _compact and ctl.step == _l1.CLAIM:
-		var _l18 := HFlowContainer.new()
-		_l18.name = "tz-title-line"
-		_l18.alignment = FlowContainer.ALIGNMENT_CENTER
-		_l18.add_theme_constant_override("h_separation", roundi(S3))
-		_l16.autowrap_mode = TextServer.AUTOWRAP_OFF
-		FX.margins(_l16, 0, 0)
-		_l18.add_child(_l16)
-		var _l19 := _text("@" + _shown_handle(), TR.HEADING, theme.ink, true, false)
-		_l19.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_l18.add_child(_l19)
-		FX.margin_bottom(_l18, S2)
-		_l17 = _l18
-	var _l20 := not (ctl.step == _l1.REVEAL and not _compact)
-	if _l20 and not _compact:
-		_card_col.add_child(_l17)
+	var _l17 := _heading(_title(), TR.TITLE)
+	_l17.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_spacing(_l17, 1.0)
+	FX.margin_bottom(_l17, S4 if _land and not _compact else (S2 if _compact else S3))
+	var _l18: Control = _l17
+	if _compact and ctl.step == _l2.CLAIM:
+		var _l19 := HFlowContainer.new()
+		_l19.name = "tz-title-line"
+		_l19.alignment = FlowContainer.ALIGNMENT_CENTER
+		_l19.add_theme_constant_override("h_separation", roundi(S3))
+		_l17.autowrap_mode = TextServer.AUTOWRAP_OFF
+		FX.margins(_l17, 0, 0)
+		_l19.add_child(_l17)
+		var _l20 := _text("@" + _shown_handle(), TR.HEADING, theme.ink, true, false)
+		_l20.autowrap_mode = TextServer.AUTOWRAP_OFF
+		_l19.add_child(_l20)
+		FX.margin_bottom(_l19, S2)
+		_l18 = _l19
+	var _l21 := not (ctl.step == _l2.REVEAL and not _compact)
+	if _l21 and not _compact:
+		_card_col.add_child(_l18)
 
-	var _l21 := FX.make(_land and not _single, "tz-cols")
-	if _l2 or _tall:
-		FX.grow(_l21, 1.0)
+	var _l22 := FX.make(_land and not _single, "tz-cols")
+	if _l3 or _tall:
+		FX.grow(_l22, 1.0)
 	_left = FX.make(false, LEFT_NAME)
 	_right = FX.make(false, RIGHT_NAME)
-	var _l22 := _land and not _compact
-	var _l23: TygaZenFlexBox = null
+	var _l23 := _land and not _compact
 	var _l24: TygaZenFlexBox = null
+	var _l25: TygaZenFlexBox = null
 	if _compact:
-		_l21.row = true
-		var _l25 := FX.make(false, LEFT_COL_NAME)
-		FX.fixed(_l25, _left_w())
-		FX.margin_right(_l25, COL_GAP)
-		var _l26 := FX.make(false, RIGHT_COL_NAME)
-		FX.grow(_l26, 1.0)
-		if _l2:
-			var _l27 := _fold(true)
-			FX.grow(_l27.wrap, 1.0)
-			_l25.add_child(_l27.wrap)
-			_l27.content.add_child(_left)
+		_l22.row = true
+		var _l26 := FX.make(false, LEFT_COL_NAME)
+		FX.fixed(_l26, _left_w())
+		FX.margin_right(_l26, COL_GAP)
+		var _l27 := FX.make(false, RIGHT_COL_NAME)
+		FX.grow(_l27, 1.0)
+		if _l3:
+			var _l28 := _fold(true)
+			FX.grow(_l28.wrap, 1.0)
+			_l26.add_child(_l28.wrap)
+			_l28.content.add_child(_left)
 			FX.grow(_left, 1.0)
 		else:
 			FX.grow(_left, 1.0)
 			_left.justify = FX.Justify.CENTER
-			_l25.add_child(_left)
-		if ctl.step == _l1.REVEAL:
+			_l26.add_child(_left)
+		if ctl.step == _l2.REVEAL:
 			FX.grow(_right, 1.0)
 			_right.justify = FX.Justify.CENTER
-			_right.add_child(_l17)
-			_l26.add_child(_right)
+			_right.add_child(_l18)
+			_l27.add_child(_right)
 		else:
-			if _l20:
-				_l26.add_child(_l17)
-			if _l2:
+			if _l21:
+				_l27.add_child(_l18)
+			if _l3:
 				FX.grow(_right, 1.0)
-				_l26.add_child(_right)
+				_l27.add_child(_right)
 			else:
-				var _l28 := _fold(false)
-				FX.grow(_l28.wrap, 1.0)
-				_l26.add_child(_l28.wrap)
-				_l24 = FX.make(false, "tz-moved")
-				_l28.content.add_child(_l24)
-				_l28.content.add_child(_right)
-		_l23 = FX.make(false, FOOT_NAME)
-		_l26.add_child(_l23)
-		_l21.add_child(_l25)
-		_l21.add_child(_l26)
-		_card_col.add_child(_l21)
+				var _l29 := _fold(false)
+				FX.grow(_l29.wrap, 1.0)
+				_l27.add_child(_l29.wrap)
+				_l25 = FX.make(false, "tz-moved")
+				_l29.content.add_child(_l25)
+				_l29.content.add_child(_right)
+		_l24 = FX.make(false, FOOT_NAME)
+		_l27.add_child(_l24)
+		_l22.add_child(_l26)
+		_l22.add_child(_l27)
+		_card_col.add_child(_l22)
 	elif _land and _single:
-		var _l29 := FX.make(false, LEFT_COL_NAME)
-		_l29.custom_minimum_size.x = _single_w()
-		FX.align(_l29, FX.Align.CENTER)
+		var _l30 := FX.make(false, LEFT_COL_NAME)
+		_l30.custom_minimum_size.x = _single_w()
+		FX.align(_l30, FX.Align.CENTER)
 		if _tall:
-			FX.grow(_l29, 1.0)
+			FX.grow(_l30, 1.0)
 			FX.grow(_left, 1.0)
-		_l29.add_child(_left)
+		_l30.add_child(_left)
 		_right = _left
-		_l21.add_child(_l29)
-		_card_col.add_child(_l21)
+		_l22.add_child(_l30)
+		_card_col.add_child(_l22)
 	elif _land:
-		var _l25 := FX.make(false, LEFT_COL_NAME)
-		FX.fixed(_l25, _left_w())
-		FX.margin_right(_l25, COL_GAP)
+		var _l26 := FX.make(false, LEFT_COL_NAME)
+		FX.fixed(_l26, _left_w())
+		FX.margin_right(_l26, COL_GAP)
 		FX.grow(_left, 1.0)
-		_l25.add_child(_left)
+		_l26.add_child(_left)
 		if not _actions_left():
 			_left.justify = FX.Justify.CENTER
 		FX.grow(_right, 1.0)
-		_l21.add_child(_l25)
-		_l21.add_child(_right)
-		_card_col.add_child(_l21)
-	elif _l2:
+		_l22.add_child(_l26)
+		_l22.add_child(_right)
+		_card_col.add_child(_l22)
+	elif _l3:
 		if _portrait_grow():
 			FX.grow(_left, 1.0)
 		else:
 			FX.grow(_right, 1.0)
-		_l21.add_child(_left)
-		_l21.add_child(_right)
-		_card_col.add_child(_l21)
+		_l22.add_child(_left)
+		_l22.add_child(_right)
+		_card_col.add_child(_l22)
 	else:
-		var _l30 := _scroller()
-		var _l31 := FX.make(false, "tz-scroll-content")
-		_l31.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l30.add_child(_l31)
-		_l31.add_child(_left)
+		var _l31 := _scroller()
+		var _l32 := FX.make(false, "tz-scroll-content")
+		_l32.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l31.add_child(_l32)
+		_l32.add_child(_left)
 		if _single:
 			_right = _left
 		else:
-			_l31.add_child(_right)
-		_portrait_scroll = _l30
-		_l21.add_child(_l30)
-		_card_col.add_child(_l21)
+			_l32.add_child(_right)
+		_portrait_scroll = _l31
+		_l22.add_child(_l31)
+		_card_col.add_child(_l22)
 
-	var _l32: Array = [null, null]
+	var _l33: Array = [null, null]
 	match ctl.step:
-		_l1.WELCOME, _l1.ROLL:
-			_build_spawn(_l32)
-		_l1.CUSTOMISE:
-			_build_customise(_l32)
-		_l1.HANDLE, _l1.BOARD:
-			_build_handle(_l32)
-		_l1.CLAIM:
-			_build_claim(_l32)
-		_l1.INBOX:
-			_build_inbox(_l32)
-		_l1.DONE:
-			_build_done(_l32)
-		_l1.CODE:
-			_build_code(_l32)
-		_l1.BODY:
-			_build_body(_l32)
-		_l1.REVEAL:
-			_build_reveal(_l32)
-		_l1.LOGIN:
-			_build_login(_l32)
-	var _l33 := ctl.step in [_l1.HANDLE, _l1.BOARD]
-	if _l24 != null:
-		for _l0 in _left.get_children():
-			if not _l0.has_meta(PLAYER_META):
-				_l0.reparent(_l24, false)
+		_l2.WELCOME, _l2.ROLL:
+			_build_spawn(_l33)
+		_l2.CUSTOMISE:
+			_build_customise(_l33)
+		_l2.HANDLE, _l2.BOARD:
+			_build_handle(_l33)
+		_l2.CLAIM:
+			_build_claim(_l33)
+		_l2.INBOX:
+			_build_inbox(_l33)
+		_l2.DONE:
+			_build_done(_l33)
+		_l2.CODE:
+			_build_code(_l33)
+		_l2.BODY:
+			_build_body(_l33)
+		_l2.REVEAL:
+			_build_reveal(_l33)
+		_l2.LOGIN:
+			_build_login(_l33)
+	var _l34 := ctl.step in [_l2.HANDLE, _l2.BOARD]
+	if _l25 != null:
+		for _l1 in _left.get_children():
+			if not _l1.has_meta(PLAYER_META):
+				_l1.reparent(_l25, false)
 
-	var _l34: TygaZenCandyButton = _l32[0]
-	var _l35: TygaZenCandyButton = _l32[1]
+	var _l35: TygaZenCandyButton = _l33[0]
+	var _l36: TygaZenCandyButton = _l33[1]
 	_pills = FX.make(false, PILLS_NAME)
-	var _l36: TygaZenFlexBox
-	var _l37: float
+	var _l37: TygaZenFlexBox
+	var _l38: float
 	if _compact:
-		_l36 = _l23
-		_l37 = _right_w()
-	elif _l22:
-		_l36 = _left if _single or _actions_left() else _right
-		_l37 = _single_w() if _single else (_left_w() if _actions_left() else _right_w())
+		_l37 = _l24
+		_l38 = _right_w()
+	elif _l23:
+		_l37 = _left if _single or _actions_left() else _right
+		_l38 = _single_w() if _single else (_left_w() if _actions_left() else _right_w())
 	else:
-		_l36 = _card_col
-		_l37 = _single_w() if _land and _single else _inner_w()
-	var _l38 := _tier == TT.PHONE and not _land
-	var _l39 := _actions_lead != null or (not _l38 and (_l34 == null or _l35 == null
-		or _l34.measured_need() + _l35.measured_need() + S2 <= _l37))
-	var _l40 := _l22 and (_l2 or _tall)
-	if _l40:
+		_l37 = _card_col
+		_l38 = _single_w() if _land and _single else _inner_w()
+	var _l39 := _tier == TT.PHONE and not _land
+	var _l40 := _actions_lead != null or (not _l39 and (_l35 == null or _l36 == null
+		or _l35.measured_need() + _l36.measured_need() + S2 <= _l38))
+	var _l41 := _l23 and (_l3 or _tall)
+	if _l41:
 		FX.auto_before(_pills)
 		FX.margin_top(_pills, S4)
 	else:
-		FX.margin_top(_pills, S2 if _compact else (S4 if _l22 else S3))
+		FX.margin_top(_pills, S2 if _compact else (S4 if _l23 else S3))
 	if _actions_lead != null:
 		_pills.row = true
 		_pills.align_items = FX.Align.CENTER
 		FX.grow(_actions_lead, 1.0)
 		FX.margin_right(_actions_lead, S3)
 		_pills.add_child(_actions_lead)
-	if _l34 != null:
-		_pills.add_child(_l34)
 	if _l35 != null:
 		_pills.add_child(_l35)
-	if _actions_lead != null and _l35 != null:
-		FX.fixed(_l35, maxf(_l35.measured_need(), roundf(_l37 * 0.25)))
+	if _l36 != null:
+		_pills.add_child(_l36)
+	if _actions_lead != null and _l36 != null:
+		FX.fixed(_l36, maxf(_l36.measured_need(), roundf(_l38 * 0.25)))
 	else:
-		_layout_pills(_l34, _l35, _l39, _l37)
-	_l36.add_child(_pills)
-	if not ctl.error.is_empty() and not _l33:
-		var _l41 := _text(ctl.error, TR.BODY, theme.field_error, true)
-		_l41.name = ERROR_NAME
-		_l41.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		FX.margin_top(_l41, S2)
-		_l36.add_child(_l41)
-	for _l42 in _below_actions:
-		_l36.add_child(_l42)
+		_layout_pills(_l35, _l36, _l40, _l38)
+	_l37.add_child(_pills)
+	if not ctl.error.is_empty() and not _l34:
+		var _l42 := _text(ctl.error, TR.BODY, theme.field_error, true)
+		_l42.name = ERROR_NAME
+		_l42.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		FX.margin_top(_l42, S2)
+		_l37.add_child(_l42)
+	for _l43 in _below_actions:
+		_l37.add_child(_l43)
 	_settle_frames = 4
 
 func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
@@ -1323,7 +1332,7 @@ func _update_board_row() -> void:
 	var _l4: Control = null
 	if theme.board_row.is_valid():
 		_l4 = theme.board_row.call(_face_texture(), ctl.handle, ctl.country)
-	var _l5: Control = _l4 if _l4 != null else _default_board_row(int(_board_around.get("yourRank", 0)), _l3)
+	var _l5: Control = _l4 if _l4 != null else _default_board_row(int(_board_around.get("yourRank", 0)), _l3, true)
 	_l5.name = YOUR_ROW_NAME
 	_board_host.add_child(_l5)
 	for n: Dictionary in _l2:
@@ -1353,6 +1362,9 @@ func _trim_to_fold() -> void:
 	var _l0 := _scroll_ancestor(_board_host)
 	var _l1 := _board_host.get_node_or_null(YOUR_ROW_NAME) as Control
 	if _l0 == null or _l1 == null or _l0.scroll_vertical > 0 or _l0.size.y < 1.0:
+		return
+	if _l1.size.y < 1.0:
+		_settle_frames = maxi(_settle_frames, 1)
 		return
 	var _l2 := _unit_rect(_l0)
 	var _l3 := _unit_rect(_l1)
@@ -1430,69 +1442,144 @@ func _neighbour_row(_l0: Dictionary) -> Control:
 	FX.align(_l10, FX.Align.CENTER)
 	_l3.add_child(_l10)
 	var _l15 := _text("@" + _l8, TR.BODY, theme.ink, false, false)
-	_one_line(_l15)
-	FX.grow(_l15, 1.0)
-	_l3.add_child(_l15)
-	var _l16 := str(_l0.get("country", ""))
-	if not _l16.is_empty():
-		var _l17 := _flag_chip(_l16, roundf(_l4))
-		FX.margins(_l17, 0, 0, S2, S2)
-		FX.align(_l17, FX.Align.CENTER)
-		_l3.add_child(_l17)
-	var _l18: Variant = _l0.get("score")
-	if _l18 != null and not str(_l18).is_empty():
-		var _l19 := _text(str(_l18), TR.CAPTION, theme.muted, false, false)
-		_l19.autowrap_mode = TextServer.AUTOWRAP_OFF
-		if _l16.is_empty():
-			FX.margins(_l19, 0, 0, S2, 0)
-		_l3.add_child(_l19)
+	var _l16: Variant = _l0.get("score")
+	var _l17: Label = null
+	if _l16 != null and not str(_l16).is_empty():
+		_l17 = _text(str(_l16), TR.CAPTION, theme.muted, false, false)
+	_board_tail(_l1, _l3, _l15, str(_l0.get("country", "")), _l17, _l4, _board_stacked, _restack)
 	_l1.add_child(_l3)
 	return _l1
 
-func _default_board_row(_l0: int = 0, _l1: bool = false) -> Control:
-	var _l2 := PanelContainer.new()
-	var _l3 := _flat(theme.accent * Color(0.45, 0.45, 0.45, 1.0), S2)
-	_l3.set_border_width_all(2)
-	_l3.border_color = theme.panel_stroke
-	_l3.content_margin_left = S3
-	_l3.content_margin_right = S3
-	_l3.content_margin_top = S2
-	_l3.content_margin_bottom = S2
-	_l2.add_theme_stylebox_override("panel", _l3)
-	var _l4 := FX.make(true)
-	_l4.align_items = FX.Align.CENTER
-	var _l5 := float(_rs(TR.BODY))
-	var _l6 := _text("#" + str(_l0) if _l0 > 0 else "#", TR.CAPTION, theme.accent_ink, true, false)
-	_l6.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if _l1:
-		_l6.name = RANK_NAME
-		FX.fixed(_l6, _rank_w())
-	_l4.add_child(_l6)
-	var _l7 := TextureRect.new()
-	_l7.texture = _face_texture()
-	_l7.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_l7.custom_minimum_size = Vector2(roundf(_l5 * 1.8), roundf(_l5 * 1.8))
-	_l7.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_l7.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	FX.margins(_l7, 0, 0, 0.0 if _l1 else S2, S2)
-	FX.align(_l7, FX.Align.CENTER)
-	_l4.add_child(_l7)
-	var _l8 := _text("@" + _shown_handle(), TR.BODY, theme.accent_ink, true, false)
-	_one_line(_l8)
+func _default_board_row(_l0: int = 0, _l1: bool = false, _l2: bool = false) -> Control:
+	var _l3 := PanelContainer.new()
+	var _l4 := _flat(theme.you_row_fill(), S2)
+	_l4.set_border_width_all(2)
+	_l4.border_color = theme.panel_stroke
+	_l4.content_margin_left = S3
+	_l4.content_margin_right = S3
+	_l4.content_margin_top = S2
+	_l4.content_margin_bottom = S2
+	_l3.add_theme_stylebox_override("panel", _l4)
+	_fill_own_row(_l3, _l0, _l1, _board_stacked, _l2)
+	return _l3
+
+func _fill_own_row(_l0: PanelContainer, _l1: int, _l2: bool, _l3: bool, _l4: bool) -> void:
+	var _l5 := FX.make(true)
+	_l5.align_items = FX.Align.CENTER
+	var _l6 := float(_rs(TR.BODY))
+	var _l7 := theme.you_row_text()
+	var _l8 := _text("#" + str(_l1) if _l1 > 0 else "#", TR.CAPTION, _l7, true, false)
+	_l8.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if _l2:
+		_l8.name = RANK_NAME
+		FX.fixed(_l8, _rank_w())
+	_l5.add_child(_l8)
+	var _l9 := TextureRect.new()
+	_l9.texture = _face_texture()
+	_l9.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_l9.custom_minimum_size = Vector2(roundf(_l6 * 1.8), roundf(_l6 * 1.8))
+	_l9.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l9.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	FX.margins(_l9, 0, 0, 0.0 if _l2 else S2, S2)
+	FX.align(_l9, FX.Align.CENTER)
+	_l5.add_child(_l9)
+	var _l10 := _text("@" + _shown_handle(), TR.BODY, _l7, true, false)
+	var _l11 := _text("you", TR.CAPTION, _l7, true)
+	var _l12 := _restack
+	if not _l4:
+		_l12 = func() -> void:
+			if not is_instance_valid(_l0):
+				return
+			_board_stacked = true
+			for _l13 in _l0.get_children():
+				_l0.remove_child(_l13)
+				_l13.queue_free()
+			_fill_own_row(_l0, _l1, _l2, true, false)
+	_board_tail(_l0, _l5, _l10, ctl.country, _l11, _l6, _l3, _l12)
+	_l0.add_child(_l5)
+
+func _restack() -> void:
+	if _board_stacked or _board_host == null or not is_instance_valid(_board_host):
+		return
+	_board_stacked = true
+	_update_board_row()
+
+func _board_tail(_l0: PanelContainer, _l1: TygaZenFlexBox, _l2: Label, _l3: String, _l4: Label, _l5: float,
+		stacked: bool, restack: Callable) -> void:
+	_l2.name = BOARD_HANDLE_NAME
+	_l2.set_meta(BOARD_HANDLE_BASE_META, _l2.label_settings.font_size)
+	_one_line(_l2)
+	_l2.resized.connect(_fit_board_handle.bind(_l2, stacked, restack), CONNECT_DEFERRED)
+	if _l4 != null:
+		_l4.autowrap_mode = TextServer.AUTOWRAP_OFF
+	if not stacked:
+		FX.grow(_l2, 1.0)
+		_l1.add_child(_l2)
+		if not _l3.is_empty():
+			var _l6 := _flag_chip(_l3, roundf(_l5))
+			FX.margins(_l6, 0, 0, S2, S2)
+			FX.align(_l6, FX.Align.CENTER)
+			_l1.add_child(_l6)
+		if _l4 != null:
+			if _l3.is_empty():
+				FX.margins(_l4, 0, 0, S2, 0)
+			_l1.add_child(_l4)
+		return
+	var _l7 := _l0.get_theme_stylebox("panel") as StyleBoxFlat
+	if _l7 != null:
+		_l7.content_margin_top = S1
+		_l7.content_margin_bottom = S1
+	var _l8 := FX.make(false, BOARD_HANDLE_COLUMN_NAME)
 	FX.grow(_l8, 1.0)
-	_l4.add_child(_l8)
-	if not ctl.country.is_empty():
-		var _l9 := _flag_chip(ctl.country, roundf(_l5))
-		FX.margins(_l9, 0, 0, S2, S2)
-		FX.align(_l9, FX.Align.CENTER)
-		_l4.add_child(_l9)
-	var _l10 := _text("you", TR.CAPTION, theme.accent_ink, true)
-	_l10.autowrap_mode = TextServer.AUTOWRAP_OFF
-	if ctl.country.is_empty():
-		FX.margins(_l10, 0, 0, S2, 0)
-	_l4.add_child(_l10)
-	_l2.add_child(_l4)
-	return _l2
+	_l8.add_child(_l2)
+	var _l9 := FX.make(true)
+	_l9.align_items = FX.Align.CENTER
+	if not _l3.is_empty():
+		var _l6 := _flag_chip(_l3, roundf(_l5))
+		FX.margins(_l6, 0, 0, 0, S2)
+		FX.align(_l6, FX.Align.CENTER)
+		_l9.add_child(_l6)
+	if _l4 != null:
+		_l9.add_child(_l4)
+	if _l9.get_child_count() > 0:
+		_l8.add_child(_l9)
+	else:
+		_l9.free()
+	_l1.add_child(_l8)
+
+func _fit_board_handle(_l0: Label, _l1: bool, _l2: Callable) -> void:
+	if not is_instance_valid(_l0) or not _l0.is_inside_tree() or _closed:
+		return
+	var _l3 := _l0.label_settings
+	var _l4 := _l0.size.x
+	var _l5 := float(_l3.font_size)
+	var _l6 := float(_l0.get_meta(BOARD_HANDLE_BASE_META, 0))
+	if _l4 <= 1.0 or _l5 <= 0.0 or _l6 <= 0.0:
+		return
+	var _l7 := _l3.font.get_string_size(_l0.text, HORIZONTAL_ALIGNMENT_LEFT, -1, int(_l5)).x
+	if not (_l7 > 0.0):
+		return
+	var _l8 := _l7 * _l6 / _l5
+	if _l8 <= _l4 + 0.5:
+		if absf(_l5 - _l6) > 0.01:
+			_set_handle_size(_l0, int(_l6))
+		return
+	if not _l1 and _l2.is_valid():
+		_l2.call()
+		return
+	var _l9 := maxf(ceilf(theme.min_text(_tier)), floorf(_l6 * _l4 / _l8))
+	if absf(_l9 - _l5) > 0.01:
+		_set_handle_size(_l0, int(_l9))
+
+func _set_handle_size(_l0: Label, _l1: int) -> void:
+	var _l2 := _l0.label_settings
+	_l2.font_size = _l1
+	_line_height(_l0, int(_l0.get_meta(ROLE_META, TR.BODY)))
+	if _l1 == int(_l0.get_meta(BOARD_HANDLE_BASE_META, _l1)):
+		if _l0.has_meta(TygaZenCandyButton.SHRUNK_META):
+			_l0.remove_meta(TygaZenCandyButton.SHRUNK_META)
+	else:
+		_l0.set_meta(TygaZenCandyButton.SHRUNK_META, true)
 
 func _shown_handle() -> String:
 	var _l0 := ctl.handle.strip_edges()

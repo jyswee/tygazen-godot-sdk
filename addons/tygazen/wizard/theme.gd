@@ -68,6 +68,10 @@ var words: Callable = Callable()
 @export var danger := Color("c62828")
 @export var danger_ink := Color.WHITE
 
+@export_group("Your row")
+@export var you_row := Color(0, 0, 0, 0)
+@export var you_row_ink := Color(0, 0, 0, 0)
+
 @export_group("Motion")
 @export var reduced_motion := false
 
@@ -162,7 +166,26 @@ func legible() -> TygaZenTheme:
 	_l0.secondary_ink = readable(secondary_ink, 4.5, [secondary])
 	_l0.danger_ink = readable(danger_ink, 4.5, [danger])
 	_l0.field_error = readable(field_error, 4.5, [panel])
+	_l0.you_row = you_row_fill()
+	_l0.you_row_ink = you_row_text()
 	return _l0
+
+const YOU_ROW_SHADE := 0.45
+const NEAR_WHITE := Color(0xfa / 255.0, 0xfa / 255.0, 0xfa / 255.0, 1.0)
+const NEAR_BLACK := Color(0x12 / 255.0, 0x12 / 255.0, 0x12 / 255.0, 1.0)
+
+func you_row_fill() -> Color:
+	if you_row.a > 0.0:
+		return you_row
+	return Color(accent.r * YOU_ROW_SHADE, accent.g * YOU_ROW_SHADE, accent.b * YOU_ROW_SHADE, accent.a)
+
+func you_row_text() -> Color:
+	return ink_on(you_row_ink if you_row_ink.a > 0.0 else accent_ink, you_row_fill(), 4.5)
+
+static func ink_on(_l0: Color, _l1: Color, _l2: float) -> Color:
+	if contrast(_l0, _l1) >= _l2:
+		return _l0
+	return NEAR_WHITE if contrast(NEAR_WHITE, _l1) >= contrast(NEAR_BLACK, _l1) else NEAR_BLACK
 
 static func text_tier_for(_l0: int, _l1: int, _l2: float, _l3: bool) -> int:
 	var _l4 := float(mini(maxi(1, _l0), maxi(1, _l1)))
