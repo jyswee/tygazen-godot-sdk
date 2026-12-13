@@ -42,6 +42,8 @@ var dob_day := ""
 var dob_month := ""
 var dob_year := ""
 var error := ""
+var notice := ""
+const RESENT_NOTICE := "Link sent again. Check your inbox and spam."
 var code := ""
 var via_code := false
 var claimed_email := ""
@@ -334,13 +336,24 @@ func resend_wait_seconds() -> int:
 	return maxi(0, int(ceil((resend_after_msec - Time.get_ticks_msec()) / 1000.0)))
 
 func sent_magic_link() -> void:
+	_sent("")
+
+func resent() -> void:
+	_sent(RESENT_NOTICE)
+
+func hold_resend(_l0: int) -> void:
+	resend_after_msec = Time.get_ticks_msec() + maxi(0, _l0) * 1000
+
+func _sent(_l0: String) -> void:
 	error = ""
+	notice = _l0
 	resend_after_msec = Time.get_ticks_msec() + RESEND_COOLDOWN_SECONDS * 1000
 	step = Step.INBOX
 	_touch()
 
 func different_email() -> void:
 	resend_pass = ""
+	notice = ""
 	step = Step.LOGIN if logging_in else Step.CLAIM
 	_touch()
 
@@ -391,6 +404,7 @@ func back() -> void:
 
 func fail(_l0: String) -> void:
 	error = _l0
+	notice = ""
 	_touch()
 
 func hub_pixel_json() -> String:

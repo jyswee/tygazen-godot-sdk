@@ -15,21 +15,21 @@ func _export_begin(_l0: PackedStringArray, _l1: bool, _l2: String, _l3: int) -> 
 	_output = _l2
 	_project_hits = scan_tree(ProjectSettings.globalize_path("res://"))
 	for _l4 in _project_hits:
-		push_error("[TygaZen] release gate: game key shape in the project: " + _l4)
+		push_error("[Tygazen] release gate: game key shape in the project: " + _l4)
 
 func _export_end() -> void:
 	var _l0: Array[String] = _project_hits.duplicate()
 	for _l1 in artifacts(_output):
 		_l0.append_array(scan_artifact(_l1))
 	if _l0.is_empty():
-		print("[TygaZen] release gate: no game key in the project or the exported artefacts")
+		print("[Tygazen] release gate: no game key in the project or the exported artefacts")
 		return
 	for _l1 in artifacts(_output):
 		_remove(_l1)
 	var _l2 := "A vgk_ game key is in the build. A key never ships in a client: hold it on your backend and set " \
 		+ "clips_proxy_url / roster_proxy_url, or read it from TYGAZEN_GAME_KEY in editor and server tooling. The " \
 		+ "exported artefacts were removed. Hits:\n  " + "\n  ".join(_l0)
-	push_error("[TygaZen] release gate: " + _l2)
+	push_error("[Tygazen] release gate: " + _l2)
 	var _l3 := get_export_platform()
 	if _l3 != null:
 		_l3.add_message(EditorExportPlatform.EXPORT_MESSAGE_ERROR, "TygaZen release gate", _l2)

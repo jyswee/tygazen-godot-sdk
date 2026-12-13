@@ -68,7 +68,7 @@ static func build(_l0: Control, _l1: TygaZenSafetyTarget, _l2: Callable = Callab
 
 static func _allowed(_l0: Node, _l1: TygaZenSafetyTarget) -> bool:
 	if _l1 == null or (_l1.persona_key.is_empty() and not _l1.is_clan()):
-		push_error("Safety.ShowActions needs TygaZenSafetyTarget.Player or TygaZenSafetyTarget.Clan")
+		push_error("[Tygazen] Safety.ShowActions needs TygaZenSafetyTarget.Player or TygaZenSafetyTarget.Clan")
 		return false
 	var _l2 := _me_of(_l0)
 	if not _l1.is_clan() and not _l2.is_empty() and _l2 == _l1.persona_key:

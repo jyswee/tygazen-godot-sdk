@@ -134,7 +134,7 @@ static func _body(_l0: String, _l1: String, _l2: Dictionary) -> String:
 	return JSON.stringify(_l3, "", false)
 
 func count() -> Dictionary:
-	var _l0 := await _read("/count")
+	var _l0 := _logged(await _read("/count"), _base() + "/count")
 	if _l0["ok"]:
 		var _l1: Dictionary = _l0["data"]
 		for _l2 in ["count", "confirmed", "goal"]:
@@ -150,37 +150,72 @@ func tree(_l0 := "", _l1 := "") -> Dictionary:
 	var _l2: Dictionary
 	var _l3 := _l1.strip_edges().to_lower()
 	var _l4 := client.config.wishlist_proxy_url.strip_edges() if client != null and client.config != null else ""
+	var _l5 := tree_url(client.config if client != null else null, "", _l1)
 	if _l4.is_empty() or not is_persona_key(_l3):
-		var _l5 := PackedStringArray()
+		var _l6 := PackedStringArray()
 		if not _l0.is_empty():
-			_l5.append("node=" + _l0.uri_encode())
-		_l2 = await _read("/tree", _l5)
+			_l6.append("node=" + _l0.uri_encode())
+		_l2 = _logged(await _read("/tree", _l6), _l5)
 	else:
-		var _l6 := _ready_to_send()
-		if not _l6.is_empty():
-			return _l6
-		var _l7 := "/tree?" + ("node=" + _l0.uri_encode() + "&" if not _l0.is_empty() else "") + "viewer=" + _l3
-		_l2 = await TygaZenExtensionTransport.fetch(client, "wishlist", _l4, PREFIX, _l7)
+		var _l7 := _ready_to_send()
+		if not _l7.is_empty():
+			return _logged(_l7, _l5)
+		var _l8 := "/tree?" + ("node=" + _l0.uri_encode() + "&" if not _l0.is_empty() else "") + "viewer=" + _l3
+		_l2 = await TygaZenExtensionTransport.fetch(client, "wishlist", _l4, PREFIX, _l8)
 		_l2["httpStatus"] = _l2["status"]
 		if not _l2["ok"] and _l2["data"] is Dictionary and _l2["data"].get("error") is String and not _l2["data"]["error"].is_empty():
 			_l2["error"] = _l2["data"]["error"]
 		if _l2["ok"] and not (_l2["data"] is Dictionary):
-			return TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l2["status"])
+			_l2 = TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l2["status"])
+		_logged(_l2, _l5)
 	if _l2["ok"]:
-		for _l8 in ["path", "children", "harvesters"]:
-			if not (_l2["data"].get(_l8) is Array):
-				_l2["data"][_l8] = []
-		for _l9 in _l2["data"]["harvesters"]:
-			if _l9 is Dictionary:
-				_l9["founder"] = _l9.get("founder") == true
-				_l9["you"] = _l9.get("you") == true
+		for _l9 in ["path", "children", "harvesters"]:
+			if not (_l2["data"].get(_l9) is Array):
+				_l2["data"][_l9] = []
+		for _l10 in _l2["data"]["harvesters"]:
+			if _l10 is Dictionary:
+				_l10["founder"] = _l10.get("founder") == true
+				_l10["you"] = _l10.get("you") == true
 	return _l2
 
 func me(_l0: String) -> Dictionary:
 	var _l1 := _l0.strip_edges().to_lower()
 	if not is_wishlist_id(_l1):
 		return TygaZenExtensionTransport.refuse("id-invalid")
-	var _l2 := await _read("/me", PackedStringArray(["id=" + _l1]))
+	var _l2 := _logged(await _read("/me", PackedStringArray(["id=" + _l1])), _base() + "/me")
 	if _l2["ok"] and not (_l2["data"].get("branch") is Array):
 		_l2["data"]["branch"] = []
 	return _l2
+
+static func tree_url(_l0: TygaZenGameCenterConfig, _l1: String, _l2: String) -> String:
+	var _l3 := "" if _l1.is_empty() else "?node=" + _l1.uri_encode()
+	var _l4 := _l2.strip_edges().to_lower()
+	var _l5 := _l0.wishlist_proxy_url.strip_edges() if _l0 != null else ""
+	if _l5.is_empty() or not is_persona_key(_l4):
+		return (_l0.base_url() if _l0 != null else "https://tygazen.com") + PREFIX + "/tree" + _l3
+	return _l5.trim_suffix("/") + "/tree" + (_l3 + "&" if not _l3.is_empty() else "?") + "viewer=" + _l4
+
+func _base() -> String:
+	return (client.config.base_url() if client != null and client.config != null else "https://tygazen.com") + PREFIX
+
+static func failure_line(_l0: String, _l1: String) -> String:
+	return "[Tygazen] wishlist: " + _l0 + " " + _l1
+
+static func failure_status(_l0: Dictionary) -> String:
+	var _l1 := str(_l0.get("error", ""))
+	var _l2 := int(_l0.get("status", 0))
+	if _l1 == "unparseable":
+		return "unparseable"
+	if _l2 > 0:
+		return str(_l2) + ("" if _l1.is_empty() or _l1 == "http" else " " + _l1)
+	if _l1 == TygaZenGameCenterClient.TRANSPORT:
+		return "0"
+	var _l3 := RegEx.create_from_string("^[a-z]+(-[a-z]+)*$")
+	return _l1 if _l3.search(_l1) != null else "unparseable"
+
+static func _logged(_l0: Dictionary, _l1: String) -> Dictionary:
+	if not _l0.get("ok", false):
+		var _l2 := _l1
+		var _l3 := _l2.find("?")
+		push_warning(failure_line(failure_status(_l0), _l2.substr(0, _l3) if _l3 >= 0 else _l2))
+	return _l0

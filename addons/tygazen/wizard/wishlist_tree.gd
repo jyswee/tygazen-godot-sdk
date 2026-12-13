@@ -55,6 +55,9 @@ const DRIFT := 4.0
 const REST_STEP := 0.01
 const REST_SNAP := 0.25
 const REST_FRAMES := 24
+const AMBIENT_S := 1.0 / 30.0
+const AMBIENT_EARLY := 0.004
+const AMBIENT_GAP := 0.1
 
 class TreeNode:
 	extends RefCounted
@@ -85,6 +88,13 @@ class TreeNode:
 	var dy := 0.0
 	var sw := 0.0
 	var sh := 0.0
+	var rw := 0.0
+	var rh := 0.0
+
+class PillItem:
+	extends Node2D
+	var n: TreeNode
+	var at := Vector2.ZERO
 
 var client: TygaZenWishlistClient
 var reduced := false
@@ -168,11 +178,29 @@ var _particles: Array = []
 var plant_key := ""
 var _clock := 0.0
 var ticks := 0
+var ambient_ticks := 0
 var redraws := 0
-var _awake := false
+var full_redraws := 0
+var frame_usec := 0
+var _busy := false
 var _wake_asked := false
 var _fresh := true
 var _rest_time := 0.0
+var _amb_acc := 0.0
+var _amb_elapsed := 0.0
+var _amb_fresh := true
+var _away := false
+var _base_layer: Control
+var _plate_layer: Control
+var _rings: Array = []
+var _link_layer: Control
+var _pill_layer: Control
+var _fx_layer: Control
+var _items: Dictionary = {}
+var _ci: CanvasItem
+var _hid_free := Rect2()
+var _hid_focus := false
+var _hid_fset: Array = []
 var _fonts: Dictionary = {}
 var _widths: Dictionary = {}
 var _pts: Dictionary = {}
@@ -205,13 +233,76 @@ func tap(n: TreeNode) -> void:
 	await _toggle(n)
 
 func _noun() -> String:
-	return _os("noun", "Supporter")
+	return _os("noun", _served_noun if not _served_noun.is_empty() else "Supporter")
 
 func _lower() -> String:
 	return _noun().to_lower()
 
 func _field_word() -> String:
-	return _os("field", "the whole field")
+	return words().line("field", opts.get("field"))
+
+var _words: TygaZenTitleCopy
+var _served_copy: Variant = null
+var _served_noun := ""
+var _last_totals: Variant = null
+var words_shown := false
+var kicker_label: Label
+var heading_label: Label
+var plant_on_label: Label
+var dash_kicker: Label
+var grow_label: Label
+var copy_button: Button
+
+func words() -> TygaZenTitleCopy:
+	if _words == null:
+		_words = TygaZenTitleCopy.wishlist(_os("titleName"), _noun(), _served_copy, style.words if style != null else Callable())
+	return _words
+
+func _take_words(_l0: Dictionary) -> void:
+	if _l0.get("copy") is Dictionary:
+		_served_copy = _l0["copy"]
+	if _l0.get("noun") is String and not str(_l0["noun"]).strip_edges().is_empty():
+		_served_noun = str(_l0["noun"])
+	_words = null
+	_put_words()
+
+func _pill_text(_l0: Button, _l1: String) -> void:
+	set_pill_text(_l0, _l1)
+
+func _put_words() -> void:
+	if kicker_label == null:
+		return
+	var _l0 := words()
+	kicker_label.text = _l0.line("kicker", opts.get("kicker"), true)
+	heading_label.text = _l0.line("heading", opts.get("heading"))
+	(_panel_lead as Label).text = _l0.line("memberLead", opts.get("memberLead")) if _member() else _l0.line("lead", opts.get("lead"))
+	plant_on_label.text = _l0.line("plantOn") + " "
+	if plant_key.is_empty():
+		plant_label.text = _field_word()
+	handle_field.placeholder_text = _l0.line("handlePh")
+	email_field.placeholder_text = _l0.line("emailPh")
+	_pill_text(submit_button, _l0.line("submit", opts.get("submit")))
+	(_panel_note as Label).text = _l0.line("note", opts.get("note"))
+	dash_kicker.text = _l0.line("dashKicker", null, true)
+	grow_label.text = _l0.line("grow")
+	_pill_text(copy_button, _l0.line("copy"))
+	_pill_text(see_all, _l0.line("seeAll", opts.get("seeAll")))
+	_pill_text(recentre_button, _l0.line("recentre", opts.get("recentre")))
+	detail_close.tooltip_text = _l0.line("close", opts.get("close"))
+	_pill_text(close_button, _l0.line("close", opts.get("close")))
+	if _last_totals is Dictionary:
+		_paint_goal(_last_totals)
+	else:
+		goal_count.text = _count(0)
+	if selected != null or show_root_people:
+		_render_detail(selected if selected != null else ROOT)
+
+func _show_words() -> void:
+	if words_shown or not is_instance_valid(self):
+		return
+	words_shown = true
+	capture.modulate.a = 1.0
+	dash.modulate.a = 1.0
 
 func _member() -> bool:
 	return not _os("personaKey").is_empty()
@@ -219,7 +310,36 @@ func _member() -> bool:
 func _compact() -> bool:
 	return narrow and not _member()
 
+const PALETTE := {
+	"background": Color(0x1C / 255.0, 0x1F / 255.0, 0x27 / 255.0), "root": Color(0xC9 / 255.0, 0xCC / 255.0, 0xD6 / 255.0),
+	"branch": Color(0xFF / 255.0, 0x4F / 255.0, 0xA3 / 255.0), "content": Color(0xFF / 255.0, 0xD2 / 255.0, 0x3F / 255.0),
+	"harvester": Color(0xA6 / 255.0, 0xF3 / 255.0, 0x4A / 255.0), "dream": Color(0xB3 / 255.0, 0x4F / 255.0, 0xFF / 255.0),
+	"link": Color(1, 1, 1, 0.16), "nodeText": Color.WHITE, "nodeBase": Color(0x22 / 255.0, 0x24 / 255.0, 0x2C / 255.0),
+	"nodeInk": Color(0x14 / 255.0, 0x16 / 255.0, 0x1B / 255.0), "plate": Color(0xC4 / 255.0, 0xCE / 255.0, 0xDC / 255.0),
+	"plateGlow": Color(0xA6 / 255.0, 0xF3 / 255.0, 0x4A / 255.0), "panel": Color(0x1C / 255.0, 0x1E / 255.0, 0x25 / 255.0, 0xF0 / 255.0),
+	"line": Color(1, 1, 1, 0.18), "field": Color(0x0A / 255.0, 0x0B / 255.0, 0x0F / 255.0, 0x8C / 255.0),
+	"text": Color(0xF4 / 255.0, 0xF6 / 255.0, 0xFA / 255.0), "dim": Color(0xA9 / 255.0, 0xB1 / 255.0, 0xC2 / 255.0),
+	"accent": Color(0xFF / 255.0, 0xD2 / 255.0, 0x3F / 255.0), "accent2": Color(0xA6 / 255.0, 0xF3 / 255.0, 0x4A / 255.0),
+	"info": Color(0x5C / 255.0, 0xC8 / 255.0, 0xFF / 255.0), "error": Color(0xFF / 255.0, 0x7A / 255.0, 0x7A / 255.0),
+	"saucer": true,
+}
+var _from_theme: Dictionary = {}
+
+func _palette_defaults() -> Dictionary:
+	return PALETTE
+
+static func from_theme(t: TygaZenTheme) -> Dictionary:
+	return {
+		"panel": t.panel, "line": t.panel_stroke, "field": t.field, "text": t.ink, "dim": t.muted, "accent": t.heading,
+		"info": t.heading, "accent2": TygaZenTheme.readable(t.accent, 4.5, [t.panel, t.field]), "error": t.field_error,
+	}
+
 func C(k: String) -> Color:
+	if themed():
+		if _from_theme.is_empty():
+			_from_theme = from_theme(theme_l())
+		if _from_theme.has(k):
+			return _from_theme[k]
 	match k:
 		"background": return _c(k, Color8(0x1C, 0x1F, 0x27))
 		"root": return _c(k, Color8(0xC9, 0xCC, 0xD6))
@@ -244,6 +364,12 @@ func C(k: String) -> Color:
 		"error": return _c(k, Color8(0xFF, 0x7A, 0x7A))
 	return Color.MAGENTA
 
+func _heading_font() -> Font:
+	var _l0: Variant = opts.get("displayFont")
+	if _l0 is Font:
+		return _l0
+	return theme_l().display if themed() else null
+
 func _saucer_on() -> bool:
 	var _l0: Variant = opts.get("colors")
 	return not (_l0 is Dictionary and _l0.get("saucer") == false)
@@ -266,7 +392,16 @@ func _ready() -> void:
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	field.mouse_filter = Control.MOUSE_FILTER_STOP
 	field.clip_contents = true
-	field.draw.connect(_paint)
+	_base_layer = _field_layer(field, _paint_base)
+	_plate_layer = _field_layer(field, Callable())
+	for _l2 in range(1, 7):
+		var _l3 := Node2D.new()
+		_l3.draw.connect(_paint_ring.bind(_l3, _l2))
+		_plate_layer.add_child(_l3)
+		_rings.append(_l3)
+	_link_layer = _field_layer(field, _paint_links)
+	_pill_layer = _field_layer(field, Callable())
+	_fx_layer = _field_layer(field, _paint_fx)
 	field.gui_input.connect(_input_on_field)
 	field.mouse_exited.connect(func() -> void:
 		if hover != null:
@@ -283,16 +418,20 @@ func _ready() -> void:
 	hint_label.modulate.a = 0.8
 	hint_label.visible = false
 	add_child(hint_label)
-	recentre_button = pill(_os("recentre", "Recentre"), C("panel"), C("text"), C("line"), 12, _recentre, _gap("recentre_h"), 20.0, 2.0)
+	recentre_button = pill(words().line("recentre", opts.get("recentre")), C("panel"), C("text"), C("line"), 12, _recentre, _gap("recentre_h"), 20.0, 2.0)
 	recentre_button.name = RECENTRE_NAME
 	_pad_pill(recentre_button, _gap("recentre_pad"))
+	if themed():
+		themed_pill(recentre_button, false, _gap("recentre_h"), 0, 1.0, 14.0)
 	recentre_button.visible = false
 	add_child(recentre_button)
 	if full_screen:
-		close_button = pill(_os("close", "Close"), _opaque(C("panel")), C("text"), C("line"), 14, close, _gap("close_h"), 20.0, 1.0)
+		close_button = pill(words().line("close", opts.get("close")), _opaque(C("panel")), C("text"), C("line"), 14, close, _gap("close_h"), 20.0, 1.0)
 		_pad_pill(close_button, _gap("close_pad"))
 		close_button.name = CLOSE_NAME
 		close_button.add_theme_font_override("font", font_of(_body_font(), false))
+		if themed():
+			themed_pill(close_button, false, _gap("close_h"), 0, 1.0, -1.0)
 		add_child(close_button)
 	narrow = _view_w() <= NARROW_WIDTH
 	_apply_narrow()
@@ -300,24 +439,77 @@ func _ready() -> void:
 	for c: Control in [goal, panel, detail, crumbs, hint_label]:
 		c.minimum_size_changed.connect(wake)
 		c.visibility_changed.connect(wake)
-	var _l2 := _body_font()
-	if _l2 != null:
-		_l2.changed.connect(_font_changed)
-	_awake = true
+	var _l4 := _body_font()
+	if _l4 != null:
+		_l4.changed.connect(_font_changed)
+	_put_words()
+	capture.modulate.a = 0.0
+	dash.modulate.a = 0.0
+	get_tree().create_timer(1.5).timeout.connect(_show_words)
+	_busy = true
 	_fresh = true
 	set_process(true)
 	_boot()
 
+static func _field_layer(parent: Control, _l0: Callable) -> Control:
+	var _l1 := Control.new()
+	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _l0.is_valid():
+		_l1.draw.connect(_l0)
+	parent.add_child(_l1)
+	return _l1
+
 func wake() -> void:
 	_wake_asked = true
-	if _awake or not is_inside_tree():
+	if not is_inside_tree() or not is_visible_in_tree() or (_busy and is_processing()):
 		return
-	_awake = true
+	_busy = true
 	_fresh = true
 	set_process(true)
 
 func frame_loop_running() -> bool:
-	return _awake
+	return _busy
+
+func ambient_running() -> bool:
+	return not _busy and is_processing()
+
+func _ambient_on() -> bool:
+	return not reduced and field != null and not visible_nodes.is_empty() and is_inside_tree() and is_visible_in_tree() \
+		and not _away
+
+func _on_screen() -> bool:
+	var _l0 := get_viewport()
+	if _l0 == null:
+		return false
+	return (get_global_transform_with_canvas() * Rect2(Vector2.ZERO, size)).intersects(_l0.get_visible_rect())
+
+func _notification(_l0: int) -> void:
+	match _l0:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
+			_away = true
+			_ambient_check()
+		NOTIFICATION_APPLICATION_FOCUS_IN, NOTIFICATION_APPLICATION_RESUMED:
+			_away = false
+			_ambient_check()
+		NOTIFICATION_VISIBILITY_CHANGED:
+			if field != null and is_visible_in_tree():
+				wake()
+			else:
+				_ambient_check()
+
+func _ambient_check() -> void:
+	if _busy or field == null or not is_inside_tree():
+		return
+	if _ambient_on():
+		if not is_processing():
+			_amb_acc = 0.0
+			_amb_elapsed = 0.0
+			_amb_fresh = true
+			set_process(true)
+	elif is_processing():
+		set_process(false)
+		_amb_fresh = true
 
 func _font_changed() -> void:
 	_fonts.clear()
@@ -344,7 +536,8 @@ func _pad_pill(_l0: Button, _l1: float) -> void:
 func _box(n: String, _l0: float, _l1 := -1.0, _l2 := -1.0) -> PanelContainer:
 	var _l3 := PanelContainer.new()
 	_l3.name = n
-	var _l4 := box(_opaque(C("panel")), C("line"), 2, _l0)
+	var _l4 := box(_opaque(C("panel")), C("line"), theme_l().panel_stroke_width if themed() else 2.0,
+		theme_l().panel_radius if themed() else _l0)
 	_l4.content_margin_left = _gap("box_side")
 	_l4.content_margin_right = _gap("box_side")
 	_l4.content_margin_top = _l1 if _l1 >= 0.0 else _gap("box_top")
@@ -415,7 +608,7 @@ func _compose_goal() -> void:
 	sup_row.add_child(sup_chips)
 	see_all = Button.new()
 	see_all.name = SEE_ALL_NAME
-	see_all.text = _os("seeAll", "See all")
+	see_all.text = words().line("seeAll", opts.get("seeAll"))
 	see_all.focus_mode = Control.FOCUS_NONE
 	see_all.custom_minimum_size = Vector2(0, _gap("see_all_h"))
 	see_all.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -430,6 +623,8 @@ func _compose_goal() -> void:
 	see_all.add_theme_font_override("font", font_of(_body_font(), true, _l3))
 	see_all.add_theme_font_size_override("font_size", _l3)
 	see_all.pressed.connect(show_all)
+	if themed():
+		themed_pill(see_all, false, _gap("see_all_h"), 0, 1.0, -1.0)
 	sup_row.add_child(see_all)
 	var _l4 := gap(_gap("bar_chips"))
 	_l4.set_meta("sup_gap", true)
@@ -456,29 +651,32 @@ func _compose_panel() -> void:
 	capture = VBoxContainer.new()
 	capture.add_theme_constant_override("separation", 0)
 	_l0.add_child(capture)
-	capture.add_child(_kicker(_os("kicker", "WISHLIST NOW")))
-	capture.add_child(text(_os("heading", "Plant your vote"), 22, C("accent"), true))
+	capture.add_child(_kicker(""))
+	kicker_label = _last_kicker
+	heading_label = text("", 22, C("accent"), true, _heading_font())
+	heading_shadow(heading_label)
+	capture.add_child(heading_label)
 	_panel_lead_gap = gap(_gap("heading_lead"))
 	capture.add_child(_panel_lead_gap)
 	var _l1 := _member()
-	var _l2 := wrapped(text(_os("memberLead", "You are signed in: one tap and we mail your confirm link to your own address.") if _l1
-		else _os("lead", "Join the field and be first in. Confirm once, no account needed."), 14, C("dim")), false)
+	var _l2 := wrapped(text("", 14, C("dim")), false)
 	_panel_lead = _l2
 	capture.add_child(_l2)
 	capture.add_child(gap(_gap("lead_plant")))
 	var _l3 := HBoxContainer.new()
 	_l3.add_theme_constant_override("separation", 0)
-	_l3.add_child(text("Planting on: ", 13, C("dim")))
-	plant_label = wrapped(text(_field_word(), 13, C("accent2"), true), false)
+	plant_on_label = text("", 13, C("dim"))
+	_l3.add_child(plant_on_label)
+	plant_label = wrapped(text("", 13, C("accent2"), true), false)
 	plant_label.name = PLANT_NAME
 	plant_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l3.add_child(plant_label)
 	capture.add_child(_l3)
 	var _l4 := gap(_gap("plant_fields"))
 	capture.add_child(_l4)
-	handle_field = _line_edit(HANDLE_NAME, _noun() + " name (optional)")
+	handle_field = _line_edit(HANDLE_NAME, "")
 	handle_field.max_length = 24
-	email_field = _line_edit(EMAIL_NAME, "you@example.com")
+	email_field = _line_edit(EMAIL_NAME, "")
 	if not _l1:
 		capture.add_child(handle_field)
 		var _l5 := gap(_gap("field_field"))
@@ -491,8 +689,10 @@ func _compose_panel() -> void:
 		tree_exiting.connect(func() -> void:
 			handle_field.free()
 			email_field.free())
-	submit_button = pill(_os("submit", "Wishlist"), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit_pressed, 46.0, 10.0, 0.0)
+	submit_button = pill(words().line("submit", opts.get("submit")), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit_pressed, 46.0, 10.0, 0.0)
 	submit_button.name = SUBMIT_NAME
+	if themed():
+		themed_pill(submit_button, true, 46.0, 0, 1.0, -1.0)
 	var _l7 := MarginContainer.new()
 	_l7.add_theme_constant_override("margin_left", int(_gap("submit_inset")))
 	_l7.add_theme_constant_override("margin_right", int(_gap("submit_inset")))
@@ -506,7 +706,7 @@ func _compose_panel() -> void:
 	message.visible = false
 	_panel_note_gap = gap(_gap("message_note"))
 	capture.add_child(_panel_note_gap)
-	_panel_note = wrapped(text(_os("note", "Double opt-in. One email to confirm, then only news that matters. We never show your email on the field."), 11, C("dim")), false)
+	_panel_note = wrapped(text("", 11, C("dim")), false)
 	capture.add_child(_panel_note)
 
 	dash = VBoxContainer.new()
@@ -514,20 +714,27 @@ func _compose_panel() -> void:
 	dash.visible = false
 	dash.add_theme_constant_override("separation", 0)
 	_l0.add_child(dash)
-	dash.add_child(_kicker("YOU ARE IN THE FIELD"))
+	dash.add_child(_kicker(""))
+	dash_kicker = _last_kicker
 	pos_label = text("", 20, C("accent"), true, _display_font())
+	heading_shadow(pos_label)
 	dash.add_child(pos_label)
 	pos_sub = text("", 12, C("dim"))
 	dash.add_child(pos_sub)
 	dash.add_child(gap(10))
-	dash.add_child(wrapped(text("Grow your branch. Every %s you recruit sprouts under you." % _lower(), 13, C("dim")), false))
+	grow_label = wrapped(text("", 13, C("dim")), false)
+	dash.add_child(grow_label)
 	dash.add_child(gap(8))
 	var _l8 := HBoxContainer.new()
 	share_field = _line_edit("tz-wishlist-share", "")
 	share_field.editable = false
 	share_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l8.add_child(share_field)
-	var _l9 := pill("Copy", C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
+	var _l9 := pill(words().line("copy"), C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
+	copy_button = _l9
+	if themed():
+		themed_pill(_l9, false, 42.0, 0, 1.0, 14.0)
+		_l8.add_theme_constant_override("separation", 6)
 	_l8.add_child(_l9)
 	dash.add_child(_l8)
 	dash.add_child(gap(8))
@@ -559,7 +766,8 @@ func _compose_detail() -> void:
 	_l0.add_child(gap(_gap("kind_name")))
 	var _l1 := MarginContainer.new()
 	_l1.add_theme_constant_override("margin_right", 40)
-	detail_name = wrapped(text("", 18, C("accent"), true), false)
+	detail_name = wrapped(text("", 18, C("accent"), true, _heading_font()), false)
+	heading_shadow(detail_name)
 	_l1.add_child(detail_name)
 	_l0.add_child(_l1)
 	detail_blurb = wrapped(text("", 14, C("text")), false)
@@ -592,7 +800,7 @@ func _compose_detail() -> void:
 	detail_close = Button.new()
 	detail_close.name = DETAIL_CLOSE_NAME
 	detail_close.text = "×"
-	detail_close.tooltip_text = _os("close", "Close")
+	detail_close.tooltip_text = words().line("close", opts.get("close"))
 	detail_close.focus_mode = Control.FOCUS_NONE
 	detail_close.flat = true
 	var _l3 := StyleBoxEmpty.new()
@@ -607,10 +815,13 @@ func _compose_detail() -> void:
 	detail_close.pressed.connect(close_detail)
 	add_child(detail_close)
 
+var _last_kicker: Label
+
 func _kicker(_l0: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
-	v.add_child(text(_l0, 10, C("info"), true, _display_font()))
+	_last_kicker = text(_l0, 10, C("info"), true, _display_font())
+	v.add_child(_last_kicker)
 	v.add_child(gap(_gap("kicker")))
 	return v
 
@@ -637,12 +848,15 @@ func _line_edit(n: String, _l0: String) -> LineEdit:
 	t.custom_minimum_size = Vector2(0, 42)
 	for _l1 in ["normal", "focus", "read_only"]:
 		var _l2 := box(C("field"), C("line") if _l1 != "focus" else C("accent2"), 2, 10)
+		if themed():
+			_l2 = box(C("field"), theme_l().field_stroke if _l1 != "focus" else C("accent2"), 1, 12.0 if theme_l().panel_radius > 0.0 else 0.0)
 		_l2.content_margin_left = 10
 		_l2.content_margin_right = 10
 		t.add_theme_stylebox_override(_l1, _l2)
-	t.add_theme_color_override("font_color", C("text"))
-	t.add_theme_color_override("font_uneditable_color", C("text"))
-	t.add_theme_color_override("font_placeholder_color", Color(C("text"), 0.92))
+	var _l3 := theme_l().field_ink if themed() else C("text")
+	t.add_theme_color_override("font_color", _l3)
+	t.add_theme_color_override("font_uneditable_color", _l3)
+	t.add_theme_color_override("font_placeholder_color", Color(_l3, 0.92))
 	t.add_theme_font_override("font", font_of(_body_font(), false))
 	t.add_theme_font_size_override("font_size", style.text_size(14, tier))
 	return t
@@ -657,7 +871,7 @@ func _apply_narrow() -> void:
 			_goal_v.move_child(_next_col, _next_gap.get_index() + 1)
 		else:
 			_goal_row.add_child(_next_col)
-	_next_gap.visible = narrow and milestones
+	_next_gap.visible = narrow and _next_col.visible
 	goal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if narrow else HORIZONTAL_ALIGNMENT_RIGHT
 	_goal_gate_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if narrow else Control.SIZE_SHRINK_END
 	_fit_key = ""
@@ -814,9 +1028,12 @@ func _boot() -> void:
 	if not is_instance_valid(self) or is_queued_for_deletion():
 		return
 	if not _l0["ok"] or not (_l0["data"] is Dictionary) or _l0["data"].get("ok") != true:
-		_say("The field is resting. The wishlist still works: drop your email.", C("dim"))
+		_show_words()
+		_say(words().line("resting"), C("dim"))
 		return
 	var _l1: Dictionary = _l0["data"]
+	_take_words(_l1)
+	_show_words()
 	ROOT = _make_part(_l1["node"] if _l1.get("node") is Dictionary else {"key": "root", "label": _os("titleName")}, "root", 0, null)
 	ROOT.expanded = true
 	ROOT.loaded = true
@@ -829,7 +1046,7 @@ func _boot() -> void:
 	if _os("confirm") == "1" and not _os("id").is_empty():
 		_dashboard(_os("id"))
 	elif _os("confirm") in ["invalid", "expired"]:
-		_say("That confirmation link is invalid or expired. Try wishlisting again.", C("error"))
+		_say(words().line("linkBad"), C("error"))
 
 func _load_children(n: TreeNode) -> void:
 	if n.loaded or n.loading:
@@ -1308,36 +1525,118 @@ func _to_world(_l0: Vector2) -> Vector2:
 func _process(_l0: float) -> void:
 	if field == null:
 		return
+	if not _busy:
+		_ambient(_l0)
+		return
+	var _l1 := Time.get_ticks_usec()
 	ticks += 1
 	_wake_asked = false
-	var _l1 := 1000.0 / 60.0 if _fresh else clampf(_l0 * 1000.0, 0.0, 100.0)
+	var _l2 := 1000.0 / 60.0 if _fresh else clampf(_l0 * 1000.0, 0.0, 100.0)
 	_fresh = false
-	_clock += _l1 / 1000.0
-	_step_tweens(_l1)
-	var _l2 := _physics(_l1)
-	for _l3 in visible_nodes.size():
-		var n: TreeNode = visible_nodes[_l3]
+	_clock += _l2 / 1000.0
+	_step_tweens(_l2)
+	var _l3 := _physics(_l2)
+	_drift()
+	for _l4 in range(_particles.size() - 1, -1, -1):
+		var p: Dictionary = _particles[_l4]
+		p["age"] += _l2 / 1000.0
+		if p["age"] > p["life"]:
+			_particles.remove_at(_l4)
+			continue
+		p["p"] += p["v"] * _l2 / 1000.0
+		p["v"].y += 210.0 * _l2 / 1000.0
+	_place_panels()
+	_update_hidden()
+	_redraw_all()
+	if _tweens.is_empty() and _particles.is_empty() and _l3 and not _wake_asked:
+		_busy = false
+		_rest_time = 0.0
+		_amb_acc = 0.0
+		_amb_elapsed = 0.0
+		_amb_fresh = false
+		if not _ambient_on():
+			set_process(false)
+			_amb_fresh = true
+	frame_usec += Time.get_ticks_usec() - _l1
+
+func _ambient(_l0: float) -> void:
+	if not _ambient_on():
+		set_process(false)
+		_amb_fresh = true
+		return
+	_amb_acc += _l0
+	_amb_elapsed += _l0
+	if _amb_acc < AMBIENT_S - AMBIENT_EARLY:
+		return
+	var _l1 := Time.get_ticks_usec()
+	var _l2 := 1.0 / 60.0 if _amb_fresh else minf(_amb_elapsed, AMBIENT_GAP)
+	_amb_elapsed = 0.0
+	_amb_acc -= AMBIENT_S
+	if _amb_acc > AMBIENT_GAP:
+		_amb_acc = 0.0
+	if not _on_screen():
+		_amb_fresh = true
+		return
+	_amb_fresh = false
+	ticks += 1
+	ambient_ticks += 1
+	_clock += _l2
+	_drift()
+	_update_hidden(true)
+	_turn_plates()
+	for n: TreeNode in _items:
+		var _l3: PillItem = _items[n]
+		_l3.visible = not hidden_nodes.has(n)
+		if _l3.visible and not is_nan(n.vx):
+			_l3.position = _to_screen(n.vx + n.dx, n.vy + n.dy) - _l3.at
+	_link_layer.queue_redraw()
+	frame_usec += Time.get_ticks_usec() - _l1
+
+func _drift() -> void:
+	for _l0 in visible_nodes.size():
+		var n: TreeNode = visible_nodes[_l0]
 		if n == ROOT or n.dragged or reduced:
 			n.dx = 0.0
 			n.dy = 0.0
 			continue
-		n.dx = sin(_clock * 0.6 + _l3 * 1.7) * 2.5
-		n.dy = cos(_clock * 0.5 + _l3 * 2.3) * 2.5
-	for _l3 in range(_particles.size() - 1, -1, -1):
-		var p: Dictionary = _particles[_l3]
-		p["age"] += _l1 / 1000.0
-		if p["age"] > p["life"]:
-			_particles.remove_at(_l3)
-			continue
-		p["p"] += p["v"] * _l1 / 1000.0
-		p["v"].y += 210.0 * _l1 / 1000.0
-	_place_panels()
-	_update_hidden()
-	field.queue_redraw()
-	if _tweens.is_empty() and _particles.is_empty() and _l2 and not _wake_asked:
-		_awake = false
-		_rest_time = 0.0
-		set_process(false)
+		n.dx = sin(_clock * 0.6 + _l0 * 1.7) * 2.5
+		n.dy = cos(_clock * 0.5 + _l0 * 2.3) * 2.5
+
+func _redraw_all() -> void:
+	_base_layer.queue_redraw()
+	for r: Node2D in _rings:
+		r.queue_redraw()
+	_turn_plates()
+	_link_layer.queue_redraw()
+	_fx_layer.queue_redraw()
+	var _l0: Array = []
+	for n in visible_nodes:
+		if n != hover and n != selected:
+			_l0.append(n)
+	if selected != null and visible_nodes.has(selected):
+		_l0.append(selected)
+	if hover != null and hover != selected and visible_nodes.has(hover):
+		_l0.append(hover)
+	var _l1 := {}
+	for _l2 in _l0.size():
+		var n: TreeNode = _l0[_l2]
+		_l1[n] = true
+		var _l3: PillItem = _items.get(n)
+		if _l3 == null:
+			_l3 = PillItem.new()
+			_l3.n = n
+			_l3.draw.connect(_paint_pill.bind(_l3))
+			_pill_layer.add_child(_l3)
+			_items[n] = _l3
+		if _l3.get_index() != _l2:
+			_pill_layer.move_child(_l3, _l2)
+		_l3.position = Vector2.ZERO
+		_l3.visible = not hidden_nodes.has(n)
+		_l3.queue_redraw()
+	for n: TreeNode in _items.keys():
+		if not _l1.has(n):
+			_items[n].queue_free()
+			_items.erase(n)
 
 func _color_for(n: TreeNode) -> Color:
 	match n.kind:
@@ -1380,30 +1679,43 @@ func dot_gap(n: TreeNode) -> float:
 	var _l0 := pill_font / 14.0
 	return (_label_lead(n) - 4.0 * _l0 - (1.0 if not n.children.is_empty() else 0.0)) * n.scale * cam_z
 
-func _update_hidden() -> void:
+func _update_hidden(_l0 := false) -> void:
 	hidden_nodes.clear()
 	if ROOT == null or visible_nodes.is_empty():
 		return
-	var _l0 := fit_set(visible_nodes)
-	var _l1: bool = not _l0.is_empty() and _l0[0] == selected and selected != ROOT
-	var _l2 := free_rect()
+	if not _l0:
+		_hid_fset = fit_set(visible_nodes)
+		_hid_focus = not _hid_fset.is_empty() and _hid_fset[0] == selected and selected != ROOT
+		_hid_free = free_rect()
+		for n in visible_nodes:
+			if not is_nan(n.vx):
+				var _l1 := metrics(n)
+				n.rw = _l1[0] * n.scale * cam_z
+				n.rh = _l1[1] * n.scale * cam_z
+	var _l2 := _hid_fset
+	var _l3 := _hid_focus
+	var _l4 := _hid_free
 	for n in visible_nodes:
 		if is_nan(n.vx):
 			continue
-		var _l3 := drawn_rect(n)
-		var _l4 := _l3.position.x >= 1.0 and _l3.position.y >= 1.0 and _l3.end.x <= _W() - 1.0 and _l3.end.y <= _H() - 1.0
-		var _l5 := _l3.position.x >= _l2.position.x - 1.0 and _l3.position.y >= _l2.position.y - 1.0 and _l3.end.x <= _l2.end.x + 1.0 and _l3.end.y <= _l2.end.y + 1.0
-		if not _l4 or (not _l5 and not (_l1 and _l0.has(n))):
+		var _l5 := _kept_rect(n)
+		var _l6 := _l5.position.x >= 1.0 and _l5.position.y >= 1.0 and _l5.end.x <= _W() - 1.0 and _l5.end.y <= _H() - 1.0
+		var _l7 := _l5.position.x >= _l4.position.x - 1.0 and _l5.position.y >= _l4.position.y - 1.0 and _l5.end.x <= _l4.end.x + 1.0 and _l5.end.y <= _l4.end.y + 1.0
+		if not _l6 or (not _l7 and not (_l3 and _l2.has(n))):
 			hidden_nodes[n] = true
-	if _l1:
+	if _l3:
 		for n in visible_nodes:
-			if _l0.has(n) or hidden_nodes.has(n) or is_nan(n.vx):
+			if _l2.has(n) or hidden_nodes.has(n) or is_nan(n.vx):
 				continue
-			var _l3 := drawn_rect(n)
-			for _l6 in _l0:
-				if not is_nan(_l6.vx) and drawn_rect(_l6).intersects(_l3):
+			var _l5 := _kept_rect(n)
+			for _l8 in _l2:
+				if not is_nan(_l8.vx) and _kept_rect(_l8).intersects(_l5):
 					hidden_nodes[n] = true
 					break
+
+func _kept_rect(n: TreeNode) -> Rect2:
+	var _l0 := _to_screen(n.vx + n.dx, n.vy + n.dy)
+	return Rect2(_l0.x - n.rw / 2.0, _l0.y - n.rh / 2.0, n.rw, n.rh)
 
 func drawn_rect(n: TreeNode) -> Rect2:
 	var _l0 := metrics(n)
@@ -1421,27 +1733,41 @@ func drawn_pills() -> Array:
 func label_size(n: TreeNode) -> float:
 	return metrics(n)[2] * n.scale * cam_z
 
-func _paint() -> void:
+func _saucer_shown() -> bool:
+	return _saucer_on() and ROOT != null and not is_nan(ROOT.vx)
+
+func _paint_base() -> void:
+	var _l0 := Time.get_ticks_usec()
+	full_redraws += 1
+	if _saucer_shown():
+		_saucer_base()
+	frame_usec += Time.get_ticks_usec() - _l0
+
+func _paint_links() -> void:
+	var _l0 := Time.get_ticks_usec()
 	redraws += 1
-	if _saucer_on() and ROOT != null and not is_nan(ROOT.vx):
-		_saucer()
-	var _l0 := C("link")
-	for _l1 in visible_nodes:
-		if _l1.parent == null or is_nan(_l1.vx) or is_nan(_l1.parent.vx) or hidden_nodes.has(_l1):
+	var _l1 := C("link")
+	for _l2 in visible_nodes:
+		if _l2.parent == null or is_nan(_l2.vx) or is_nan(_l2.parent.vx) or hidden_nodes.has(_l2):
 			continue
-		var _l2 := _to_screen(_l1.parent.vx + _l1.parent.dx, _l1.parent.vy + _l1.parent.dy)
-		var _l3 := _to_screen(_l1.vx + _l1.dx, _l1.vy + _l1.dy)
-		field.draw_line(_l2, _l3, Color(_l0, _l0.a * minf(1.0, _l1.scale)), 1.0, true)
-	for n in visible_nodes:
-		if n != hover and n != selected and not hidden_nodes.has(n):
-			_pill(n)
-	if selected != null and visible_nodes.has(selected) and not hidden_nodes.has(selected):
-		_pill(selected)
-	if hover != null and hover != selected and visible_nodes.has(hover) and not hidden_nodes.has(hover):
-		_pill(hover)
-	for _l4 in _particles:
-		var _l5: float = 1.0 - _l4["age"] / _l4["life"]
-		field.draw_circle(_l4["p"], _l4["size"] * _l5 + 0.5, Color(_l4["c"], _l5))
+		var _l3 := _to_screen(_l2.parent.vx + _l2.parent.dx, _l2.parent.vy + _l2.parent.dy)
+		var _l4 := _to_screen(_l2.vx + _l2.dx, _l2.vy + _l2.dy)
+		_link_layer.draw_line(_l3, _l4, Color(_l1, _l1.a * minf(1.0, _l2.scale)), 1.0, true)
+	frame_usec += Time.get_ticks_usec() - _l0
+
+func _paint_pill(_l0: PillItem) -> void:
+	var _l1 := Time.get_ticks_usec()
+	var n := _l0.n
+	if not is_nan(n.vx):
+		_l0.at = _to_screen(n.vx + n.dx, n.vy + n.dy) - _l0.position
+	_ci = _l0
+	_pill(n, _l0.position)
+	frame_usec += Time.get_ticks_usec() - _l1
+
+func _paint_fx() -> void:
+	for _l0 in _particles:
+		var _l1: float = 1.0 - _l0["age"] / _l0["life"]
+		_fx_layer.draw_circle(_l0["p"], _l0["size"] * _l1 + 0.5, Color(_l0["c"], _l1))
 
 func _rounded(_l0: Vector2, _l1: float, _l2: float, _l3: Color, _l4 := Color(0, 0, 0, 0), _l5 := 0.0) -> void:
 	var _l6 := StyleBoxFlat.new()
@@ -1452,87 +1778,108 @@ func _rounded(_l0: Vector2, _l1: float, _l2: float, _l3: Color, _l4 := Color(0, 
 	if _l5 > 0.0:
 		_l6.border_color = _l4
 		_l6.set_border_width_all(maxi(1, roundi(_l5)))
-	_l6.draw(field.get_canvas_item(), Rect2(_l0.x - _l1 / 2.0, _l0.y - _l2 / 2.0, _l1, _l2))
+	_l6.draw(_ci.get_canvas_item(), Rect2(_l0.x - _l1 / 2.0, _l0.y - _l2 / 2.0, _l1, _l2))
 
-func _pill(n: TreeNode) -> void:
+func _pill(n: TreeNode, _l0 := Vector2.ZERO) -> void:
 	if is_nan(n.vx):
 		return
-	var _l0 := n.scale * cam_z
-	var _l1 := _to_screen(n.vx + n.dx, n.vy + n.dy)
-	var _l2 := metrics(n)
-	var _l3: float = _l2[0]
-	var _l4: float = _l2[1]
-	var _l5: int = _l2[2]
-	var _l6 := pill_font / 14.0
-	var _l7 := _l3 * _l0
-	var _l8 := _l4 * _l0
-	var _l9 := _color_for(n)
-	var _l10 := n == hover
-	var _l11 := n == selected
-	var _l12 := minf(1.0, n.scale * 1.4)
-	_rounded(_l1, _l7 + 10.0 * _l0, _l8 + 10.0 * _l0, Color(_l9, (0.30 if _l10 or _l11 else 0.14) * _l12))
-	var _l13 := _l9 if _l11 or n.kind == "root" else C("nodeBase").lerp(_l9, 0.4 if n.expanded else (0.32 if _l10 else 0.18))
-	_l13.a = _l12
-	var _l14 := _l9 if _l10 else C("nodeBase").lerp(_l9, 0.6)
-	_l14.a = _l12
-	_rounded(_l1, _l7, _l8, _l13, _l14, 1.2)
-	var _l15 := _l1.x - (_l3 / 2.0 - 15.0 * _l6) * _l0
-	var _l16 := C("nodeInk") if _l11 or n.kind == "root" else _l9
-	_l16.a = _l12
-	var _l17 := 4.0 * _l6 * _l0
+	var _l1 := n.scale * cam_z
+	var _l2 := _to_screen(n.vx + n.dx, n.vy + n.dy) - _l0
+	var _l3 := metrics(n)
+	var _l4: float = _l3[0]
+	var _l5: float = _l3[1]
+	var _l6: int = _l3[2]
+	var _l7 := pill_font / 14.0
+	var _l8 := _l4 * _l1
+	var _l9 := _l5 * _l1
+	var _l10 := _color_for(n)
+	var _l11 := n == hover
+	var _l12 := n == selected
+	var _l13 := minf(1.0, n.scale * 1.4)
+	_rounded(_l2, _l8 + 10.0 * _l1, _l9 + 10.0 * _l1, Color(_l10, (0.30 if _l11 or _l12 else 0.14) * _l13))
+	var _l14 := _l10 if _l12 or n.kind == "root" else C("nodeBase").lerp(_l10, 0.4 if n.expanded else (0.32 if _l11 else 0.18))
+	_l14.a = _l13
+	var _l15 := _l10 if _l11 else C("nodeBase").lerp(_l10, 0.6)
+	_l15.a = _l13
+	_rounded(_l2, _l8, _l9, _l14, _l15, 1.2)
+	var _l16 := _l2.x - (_l4 / 2.0 - 15.0 * _l7) * _l1
+	var _l17 := C("nodeInk") if _l12 or n.kind == "root" else _l10
+	_l17.a = _l13
+	var _l18 := 4.0 * _l7 * _l1
 	if n.children.is_empty():
-		field.draw_circle(Vector2(_l15, _l1.y), _l17, _l16)
+		_ci.draw_circle(Vector2(_l16, _l2.y), _l18, _l17)
 	else:
-		field.draw_arc(Vector2(_l15, _l1.y), _l17, 0.0, TAU, 16, _l16, 2.0 * _l0, true)
-	n.sw = _l7
-	n.sh = _l8
-	var _l18 := maxi(1, roundi(_l5 * _l0))
-	if _l18 < 3:
+		_ci.draw_arc(Vector2(_l16, _l2.y), _l18, 0.0, TAU, 16, _l17, 2.0 * _l1, true)
+	n.sw = _l8
+	n.sh = _l9
+	var _l19 := maxi(1, roundi(_l6 * _l1))
+	if _l19 < 3:
 		return
-	var _l19 := _font(true, _l5)
-	var _l20 := (measure(n0(n.harvesters), _l5) + 10.0 * _l6) if n.harvesters > 0 else 0.0
-	var _l21 := _label_lead(n)
-	var _l22 := maxf(1.0, (_l3 - 15.0 * _l6 - _l21 - 3.0 * _l6 - _l20) * _l0)
-	var _l23 := C("nodeInk") if _l11 or n.kind == "root" else C("nodeText")
-	_l23.a = _l12
-	var _l24 := _l1.y - _l19.get_height(_l18) / 2.0 + _l19.get_ascent(_l18)
-	field.draw_string(_l19, Vector2(_l15 + _l21 * _l0, _l24), n.name, HORIZONTAL_ALIGNMENT_LEFT, _l22, _l18, _l23)
+	var _l20 := _font(true, _l6)
+	var _l21 := (measure(n0(n.harvesters), _l6) + 10.0 * _l7) if n.harvesters > 0 else 0.0
+	var _l22 := _label_lead(n)
+	var _l23 := maxf(1.0, (_l4 - 15.0 * _l7 - _l22 - 3.0 * _l7 - _l21) * _l1)
+	var _l24 := C("nodeInk") if _l12 or n.kind == "root" else C("nodeText")
+	_l24.a = _l13
+	var _l25 := _l2.y - _l20.get_height(_l19) / 2.0 + _l20.get_ascent(_l19)
+	_ci.draw_string(_l20, Vector2(_l16 + _l22 * _l1, _l25), n.name, HORIZONTAL_ALIGNMENT_LEFT, _l23, _l19, _l24)
 	if n.harvesters > 0:
-		var _l25 := n0(n.harvesters)
-		var _l26 := (_l20 - 10.0 * _l6) * _l0
-		field.draw_string(_l19, Vector2(_l1.x + (_l3 / 2.0 - 10.0 * _l6) * _l0 - _l26, _l24), _l25, HORIZONTAL_ALIGNMENT_RIGHT, _l26, _l18,
-			Color(C("harvester"), _l12))
+		var _l26 := n0(n.harvesters)
+		var _l27 := (_l21 - 10.0 * _l7) * _l1
+		_ci.draw_string(_l20, Vector2(_l2.x + (_l4 / 2.0 - 10.0 * _l7) * _l1 - _l27, _l25), _l26, HORIZONTAL_ALIGNMENT_RIGHT, _l27, _l19,
+			Color(C("harvester"), _l13))
 	if n.upcoming:
-		var _l27 := maxi(1, roundi(pill_font * _l0))
-		field.draw_string(_l19, Vector2(_l1.x + (_l3 / 2.0 - 34.0 * _l6) * _l0, _l1.y - _l4 * _l0 / 2.0 - pill_font * 1.3 * _l0 + _l19.get_ascent(_l27)),
-			"SOON", HORIZONTAL_ALIGNMENT_LEFT, -1, _l27, Color(C("dream"), _l12))
+		var _l28 := maxi(1, roundi(pill_font * _l1))
+		_ci.draw_string(_l20, Vector2(_l2.x + (_l4 / 2.0 - 34.0 * _l7) * _l1, _l2.y - _l5 * _l1 / 2.0 - pill_font * 1.3 * _l1 + _l20.get_ascent(_l28)),
+			words().line("soon", null, true), HORIZONTAL_ALIGNMENT_LEFT, -1, _l28, Color(C("dream"), _l13))
 
-func _saucer() -> void:
+func _saucer_base() -> void:
 	var _l0 := _to_screen(ROOT.vx, ROOT.vy)
 	var _l1 := LEVEL_GAP * 6.0 * 0.82 * cam_z
 	var _l2 := C("root")
-	field.draw_circle(_l0, _l1, Color(_l2, 0.06))
+	_base_layer.draw_circle(_l0, _l1, Color(_l2, 0.06))
 	var _l3 := Color(0.63, 0.66, 0.71, 0.05)
 	for _l4 in 12:
 		var _l5 := _l4 / 12.0 * TAU
-		field.draw_line(_l0, _l0 + Vector2(cos(_l5), sin(_l5)) * _l1, _l3, 1.0, true)
-	var _l6 := C("plate")
-	var _l7 := C("plateGlow")
-	for _l8 in range(1, 7):
-		var _l9 := LEVEL_GAP * _l8 * 0.82 * cam_z
-		var _l10 := 1.0 if _l8 % 2 == 0 else -1.0
-		var _l11 := 0.0 if reduced else _clock * (0.12 + _l8 * 0.015) * _l10
-		var _l12 := 0.10 + 0.04 * sin(_clock / 1.4 - _l8 * 0.7)
-		var _l13 := maxi(8, roundi(_l9 / 26.0))
-		var _l14 := TAU / _l13
-		for k in _l13:
-			var _l15 := _l11 + k * _l14
-			field.draw_arc(_l0, _l9, _l15, _l15 + _l14 / 2.0, 6, Color(_l6, _l12 * 0.9), 1.5, true)
-		field.draw_arc(_l0, _l9, 0.0, TAU, maxi(32, _l13 * 2), Color(_l7, _l12 * 0.35), 1.0, true)
-		var _l16 := Color(0.82, 0.84, 0.88, _l12 * 0.8)
-		for k in _l13:
-			var _l5 := _l11 + k * _l14
-			field.draw_circle(_l0 + Vector2(cos(_l5), sin(_l5)) * _l9, 1.1, _l16)
+		_base_layer.draw_line(_l0, _l0 + Vector2(cos(_l5), sin(_l5)) * _l1, _l3, 1.0, true)
+
+static func _spin(_l0: float, _l1: int) -> float:
+	return _l0 * (0.12 + _l1 * 0.015) * (1.0 if _l1 % 2 == 0 else -1.0)
+
+static func _pulse(_l0: float, _l1: int) -> float:
+	return 0.10 + 0.04 * sin(_l0 / 1.4 - _l1 * 0.7)
+
+func _paint_ring(_l0: Node2D, _l1: int) -> void:
+	var _l2 := Time.get_ticks_usec()
+	if _saucer_shown():
+		var _l3 := reduced
+		var _l4 := _to_screen(ROOT.vx, ROOT.vy) if _l3 else Vector2.ZERO
+		var _l5 := _pulse(_clock, _l1) if _l3 else 1.0
+		var _l6 := C("plate")
+		var _l7 := C("plateGlow")
+		var _l8 := LEVEL_GAP * _l1 * 0.82 * cam_z
+		var _l9 := maxi(8, roundi(_l8 / 26.0))
+		var _l10 := TAU / _l9
+		for k in _l9:
+			var _l11 := k * _l10
+			_l0.draw_arc(_l4, _l8, _l11, _l11 + _l10 / 2.0, 6, Color(_l6, _l5 * 0.9), 1.5, true)
+		_l0.draw_arc(_l4, _l8, 0.0, TAU, maxi(32, _l9 * 2), Color(_l7, _l5 * 0.35), 1.0, true)
+		var _l12 := Color(0.82, 0.84, 0.88, _l5 * 0.8)
+		for k in _l9:
+			var _l13 := k * _l10
+			_l0.draw_circle(_l4 + Vector2(cos(_l13), sin(_l13)) * _l8, 1.1, _l12)
+	frame_usec += Time.get_ticks_usec() - _l2
+
+func _turn_plates() -> void:
+	_plate_layer.visible = _saucer_shown()
+	if reduced or not _plate_layer.visible:
+		return
+	var _l0 := _to_screen(ROOT.vx, ROOT.vy)
+	for _l1 in _rings.size():
+		var _l2: Node2D = _rings[_l1]
+		_l2.position = _l0
+		_l2.rotation = _spin(_clock, _l1 + 1)
+		_l2.self_modulate = Color(1, 1, 1, _pulse(_clock, _l1 + 1))
 
 func _explode(_l0: float, _l1: float) -> void:
 	if reduced:
@@ -1556,12 +1903,12 @@ func _node_at(_l0: Vector2) -> TreeNode:
 			return n
 	return null
 
-func _zoom_at(_l0: Vector2, _l1: float) -> void:
-	var _l2 := _to_world(_l0)
-	cam_z = clampf(_l1, 0.35, 2.2)
-	var _l3 := _to_world(_l0)
-	cam_x += _l2.x - _l3.x
-	cam_y += _l2.y - _l3.y
+func _zoom_at(at: Vector2, _l0: float) -> void:
+	var _l1 := _to_world(at)
+	cam_z = clampf(_l0, 0.35, 2.2)
+	var _l2 := _to_world(at)
+	cam_x += _l1.x - _l2.x
+	cam_y += _l1.y - _l2.y
 	recentre_button.visible = true
 	wake()
 
@@ -1670,16 +2017,7 @@ func _set_plant(key: String, _l0: String) -> void:
 	plant_label.text = _l0 if not _l0.is_empty() else _field_word()
 
 func _kind_label(k: String) -> String:
-	match k:
-		"dream": return "DREAM WISH"
-		"world": return "WORLD"
-		"mode": return "GAME MODE"
-		"mechanic": return "MECHANIC"
-		"feature": return "FEATURE"
-		"content": return "THE FIELD"
-		"branch": return "CATEGORY"
-		"harvester": return _noun().to_upper()
-	return k.to_upper()
+	return words().line("kinds." + k, null, true) if TygaZenTitleCopy.KINDS.has(k) else k.to_upper()
 
 func _badge(_l0: String, _l1: Color) -> void:
 	detail_badge.text = _l0
@@ -1698,7 +2036,7 @@ func _render_detail(n: TreeNode) -> void:
 		detail_close.visible = false
 		return
 	_render_people(n)
-	detail_kind.text = "THE WHOLE FIELD" if n == ROOT else _kind_label(n.kind)
+	detail_kind.text = words().line("kinds.root", null, true) if n == ROOT else _kind_label(n.kind)
 	detail_name.text = n.name
 	detail_blurb.text = n.blurb
 	detail_blurb.visible = not n.blurb.is_empty()
@@ -1706,20 +2044,23 @@ func _render_detail(n: TreeNode) -> void:
 	_meta_gap.custom_minimum_size.y = _gap("blurb_meta") if detail_blurb.visible else _gap("name_meta")
 	detail_body.scroll_vertical = 0
 	if n.upcoming or n.kind == "dream":
-		_badge("NOT SHIPPED · PLANT TO VOTE", C("dream"))
+		_badge(words().line("unshipped", null, true), C("dream"))
 	elif n == ROOT or n.kind == "harvester" or n.kind == "branch":
 		detail_badge_box.visible = false
 	else:
-		_badge("IN THE GAME", C("accent2"))
+		_badge(words().line("shipped", null, true), C("accent2"))
 	var _l0 := "#" + C("accent2").to_html(false)
 	detail_meta.visible = n != ROOT
 	_meta_gap.visible = n != ROOT
-	if n.kind == "branch":
-		detail_meta.text = "Its parts are open in the field now. [color=%s][b]Pick one[/b][/color] to plant your vote on it." % _l0
+	if n.kind == "harvester":
+		detail_meta.text = ("[color=%s][b]%s[/b][/color] in their branch" % [_l0, n0(n.harvesters)]) if n.harvesters > 0 \
+			else TygaZenTitleCopy.plain_bb("A fellow %s on the list" % _lower())
+	elif n.kind == "branch":
+		detail_meta.text = words().markup("metaBranch", _l0)
 	elif n.upcoming or n.kind == "dream":
-		detail_meta.text = "Plant your vote here to [color=%s][b]vote this wish into the game[/b][/color]." % _l0
+		detail_meta.text = words().markup("metaDream", _l0)
 	else:
-		detail_meta.text = "Plant your vote here to back this part of the field."
+		detail_meta.text = words().markup("metaShipped", _l0)
 	_left_edge = _color_for(n)
 	detail.queue_redraw()
 	detail.visible = true
@@ -1778,23 +2119,39 @@ func _focus(n: TreeNode) -> void:
 func _paint_goal(t: Variant) -> void:
 	if not (t is Dictionary):
 		return
-	var _l0 := int(t.get("confirmed", 0)) if t.get("confirmed") != null else 0
-	var _l1 := int(t.get("goal", 0)) if t.get("goal") != null else 0
-	goal_count.text = _count(_l0)
-	_goal_ratio = minf(1.0, float(_l0) / _l1) if _l1 > 0 else 0.0
+	_last_totals = t
+	var _l0 := milestones and has_milestones(t)
+	_next_gap.visible = narrow and _l0
+	_bar_gap.visible = _l0
+	goal_bar.visible = _l0
+	_next_col.visible = _l0
+	var _l1 := int(t.get("confirmed", 0)) if t.get("confirmed") != null else 0
+	var _l2 := int(t.get("goal", 0)) if t.get("goal") != null else 0
+	goal_count.text = _count(_l1)
+	_goal_ratio = minf(1.0, float(_l1) / _l2) if _l2 > 0 else 0.0
 	goal_fill.size = Vector2(goal_bar.size.x * _goal_ratio, 8)
-	var _l2: Variant = t.get("next")
-	var _l3 := ""
-	if _l2 is Dictionary and _l2.get("reward") is String and not _l2["reward"].is_empty():
-		_l3 = str(_l2["gate"]) if _l2.get("gate") is String else ""
-		_next_full = "Next: %s at %s" % [_l2["reward"], n0(int(_l2.get("at", 0)))]
+	var _l3: Variant = t.get("next")
+	var _l4 := ""
+	if _l3 is Dictionary and _l3.get("reward") is String and not _l3["reward"].is_empty():
+		_l4 = str(_l3["gate"]) if _l3.get("gate") is String else ""
+		_next_full = "%s %s at %s" % [words().line("next"), _l3["reward"], n0(int(_l3.get("at", 0)))]
 	else:
-		_next_full = "All milestones unlocked!"
+		_next_full = words().line("allDone")
 	goal_next.text = _next_full
-	goal_gate.text = _l3
-	_goal_gate_box.visible = not _l3.is_empty()
+	goal_gate.text = _l4
+	_goal_gate_box.visible = not _l4.is_empty()
 	goal_count.label_settings.font_size = _count_base
 	_fit_key = ""
+
+static func has_milestones(t: Variant) -> bool:
+	if not (t is Dictionary):
+		return true
+	var _l0: Variant = t.get("next")
+	var _l1: bool = _l0 is Dictionary and ((_l0.get("at") is float or _l0.get("at") is int) and float(_l0["at"]) > 0.0
+		or (_l0.get("reward") is String and not _l0["reward"].is_empty()) or (_l0.get("gate") is String and not _l0["gate"].is_empty()))
+	var _l2: bool = t.get("milestones") is Array and not t["milestones"].is_empty()
+	var _l3: Variant = t.get("goal")
+	return _l2 or ((_l3 is float or _l3 is int) and float(_l3) > 0.0) or _l1
 
 func _fit_goal() -> void:
 	var _l0 := goal.get_theme_stylebox("panel")
@@ -1853,7 +2210,8 @@ func _flag_of(_l0: String, _l1: float) -> TextureRect:
 
 func _handle_of(p: Dictionary) -> String:
 	var _l0 := str(p.get("handle", ""))
-	return _l0 if not _l0.is_empty() else "%s #%d" % [_noun(), int(p.get("seq", 0))]
+	var _l1 := int(p.get("seq", 0)) if p.get("seq") != null else 0
+	return _l0 if not _l0.is_empty() else words().line("numbered", null, false, {"seq": TygaZenTitleCopy.seq(_l1)})
 
 func _paint_supporters(t: Variant) -> void:
 	var _l0 := int(t.get("confirmed", 0)) if t is Dictionary and t.get("confirmed") != null else 0
@@ -1886,12 +2244,12 @@ func _paint_supporters(t: Variant) -> void:
 func _render_people(n: TreeNode) -> void:
 	var _l0: Array = n.people if n != null else []
 	var _l1 := painted_total if n == ROOT and painted_total > 0 else _l0.size()
-	people_head.text = "%ss · %s" % [_noun(), n0(_l1)]
+	people_head.text = words().line("peopleHead", null, false, {"n": TygaZenTitleCopy.n(_l1)})
 	for _l2 in people_list.get_children():
 		people_list.remove_child(_l2)
 		_l2.queue_free()
 	if _l0.is_empty():
-		var _l3 := wrapped(text(_os("peopleNone", "No one here yet. Plant the first vote."), 13, C("dim")), false)
+		var _l3 := wrapped(text(words().line("peopleNone", opts.get("peopleNone")), 13, C("dim")), false)
 		people_list.add_child(_l3)
 		return
 	var _l4: Array = _l0.filter(func(p) -> bool: return p.get("you") == true)
@@ -1926,13 +2284,13 @@ func _render_people(n: TreeNode) -> void:
 			_l14.content_margin_right = 5
 			_l13.add_theme_stylebox_override("panel", _l14)
 			_l13.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_l13.add_child(text(_os("you", "You") if _l6 else _os("founder", "Founder"), 11, C("accent"), true))
+			_l13.add_child(text(words().line("you", opts.get("you")) if _l6 else words().line("founder", opts.get("founder")), 11, C("accent"), true))
 			_l9.add_child(_l13)
 		_l7.add_child(_l9)
 		people_list.add_child(_l7)
 	var _l15: int = painted_total if n == ROOT else maxi(n.harvesters, _l0.size())
 	if _l15 > _l0.size():
-		var _l16 := wrapped(text("Showing the newest %s of %s" % [n0(_l0.size()), n0(_l15)], 13, C("dim")), false)
+		var _l16 := wrapped(text(words().line("peopleMore", null, false, {"shown": TygaZenTitleCopy.n(_l0.size()), "total": TygaZenTitleCopy.n(_l15)}), 13, C("dim")), false)
 		_l16.name = MORE_NAME
 		people_list.add_child(gap(_gap("people_more")))
 		people_list.add_child(_l16)
@@ -1957,7 +2315,7 @@ func _submit() -> void:
 	var _l0 := _member()
 	var _l1 := email_field.text.strip_edges()
 	if not _l0 and not _looks_like_email(_l1):
-		_say("That email does not look right. Check it and try again.", C("error"))
+		_say(words().line("badEmail"), C("error"))
 		return
 	var _l2 := {"planted": plant_key, "source": _os("source")}
 	var _l3 := handle_field.text.strip_edges()
@@ -1967,7 +2325,7 @@ func _submit() -> void:
 	if TygaZenWishlistClient.is_wishlist_id(_l4):
 		_l2["ref"] = _l4
 	submit_button.disabled = true
-	_say("Sending your confirmation…", C("dim"))
+	_say(words().line("sending"), C("dim"))
 	var _l5: Dictionary
 	if _l0:
 		_l5 = await client.signup_member(_os("personaKey"), _l2)
@@ -1985,16 +2343,16 @@ func _signed(_l0: Dictionary) -> void:
 	var _l2: Variant = _l0.get("data")
 	if not _l0["ok"] or not (_l2 is Dictionary) or _l2.get("ok") != true:
 		var _l3 := str(_l0.get("error", ""))
-		_say(("%s names use letters, digits, spaces and dashes (24 at most)." % _noun()) if _l3 == "handle-invalid"
-			else ("That email does not look right." if _l3 in ["email-required", "invalid_email"]
-			else "Something went wrong. Try again shortly."), C("error"))
+		var _l4 := int(_l0.get("status", 0)) == 0 and _l3 == TygaZenGameCenterClient.TRANSPORT
+		_say(words().line("badHandle") if _l3 == "handle-invalid"
+			else (words().line("badEmail") if _l3 in ["email-required", "invalid_email"]
+			else (words().line("offline") if _l4 else words().line("failed"))), C("error"))
 		return
 	if _l2.get("status") == "confirmed":
-		_say("You are already in the field. Nice.", C("accent2"))
+		_say(words().line("already"), C("accent2"))
 	else:
-		var _l4 := str(_l2["sentTo"]) if _l2.get("sentTo") is String else ""
-		_say(("Check %s and click the confirm link to plant your vote." % _l4) if not _l4.is_empty()
-			else "Check your inbox and click the confirm link to plant your vote.", C("accent2"))
+		var _l5 := str(_l2["sentTo"]) if _l2.get("sentTo") is String else ""
+		_say(words().line("sentTo", null, false, {"masked": _l5}) if not _l5.is_empty() else words().line("sent"), C("accent2"))
 	email_field.text = ""
 	handle_field.text = ""
 
@@ -2008,13 +2366,14 @@ func _dashboard(_l0: String) -> void:
 	dash.visible = true
 	var _l4 := str(_l3["handle"]) if _l3.get("handle") is String else ""
 	var _l5 := int(_l3.get("seq", 0)) if _l3.get("seq") != null else 0
-	pos_label.text = _l4 if not _l4.is_empty() else "%s #%d" % [_noun(), _l5]
-	pos_sub.text = "Queue position #%d · you are in the field" % _l5
+	var _l6 := {"seq": TygaZenTitleCopy.seq(_l5)}
+	pos_label.text = _l4 if not _l4.is_empty() else words().line("numbered", null, false, _l6)
+	pos_sub.text = words().line("position", null, false, _l6)
 	share_field.text = str(_l2["shareUrl"]) if _l2.get("shareUrl") is String else ""
-	var _l6 := "#" + C("accent2").to_html(false)
-	var _l7 := int(_l3.get("refCount", 0)) if _l3.get("refCount") != null else 0
-	branch_label.text = ("Your branch: [color=%s][b]%s[/b][/color] %s%s recruited" % [_l6, n0(_l7), _lower(), "" if _l7 == 1 else "s"]) \
-		if _l7 > 0 else "Your branch is empty: share your link to grow it."
+	var _l7 := "#" + C("accent2").to_html(false)
+	var _l8 := int(_l3.get("refCount", 0)) if _l3.get("refCount") != null else 0
+	branch_label.text = ("Your branch: [color=%s][b]%s[/b][/color] %s%s recruited" % [_l7, n0(_l8), _lower(), "" if _l8 == 1 else "s"]) \
+		if _l8 > 0 else "Your branch is empty: share your link to grow it."
 	_paint_goal(_l2.get("totals"))
 
 func _exit_tree() -> void:
@@ -2026,6 +2385,10 @@ func _exit_tree() -> void:
 	hidden_nodes = {}
 	_tweens = []
 	_down = null
+	for it: PillItem in _items.values():
+		it.queue_free()
+	_items = {}
+	_hid_fset = []
 
 static func _unlink(n: TreeNode) -> void:
 	if n == null:

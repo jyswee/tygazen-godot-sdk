@@ -8,7 +8,7 @@ const ENV_KEY := "TYGAZEN_GAME_KEY"
 const FOOTAGE_GRACE := 150.0
 const FOOTAGE_RETRY := 30.0
 const FOOTAGE_WAITING_MAX := 20
-const NOT_FORWARDED_WORDS := "[TygaZen] your backend (clips_proxy_url) does not forward the clips routes yet " + \
+const NOT_FORWARDED_WORDS := "[Tygazen] your backend (clips_proxy_url) does not forward the clips routes yet " + \
 	"(/api/gc/clips/events, /api/gc/clips/assets/presign, /api/gc/clips/assets): events and footage are KEPT and " + \
 	"sent once it does. Said once per run."
 
@@ -55,11 +55,11 @@ static func configured(_l0: TygaZenGameCenterConfig) -> bool:
 
 func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String = TygaZenClipEventQueue.FILE) -> bool:
 	if _l0 == null:
-		push_error("[TygaZen] Clips: a GameCenterConfig is required.")
+		push_error("[Tygazen] Clips: a GameCenterConfig is required.")
 		return false
 	transport = transport_for(_l0)
 	if transport == Transport.NONE:
-		push_error("[TygaZen] clip telemetry is OFF: set clips_proxy_url on your GameCenterConfig (your backend holds " +
+		push_error("[Tygazen] clip telemetry is OFF: set clips_proxy_url on your GameCenterConfig (your backend holds " +
 			"the vgk_ ingest key and forwards to /api/gc/clips/events), or public_client_id once the game center issues " +
 			"them. Identity and avatars are unaffected. A key must never go in the build: the release gate fails on one.")
 		return false
@@ -79,7 +79,7 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 	add_child(_timer)
 	_timer.start()
 	if config.clips_verbose_logging:
-		print("[TygaZen] clip telemetry on, transport: " + ["none", "backend proxy", "tooling key", "keyless client id"][transport])
+		print("[Tygazen] clip telemetry on, transport: " + ["none", "backend proxy", "tooling key", "keyless client id"][transport])
 	_replay_restored.call_deferred()
 	_said_no_footage = false
 	replay = TygaZenReplayBuffer.new()
@@ -144,14 +144,14 @@ func report_consent() -> bool:
 		TygaZenClipsConsent.set_reported(_l2)
 		return true
 	if config.clips_verbose_logging:
-		push_warning("[TygaZen] the clip consent was not confirmed by your backend (%d): sent again on the next flush" % _l3["code"])
+		push_warning("[Tygazen] the clip consent was not confirmed by your backend (%d): sent again on the next flush" % _l3["code"])
 	return false
 
 func _begin_replay() -> void:
 	if replay == null or config == null or replay.available() or not recording_block().is_empty():
 		return
 	if replay.begin(config) and config.clips_verbose_logging:
-		print("[TygaZen] clip footage on: %s, %dx%d at %d fps, keeping %d s" % [TygaZenClipEncoders.name(),
+		print("[Tygazen] clip footage on: %s, %dx%d at %d fps, keeping %d s" % [TygaZenClipEncoders.name(),
 			replay.width, replay.height, replay.fps, replay.keep])
 
 static func now() -> float:
@@ -173,7 +173,7 @@ func clip_moment(_l0: String, start: float, _l1: float, _l2: Dictionary = {}) ->
 	var _l3 := replay != null and replay.available()
 	if config != null and not _l3 and not _said_no_footage:
 		_said_no_footage = true
-		push_warning(("[TygaZen] ClipMoment('%s'): replay capture not available (%s). Events are sent telemetry-only " +
+		push_warning(("[Tygazen] ClipMoment('%s'): replay capture not available (%s). Events are sent telemetry-only " +
 			"(they still count toward base rates).") % [
 			_l0, replay.unavailable_reason() if replay != null else TygaZenReplayBuffer.OFF])
 	var _l4 := now() + maxf(0.0, start + _l1) + FOOTAGE_GRACE if _l3 else 0.0
@@ -186,11 +186,11 @@ func clip_moment(_l0: String, start: float, _l1: float, _l2: Dictionary = {}) ->
 
 func _enqueue(_l0: String, start, _l1, _l2: Dictionary, _l3: float = 0.0) -> String:
 	if config == null:
-		push_warning("[TygaZen] clip event '%s' dropped: call TygaZen.Init first." % _l0)
+		push_warning("[Tygazen] clip event '%s' dropped: call TygaZen.Init first." % _l0)
 		return ""
 	var _l4 := TygaZenRules.trim_event_name(_l0)
 	if not TygaZenRules.is_canonical_event_name(_l4):
-		push_error("[TygaZen] event name '%s' is not lower_snake_case and was NOT queued. Use a-z, 0-9 and single underscores between words (e.g. 'boss_down')." % _l0)
+		push_error("[Tygazen] event name '%s' is not lower_snake_case and was NOT queued. Use a-z, 0-9 and single underscores between words (e.g. 'boss_down')." % _l0)
 		return ""
 	var _l5 := Crypto.new().generate_random_bytes(16).hex_encode()
 	queue.enqueue(TygaZenClipEventQueue.wire(_l4, _l5, Time.get_datetime_string_from_system(true, false) + "Z",
@@ -238,11 +238,11 @@ func _post(_l0: String) -> int:
 	last_response_body = (_l3[3] as PackedByteArray).get_string_from_utf8()
 	if _l4 == HTTPRequest.RESULT_SUCCESS and _l5 >= 200 and _l5 < 300:
 		if config.clips_verbose_logging:
-			print("[TygaZen] clips flush ok: " + last_response_body)
+			print("[Tygazen] clips flush ok: " + last_response_body)
 		return Outcome.DELIVERED
 	if _l4 != HTTPRequest.RESULT_SUCCESS or _l5 == 408 or _l5 == 429 or _l5 >= 500:
 		if config.clips_verbose_logging:
-			push_warning("[TygaZen] clips flush deferred (%d): will retry" % _l5)
+			push_warning("[Tygazen] clips flush deferred (%d): will retry" % _l5)
 		return Outcome.RETRY_LATER
 	if transport == Transport.DIRECT and (_l5 == 401 or _l5 == 403 or _l5 == 404):
 		return Outcome.NOT_LIVE
@@ -252,7 +252,7 @@ func _post(_l0: String) -> int:
 		return Outcome.NOT_AUTHORISED
 	if config.clips_verbose_logging or not _said_rejected.has(_l5):
 		_said_rejected[_l5] = true
-		push_error("[TygaZen] clips batch REJECTED (%d): %s" % [_l5, last_response_body])
+		push_error("[Tygazen] clips batch REJECTED (%d): %s" % [_l5, last_response_body])
 	return Outcome.REJECTED
 
 func _replay_restored() -> void:
@@ -311,15 +311,15 @@ func _on_footage_ready(_l0: Dictionary) -> void:
 	TygaZenReplayBuffer._remove(_l1)
 	var _l3: String = _l2.get("asset_id", "")
 	if _l3.is_empty():
-		push_warning("[TygaZen] ClipMoment('%s'): footage recorded but not sent (%s). The event goes without it." % [
+		push_warning("[Tygazen] ClipMoment('%s'): footage recorded but not sent (%s). The event goes without it." % [
 			_l0["event_name"], _l2.get("error", "")])
 	if queue != null and not queue.release(_l0["event_id"], _l3) and not _l3.is_empty():
-		push_warning("[TygaZen] ClipMoment('%s'): footage arrived after the event had gone; it is stored but not attached." % _l0["event_name"])
+		push_warning("[Tygazen] ClipMoment('%s'): footage arrived after the event had gone; it is stored but not attached." % _l0["event_name"])
 
 func _keep_waiting(_l0: Dictionary) -> bool:
 	var _l1 := waiting_footage.any(func(w: Dictionary) -> bool: return w["event_id"] == _l0["event_id"])
 	if not _l1 and waiting_footage.size() >= FOOTAGE_WAITING_MAX:
-		push_warning("[TygaZen] ClipMoment('%s'): %d recordings are already waiting for your backend; this one goes without footage." % [
+		push_warning("[Tygazen] ClipMoment('%s'): %d recordings are already waiting for your backend; this one goes without footage." % [
 			_l0["event_name"], FOOTAGE_WAITING_MAX])
 		return false
 	if queue != null:
@@ -423,7 +423,7 @@ func _say_not_live() -> void:
 	if _said_not_live:
 		return
 	_said_not_live = true
-	push_error("[TygaZen] clip ingest is not live for the keyless client-id transport yet: the game center still " +
+	push_error("[Tygazen] clip ingest is not live for the keyless client-id transport yet: the game center still " +
 		"requires a server-side key, so these events are being discarded, not queued. Set clips_proxy_url to your own " +
 		"backend to send them today. This is reported once per run.")
 
@@ -437,7 +437,7 @@ func _say_busy() -> void:
 	if _said_busy:
 		return
 	_said_busy = true
-	push_warning("[TygaZen] your backend (clips_proxy_url) is busy or unreachable: clip footage is KEPT on the device " +
+	push_warning("[Tygazen] your backend (clips_proxy_url) is busy or unreachable: clip footage is KEPT on the device " +
 		"and sent again every 30 s. Said once per run.")
 
 func _say_not_authorised() -> void:
@@ -445,7 +445,7 @@ func _say_not_authorised() -> void:
 		return
 	_said_not_authorised = true
 	var _l0 := "" if not _token().is_empty() else " No player token is set: call TygaZen.SetPlayerToken once the player signs in."
-	push_warning("[TygaZen] your backend refused the player token (401/403): clips are KEPT and sent once it accepts." +
+	push_warning("[Tygazen] your backend refused the player token (401/403): clips are KEPT and sent once it accepts." +
 		_l0 + " Said once per run.")
 
 func rates() -> Dictionary:

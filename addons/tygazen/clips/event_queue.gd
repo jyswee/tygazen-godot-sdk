@@ -53,7 +53,7 @@ func enqueue(_l0: Dictionary, _l1: float = 0.0) -> void:
 	var _l2 := FileAccess.open(path, FileAccess.READ_WRITE if FileAccess.file_exists(path) else FileAccess.WRITE)
 	if _l2 == null:
 		if _verbose:
-			push_warning("[TygaZen] queue persist failed: " + error_string(FileAccess.get_open_error()))
+			push_warning("[Tygazen] queue persist failed: " + error_string(FileAccess.get_open_error()))
 		return
 	_l2.seek_end()
 	_l2.store_string(JSON.stringify(_l0) + "\n")
@@ -119,7 +119,7 @@ func _rewrite() -> void:
 	var _l1 := FileAccess.open(path, FileAccess.WRITE)
 	if _l1 == null:
 		if _verbose:
-			push_warning("[TygaZen] queue rewrite failed: " + error_string(FileAccess.get_open_error()))
+			push_warning("[Tygazen] queue rewrite failed: " + error_string(FileAccess.get_open_error()))
 		return
 	for _l2 in _in_flight + _pending:
 		_l1.store_string(JSON.stringify(_l2) + "\n")
@@ -133,4 +133,4 @@ func _restore() -> void:
 		if not _l2.is_empty():
 			restored_raw.append(_l2)
 	if _verbose and not restored_raw.is_empty():
-		print("[TygaZen] restored %d persisted event(s)" % restored_raw.size())
+		print("[Tygazen] restored %d persisted event(s)" % restored_raw.size())

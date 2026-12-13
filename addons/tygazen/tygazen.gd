@@ -1,11 +1,12 @@
 extends Node
 
-const VERSION := "0.30.1"
+const VERSION := "0.31.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
 var Client: TygaZenGameCenterClient
 var Style: TygaZenTheme
+var ThemeSet := false
 var _listener: TygaZenHandoffListener
 var Session: SessionApi
 var Events: EventsApi
@@ -24,6 +25,7 @@ var Title: TitleApi
 var Rooms: RoomsApi
 var Safety: SafetyApi
 var Reviews: ReviewsApi
+var Profile: ProfileApi
 var Capture: CaptureApi
 var Speech: SpeechApi
 
@@ -57,6 +59,7 @@ func _init() -> void:
 	Rooms = RoomsApi.new(self)
 	Safety = SafetyApi.new(self)
 	Reviews = ReviewsApi.new(self)
+	Profile = ProfileApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
 
@@ -70,6 +73,7 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 	Config = _l0
 	Client = TygaZenGameCenterClient.new(_l0, self)
 	Style = _l1 if _l1 != null else TygaZenTheme.default_theme()
+	ThemeSet = _l1 != null
 	if _l2.is_valid():
 		_player_token = _l2
 	if _player_token.is_valid():
@@ -116,7 +120,7 @@ func Initialised() -> bool:
 
 func _require() -> void:
 	if Config == null:
-		push_error("[TygaZen] TygaZen.Init(config) has not been called")
+		push_error("[Tygazen] TygaZen.Init(config) has not been called")
 
 class SessionApi:
 	var _z
@@ -333,7 +337,7 @@ class SignupApi:
 	func _edit_from_hub(p, _l0: Callable) -> void:
 		var _l1: TygaZenPixelConfig = await _z.Avatar._fetch_my_face(p)
 		if _l1 == null:
-			push_warning("[TygaZen] Signup.Edit: could not read " + str(p.handle) + "'s face from the game center (" \
+			push_warning("[Tygazen] Signup.Edit: could not read " + str(p.handle) + "'s face from the game center (" \
 				+ str(_z.Client.last_result.get("error", "no answer")) + ").")
 			if _l0.is_valid():
 				_l0.call(null)
@@ -386,7 +390,7 @@ class SignupApi:
 		if not _l1.is_empty() and not HUB_HONOURS_RETURN_TO:
 			var _l2 := "OpenHub returnTo refused: the hub does not read return_to yet; " \
 				+ "drop the option or wait for the hub release that honours it"
-			push_error("[TygaZen] " + _l2)
+			push_error("[Tygazen] " + _l2)
 			return {"ok": false, "error": "return-to-unsupported", "detail": _l2}
 		var _l3: String = _z.Config.base_url() + "/auth/join"
 		var _l4: PackedStringArray = []
@@ -416,14 +420,24 @@ class SignupApi:
 		_z._require()
 		var _l2 := _check_of(_l1)
 		if not _l0.is_empty():
-			return await _z.Client.resend(_l0, _l2[0], _l2[1])
-		var _l3: Variant = TygaZenPendingLink.read()
-		if _l3 == null or str(_l3.get("email", "")).is_empty():
+			var _l3: Dictionary = await _z.Client.resend(_l0, _l2[0], _l2[1])
+			print(TygaZenWizardScreen.resend_log_line(_l3, _resend_is_login(_l0, _l1)))
+			return _l3
+		var _l4: Variant = TygaZenPendingLink.read()
+		if _l4 == null or str(_l4.get("email", "")).is_empty():
 			return TygaZenExtensionTransport.refuse("nothing-pending")
-		var _l4: Dictionary = await _z.Client.resend(_l3["email"], _l2[0], _l2[1])
-		if _l4.get("ok", false) and _l4.get("data") is Dictionary and _l4["data"].get("ok", true) != false:
-			TygaZenPendingLink.save(_l3["login"], _l3["email"], _l3["poll"], _l3["sentTo"])
-		return _l4
+		var _l5: Dictionary = await _z.Client.resend(_l4["email"], _l2[0], _l2[1])
+		print(TygaZenWizardScreen.resend_log_line(_l5, bool(_l4["login"])))
+		if _l5.get("ok", false) and _l5.get("data") is Dictionary and _l5["data"].get("ok", true) != false:
+			TygaZenPendingLink.save(_l4["login"], _l4["email"], _l4["poll"], _l4["sentTo"])
+		return _l5
+	static func _resend_is_login(_l0: String, _l1: Dictionary) -> bool:
+		if _l1.has("login"):
+			return _l1["login"] == true
+		var _l2: Variant = TygaZenPendingLink.read()
+		if _l2 is Dictionary and str(_l2.get("email", "")).strip_edges().to_lower() == _l0.strip_edges().to_lower():
+			return _l2.get("login") == true
+		return false
 	func CancelPending() -> void:
 		TygaZenPendingLink.clear()
 	func HumanCheck() -> Dictionary:
@@ -649,7 +663,7 @@ class AvatarApi:
 		var _l7: Array = await _l6.request_completed
 		_l6.queue_free()
 		if _l7[0] != HTTPRequest.RESULT_SUCCESS or _l7[1] != 200:
-			push_warning("[TygaZen] face fetch failed " + _l5 + ": " + str(_l7[1]))
+			push_warning("[Tygazen] face fetch failed " + _l5 + ": " + str(_l7[1]))
 			return null
 		var _l8 := Image.new()
 		if _l8.load_png_from_buffer(_l7[3]) != OK:
@@ -695,19 +709,19 @@ class ClipsApi:
 				_l0.call(yes))
 	func Track(_l0: String, _l1: Dictionary = {}) -> bool:
 		if _z._clips == null:
-			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
+			push_warning("[Tygazen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
 			return false
 		return _z._clips.track(_l0, _l1)
 	func ClipMoment(_l0: String, _l1: Variant = null, _l2: Variant = null,
 			meta: Dictionary = {}) -> bool:
 		if _z._clips == null:
-			push_warning("[TygaZen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
+			push_warning("[Tygazen] clip event '%s' dropped: telemetry is off (no transport in the config)." % _l0)
 			return false
 		if _l2 == null and (_l1 == null or _l1 is Dictionary):
 			return _z._clips.standard_moment(_l0, {} if _l1 == null else _l1)
 		var _l3 := func(v: Variant) -> bool: return v is float or v is int
 		if not _l3.call(_l1) or not _l3.call(_l2):
-			push_error("[TygaZen] ClipMoment('%s'): give (name), (name, meta) or (name, start, duration[, meta])"
+			push_error("[Tygazen] ClipMoment('%s'): give (name), (name, meta) or (name, start, duration[, meta])"
 				% _l0)
 			return false
 		return _z._clips.clip_moment(_l0, float(_l1), float(_l2), meta)
@@ -925,6 +939,24 @@ class ReviewsApi:
 	func Forget() -> void:
 		_kept = null
 		_kept_at = -1
+
+class ProfileApi:
+	var _z
+	const ERRORS := TygaZenProfileClient.ERRORS
+	func _init(_l0) -> void:
+		_z = _l0
+	func _c() -> TygaZenProfileClient:
+		return TygaZenProfileClient.new(_z.Client)
+	func Update(_l0: String, _l1: Dictionary) -> TygaZenProfileResult:
+		return await _c().update(_l0, _l1)
+	func SetHandle(_l0: String, _l1: Variant) -> TygaZenProfileResult:
+		return await _c().set_handle(_l0, _l1)
+	func SetFace(_l0: String, _l1: Variant) -> TygaZenProfileResult:
+		return await _c().set_face(_l0, _l1)
+	static func PixelFace(_l0: Variant) -> Dictionary:
+		return TygaZenProfileClient.pixel_face(_l0)
+	static func SaveMessage(_l0: TygaZenProfileResult) -> String:
+		return TygaZenProfileClient.save_message(_l0)
 
 class PresenceApi:
 	var _z

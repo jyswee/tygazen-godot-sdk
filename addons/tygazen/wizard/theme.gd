@@ -33,6 +33,7 @@ extends Resource
 @export var accent_ink := Color.WHITE
 @export var secondary := Color.WHITE
 @export var secondary_ink := Color("121212")
+@export var button_ink := Color(0, 0, 0, 0)
 @export var button_radius := 0.0
 @export var button_height := 40.0
 @export var gloss := false
@@ -168,7 +169,38 @@ func legible() -> TygaZenTheme:
 	_l0.field_error = readable(field_error, 4.5, [panel])
 	_l0.you_row = you_row_fill()
 	_l0.you_row_ink = you_row_text()
+	var _l2 := pill_ink(button_ink if button_ink.a > 0.0 else accent_ink, accent)
+	_l0.accent_pill_ink = _l2[0]
+	_l0.accent_pill_outline = _l2[1]
+	var _l3 := pill_ink(button_ink if button_ink.a > 0.0 else secondary_ink, secondary)
+	_l0.secondary_pill_ink = _l3[0]
+	_l0.secondary_pill_outline = _l3[1]
+	_l0._pills_set = true
 	return _l0
+
+var accent_pill_ink := Color.WHITE
+var accent_pill_outline := Color(0, 0, 0, 0)
+var secondary_pill_ink := Color("121212")
+var secondary_pill_outline := Color(0, 0, 0, 0)
+var _pills_set := false
+
+func pill_label(_l0: bool) -> Array:
+	if _pills_set:
+		return [accent_pill_ink, accent_pill_outline] if _l0 else [secondary_pill_ink, secondary_pill_outline]
+	var _l1 := button_ink if button_ink.a > 0.0 else (accent_ink if _l0 else secondary_ink)
+	return pill_ink(_l1, accent if _l0 else secondary)
+
+static func pill_ink(_l0: Color, _l1: Color) -> Array:
+	if contrast(_l0, _l1) >= 4.5:
+		return [_l0, Color(0, 0, 0, 0)]
+	if luminance(_l0) > luminance(_l1):
+		var _l2 := darken(_l1, 0.30)
+		_l2.a = 1.0
+		if contrast(_l0, _l2) < 4.5:
+			_l2 = NEAR_BLACK
+		if contrast(_l0, _l2) >= 4.5:
+			return [_l0, _l2]
+	return [readable(_l0, 4.5, [_l1]), Color(0, 0, 0, 0)]
 
 const YOU_ROW_SHADE := 0.45
 const NEAR_WHITE := Color(0xfa / 255.0, 0xfa / 255.0, 0xfa / 255.0, 1.0)

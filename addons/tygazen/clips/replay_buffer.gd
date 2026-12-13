@@ -167,13 +167,13 @@ func keep_moment(_l0: String, _l1: String, _l2: float, _l3: float, _l4: Dictiona
 	if _l11 != 1:
 		var _l12 := _l5.error()
 		_remove(_l9)
-		push_warning("[TygaZen] ClipMoment('%s'): no footage kept (%s). The event is still sent." % [_l1, _l12])
+		push_warning("[Tygazen] ClipMoment('%s'): no footage kept (%s). The event is still sent." % [_l1, _l12])
 		footage_failed.emit(_l0, _l12)
 		return
 	var _l13 := {"file_path": _l9, "event_id": _l0, "event_name": _l1, "window_start": _l2,
 		"window_duration": _l7, "width": width, "height": height, "meta": _l4}
 	if footage_ready.get_connections().is_empty():
-		push_warning("[TygaZen] ClipMoment('%s'): footage recorded but nothing is set to send it; file removed." % _l1)
+		push_warning("[Tygazen] ClipMoment('%s'): footage recorded but nothing is set to send it; file removed." % _l1)
 		_remove(_l9)
 		return
 	footage_ready.emit(_l13)

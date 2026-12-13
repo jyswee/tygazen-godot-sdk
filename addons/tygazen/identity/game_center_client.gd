@@ -59,13 +59,16 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 	var _l8: int = _l7[0]
 	var _l9: int = _l7[1]
 	var _l10: PackedByteArray = _l7[3]
+	var _l11: PackedStringArray = _l7[2]
 	if _l8 != HTTPRequest.RESULT_SUCCESS:
 		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l8), _l9)
+		last_result["headers"] = _l11
 		return last_result
 	last_text = _l10.get_string_from_utf8()
 	last_result = envelope(_l9, last_text)
+	last_result["headers"] = _l11
 	if not last_result["ok"] and config != null and config.clips_verbose_logging:
-		push_warning("[TygaZen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l9, last_result["error"]])
+		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l9, last_result["error"]])
 	return last_result
 
 func _http_get(_l0: String) -> Dictionary:
@@ -171,7 +174,7 @@ func face(_l0: String) -> Dictionary:
 	if _l1.is_empty() or _l2.is_empty():
 		if _l1.is_empty() and not _warned_no_avatar_proxy:
 			_warned_no_avatar_proxy = true
-			push_warning("[TygaZen] faces by handle are OFF: set avatar_proxy_url on your GameCenterConfig to your backend's forward of GET /api/v1/players/<handle>/avatar.")
+			push_warning("[Tygazen] faces by handle are OFF: set avatar_proxy_url on your GameCenterConfig to your backend's forward of GET /api/v1/players/<handle>/avatar.")
 		last_result = fail(AVATAR_NOT_CONFIGURED if _l1.is_empty() else "handle-required", "")
 		last_result["face"] = null
 		return last_result

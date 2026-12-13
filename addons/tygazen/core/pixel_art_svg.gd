@@ -169,7 +169,7 @@ static func _parse_edges(_l0: String) -> PackedFloat64Array:
 				_add_edge(_l1, _l2, _l3, _l2, _l3 + _l11)
 				_l3 += _l11
 			_:
-				push_error("TygaZen: unsupported path command '" + _l7 + "' in " + _l0)
+				push_error("[Tygazen] unsupported path command '" + _l7 + "' in " + _l0)
 				return _l1
 	return _l1
 
@@ -183,7 +183,7 @@ static func _read_number(_l0: String, _l1: int) -> Array:
 	while _l1 < _l2 and ((_l0[_l1] >= "0" and _l0[_l1] <= "9") or _l0[_l1] == "."):
 		_l1 += 1
 	if _l3 == _l1:
-		push_error("TygaZen: number expected at " + str(_l3) + " in " + _l0)
+		push_error("[Tygazen] number expected at " + str(_l3) + " in " + _l0)
 		return [0.0, _l2]
 	return [_l0.substr(_l3, _l1 - _l3).to_float(), _l1]
 

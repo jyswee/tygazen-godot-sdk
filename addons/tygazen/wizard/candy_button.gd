@@ -13,6 +13,7 @@ const GLOSS_BAND := 0.35
 const PILL_PAD_X := 16.0
 const PILL_LETTER_SPACING := 1.5
 const RING := 4.0
+const PILL_OUTLINE_SIZE := 1
 
 var face: Panel
 var body: Panel
@@ -39,17 +40,18 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	primary = _l2
 	gloss = _l1.gloss
 	fill = _l1.accent if primary else _l1.secondary
-	var _l7 := _l1.accent_ink if primary else _l1.secondary_ink
+	var _l7 := _l1.pill_label(primary)
+	var _l8: Color = _l7[0]
 	_off = maxf(1.0, _l1.shadow_offset)
 	_font_size = _l3
 	_min_font = _l5
 	press_ms = 0.0 if _l6 else PRESS_MS
-	var _l8 := _l4 * 0.5 if _l1.button_radius < 0 else _l1.button_radius
+	var _l9 := _l4 * 0.5 if _l1.button_radius < 0 else _l1.button_radius
 	focus_mode = Control.FOCUS_NONE
 	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var _l9 := StyleBoxEmpty.new()
-	for _l10 in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
-		add_theme_stylebox_override(_l10, _l9)
+	var _l10 := StyleBoxEmpty.new()
+	for _l11 in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		add_theme_stylebox_override(_l11, _l10)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	custom_minimum_size = Vector2(0, _l4 + _off)
 	shadow = Panel.new()
@@ -58,7 +60,7 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	shadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shadow.offset_left = _off
 	shadow.offset_top = _off
-	shadow.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.72) if gloss else _l1.panel_shadow, _l8))
+	shadow.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.72) if gloss else _l1.panel_shadow, _l9))
 	add_child(shadow)
 	face = Panel.new()
 	face.name = PILL_FACE_NAME
@@ -68,7 +70,7 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	face.offset_bottom = -_off
 	add_child(face)
 	if gloss:
-		face.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.46), _l8))
+		face.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.46), _l9))
 		body = Panel.new()
 		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -77,19 +79,19 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 		body.offset_right = -RING
 		body.offset_bottom = -RING
 		body.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		body.add_theme_stylebox_override("panel", _flat(fill, maxf(0.0, _l8 - RING)))
+		body.add_theme_stylebox_override("panel", _flat(fill, maxf(0.0, _l9 - RING)))
 		face.add_child(body)
-		var _l11 := _l4 - 2.0 * RING
-		var _l12 := minf(GLOSS_BAND * _l11, gloss_cap_line(_l11, _l3))
-		var _l13 := 2.0
-		if _l12 - _l13 >= 3.0:
-			body.add_child(_blob(0.08, 0.50, _l13, _l12 - _l13, 0.22))
-			body.add_child(_blob(0.12, 0.40, _l13 + 1.0, maxf(1.5, _l12 - _l13 - 3.0), 0.38))
+		var _l12 := _l4 - 2.0 * RING
+		var _l13 := minf(GLOSS_BAND * _l12, gloss_cap_line(_l12, _l3))
+		var _l14 := 2.0
+		if _l13 - _l14 >= 3.0:
+			body.add_child(_blob(0.08, 0.50, _l14, _l13 - _l14, 0.22))
+			body.add_child(_blob(0.12, 0.40, _l14 + 1.0, maxf(1.5, _l13 - _l14 - 3.0), 0.38))
 	else:
-		var _l14 := _flat(fill, _l8)
-		_l14.set_border_width_all(2)
-		_l14.border_color = _l1.ink
-		face.add_theme_stylebox_override("panel", _l14)
+		var _l15 := _flat(fill, _l9)
+		_l15.set_border_width_all(2)
+		_l15.border_color = _l1.ink
+		face.add_theme_stylebox_override("panel", _l15)
 		body = face
 	_label = Label.new()
 	_label.name = PILL_LABEL_NAME
@@ -102,20 +104,33 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label.set_meta("tz_role", TygaZenTheme.TypeRole.BUTTON)
-	var _l15 := LabelSettings.new()
-	_l15.font_size = _l3
-	_l15.font_color = _l7
-	_l15.font = _font(_l1.display, PILL_LETTER_SPACING)
+	var _l16 := LabelSettings.new()
+	_l16.font_size = _l3
+	_l16.font_color = _l8
+	_l16.font = _font(_l1.display, PILL_LETTER_SPACING)
 	if gloss:
-		_l15.shadow_size = 2
-		_l15.shadow_color = TygaZenTheme.darken(fill, 0.55)
-		_l15.shadow_offset = Vector2(0, 1.5)
-	_label.label_settings = _l15
+		_l16.shadow_size = 2
+		_l16.shadow_color = TygaZenTheme.darken(fill, 0.55)
+		_l16.shadow_offset = Vector2(0, 1.5)
+	ink_outline(_l16, _l7[1])
+	_label.label_settings = _l16
 	body.add_child(_label)
 	button_down.connect(press.bind(true))
 	button_up.connect(press.bind(false))
 	mouse_exited.connect(press.bind(false))
 	resized.connect(_fit_label)
+
+static func ink_outline(_l0: LabelSettings, _l1: Color) -> void:
+	if _l1.a <= 0.0:
+		return
+	_l0.outline_color = _l1
+	_l0.outline_size = PILL_OUTLINE_SIZE
+
+static func button_outline(_l0: Button, _l1: Color) -> void:
+	if _l1.a <= 0.0:
+		return
+	_l0.add_theme_color_override("font_outline_color", _l1)
+	_l0.add_theme_constant_override("outline_size", PILL_OUTLINE_SIZE)
 
 static func gloss_cap_line(_l0: float, _l1: float) -> float:
 	return _l0 * 0.5 - 0.42 * _l1

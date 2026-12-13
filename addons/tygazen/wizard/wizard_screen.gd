@@ -109,6 +109,7 @@ var _country_open := false
 var _pending := 0
 var _check_loading := false
 var _poll_running := false
+var _poll_until := 0
 var _ticking := false
 var _closed := false
 var _sfx: AudioStreamPlayer
@@ -1037,6 +1038,7 @@ func _build_customise(_l0: Array) -> void:
 	if ctl.edit_only:
 		_l0[0] = _button("Cancel", _finish.bind(null), false)
 		_l0[1] = _button("Next", ctl.customise_next, true) if _edit_through_body() else _button("Save", _save_edit, true)
+		_add_save_line()
 	else:
 		_l0[0] = _button("Back", ctl.back, false)
 		_l0[1] = _button("Next", ctl.customise_next, true)
@@ -1061,10 +1063,11 @@ func _build_handle(_l0: Array) -> void:
 	_left.add_child(_l1)
 	_left.add_child(_handle_hint)
 	_left.add_child(_label("Where do you play from?"))
-	_left.add_child(_country_field())
+	_left.add_child(_country_search() if _country_open else _country_field())
 	if _country_open:
 		_right.add_child(_label("Pick your flag"))
 		_right.add_child(_country_grid())
+		_filter_countries()
 	else:
 		_board_around = _ask_board()
 		_right.add_child(_label("You're on the board. Keep it?"))
@@ -1260,7 +1263,50 @@ func flag_columns() -> int:
 	var _l1 := _l0 * 6.1 + 2.0 * S2 + S2
 	return clampi(floori((_right_w() - 2.0 * S2) / _l1), 2, 3 if _tier == TT.DESKTOP else 4)
 
+const COUNTRY_SEARCH_NAME := "tz-country-search"
+var _country_query := ""
+var _country_cells: Array = []
+var countries_shown := 0
+
+func _country_search() -> LineEdit:
+	var _l0 := _field(_country_query, 40)
+	_l0.name = COUNTRY_SEARCH_NAME
+	_l0.placeholder_text = w("Search country or code")
+	_l0.text_changed.connect(func(v: String) -> void:
+		_country_query = v
+		_filter_countries())
+	return _l0
+
+static func country_matches(_l0: String, _l1: String, _l2: String) -> bool:
+	var _l3 := _l2.strip_edges().to_lower()
+	if _l3.is_empty() or _l0.is_empty():
+		return true
+	if _l0.to_lower().begins_with(_l3):
+		return true
+	return _l1.to_lower().contains(_l3)
+
+func _filter_countries() -> void:
+	var _l0 := 0
+	for _l1 in _country_cells:
+		if not is_instance_valid(_l1[0]):
+			continue
+		var _l2 := country_matches(_l1[1], _l1[2], _country_query)
+		(_l1[0] as Control).visible = _l2
+		if _l2:
+			_l0 += 1
+	if _grid != null and is_instance_valid(_grid):
+		_grid.scroll_vertical = 0
+	countries_shown = _l0
+
+func set_country_query(_l0: String) -> void:
+	_country_query = _l0
+	var _l1 := find_child(COUNTRY_SEARCH_NAME, true, false) as LineEdit
+	if _l1 != null:
+		_l1.text = _l0
+	_filter_countries()
+
 func _country_grid() -> Control:
+	_country_cells.clear()
 	var _l0 := flag_columns()
 	var _l1 := _grid_box(_l0, TygaZenCountries.LIST.size())
 	var _l2 := float(_rs(TR.CAPTION))
@@ -1282,7 +1328,9 @@ func _country_grid() -> Control:
 		_l10.pressed.connect(func() -> void:
 			ctl.country = _l8
 			_country_open = false
+			_country_query = ""
 			_rebuild())
+		_country_cells.append([_l10, _l8, _l7[1]])
 		var _l13 := _flag_chip(_l8, _l5, true)
 		_l13.position = Vector2(S2, S2)
 		_l13.size = Vector2(_l4, _l5)
@@ -1296,6 +1344,19 @@ func _country_grid() -> Control:
 		_l14.position = Vector2(S2, S2 + _l5 + S1)
 		_l14.size = Vector2(_l4, _l6 - (S2 + _l5 + S1) - S2)
 		_l10.add_child(_l14)
+		var _l15 := _l10
+		var _l16 := _l13
+		var _l17 := _l14
+		_l10.set_meta(CELL_FIT_META, func(cell_w: float) -> float:
+			var _l18 := cell_w - 2.0 * S2
+			var _l19 := floorf(_l18 * 0.7)
+			var _l20 := S2 + _l19 + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2
+			_l15.custom_minimum_size = Vector2(cell_w, _l20)
+			_l16.size = Vector2(_l18, _l19)
+			_l16.custom_minimum_size = Vector2(_l18, _l19)
+			_l17.position = Vector2(S2, S2 + _l19 + S1)
+			_l17.size = Vector2(_l18, _l20 - (S2 + _l19 + S1) - S2)
+			return _l20)
 		if _l9:
 			_l10.add_child(_check_dot())
 		_l1.content.add_child(_l10)
@@ -1732,14 +1793,20 @@ func _build_inbox(_l0: Array) -> void:
 	FX.margin_top(_l4, S2)
 	_l2.add_child(_l4)
 	_left.add_child(_boxed(_l2))
+	if not ctl.notice.is_empty():
+		var _l5 := _hint(ctl.notice)
+		_l5.name = RESEND_STATUS_NAME
+		FX.margin_top(_l5, S2)
+		_left.add_child(_l5)
 	if ctl.resend_pass.is_empty():
 		_add_check(_left, _single_w() if _land else _inner_w())
 	_l0[0] = _button("Use another email", ctl.different_email, false)
-	var _l5 := ctl.can_resend()
-	var _l6 := _button("Resend" if _l5 else "Resend in " + str(ctl.resend_wait_seconds()) + "s", resend_link, true)
-	if not _l5:
-		_l6.disable()
-	_l0[1] = _l6
+	var _l6 := ctl.can_resend()
+	var _l7 := _button("Sending..." if _resending else ("Resend" if _l6 else "Resend in " + str(ctl.resend_wait_seconds()) + "s"),
+		resend_link, true)
+	if not _l6 or _resending:
+		_l7.disable()
+	_l0[1] = _l7
 	if not _poll_running:
 		_poll_claim()
 	if not _ticking:
@@ -1863,13 +1930,47 @@ func _tick() -> void:
 	_ticking = false
 
 func _save_edit() -> void:
+	if _saving:
+		return
 	var _l0 = session.current() if session != null else null
-	save_my_face(ctl.pixel_config_json(), _l0.persona_key if _l0 != null else "")
+	var _l1: String = str(_l0.persona_key) if _l0 != null else ""
+	save_my_face(ctl.pixel_config_json(), _l1)
 	if ctl.is_3d():
 		TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
+	if not _l1.is_empty() and config != null and not config.profile_proxy_url.strip_edges().is_empty() and client != null:
+		_saving = true
+		_save_line("Saving...", "saving")
+		var _l2 := await TygaZenProfileClient.new(client).set_face(_l1, {"pixel": ctl.config.clone()})
+		_saving = false
+		if _closed:
+			return
+		if _l2.ok:
+			_l2.where = "tygazen"
+		_save_line(TygaZenProfileClient.save_message(_l2), TygaZenProfileClient.save_state(_l2))
+		last_save = _l2
+		if not _l2.ok:
+			return
 	if _l0 != null:
 		face_changed.emit(_l0.handle)
 	_close(_l0)
+
+var last_save: TygaZenProfileResult
+var _saving := false
+var _save_text := ""
+var _save_state := ""
+
+func _save_line(_l0: String, _l1: String) -> void:
+	_save_text = _l0
+	_save_state = _l1
+	_rebuild()
+
+func _add_save_line() -> void:
+	if _save_text.is_empty() or _left == null:
+		return
+	var _l0 := _hint(_save_text)
+	_l0.name = "TygaZenSave"
+	_l0.set_meta("state", _save_state)
+	_left.add_child(_l0)
 
 const _AE := preload("res://addons/tygazen/avatar_editor/editor_screen.gd")
 const _VB := preload("res://addons/tygazen/avatar_editor/voxel_build.gd")
@@ -1987,6 +2088,8 @@ func _build_body(_l0: Array) -> void:
 	_right.add_child(_boxed(_l6))
 	_l0[0] = _button("Back", ctl.back, false)
 	_l0[1] = _button("Save", _save_edit, true) if ctl.edit_only else _button("Next", ctl.body_next, true)
+	if ctl.edit_only:
+		_add_save_line()
 
 static func _balance(_l0: HFlowContainer, _l1: int, _l2: float) -> void:
 	var _l3 := maxi(1, floori((_l2 + 0.5) / MIN_HIT))
@@ -2148,38 +2251,66 @@ func _login_flow() -> void:
 		return
 	_sent(_l3)
 
+const RESEND_STATUS_NAME := "tz-resend-status"
+var _resending := false
+
 func resend_link() -> void:
-	if not ctl.can_resend() or _pending > 0:
+	if _resending:
+		return
+	if not ctl.can_resend():
+		ctl.fail("A link just went out. Try again in " + str(ctl.resend_wait_seconds()) + "s.")
 		return
 	var _l0 := ctl.check_problem()
 	if not _l0.is_empty():
 		ctl.fail(_l0)
 		return
-	_resend_flow()
-
-func _resend_flow() -> void:
 	if client == null:
 		ctl.fail("TygaZen.Init was not called")
 		return
-	_pending += 1
+	_resending = true
+	ctl.error = ""
+	_rebuild()
+	_resend_flow()
+
+func _resend_flow() -> void:
 	var _l0 := ctl.has_check_answer()
 	var _l1: Dictionary = await client.resend(ctl.claimed_email if not ctl.claimed_email.is_empty() else ctl.email.strip_edges(),
 		ctl.check_token if _l0 else "", ctl.check_answer if _l0 else "", ctl.resend_pass)
-	_pending -= 1
+	_resending = false
+	print(resend_log_line(_l1, ctl.logging_in))
 	if _closed:
 		return
 	var _l2 := TygaZenGameCenterClient.refusal(_l1)
 	if _l2["field"] == "check":
 		ctl.resend_pass = ""
 	_after_send(_l1)
-	if _l1["status"] == 429 and _l2["reason"].is_empty():
-		ctl.sent_magic_link()
-		return
-	if not _l1["ok"]:
-		ctl.fail(_l2["message"] if not _l2["message"].is_empty() else "Could not resend. Check your connection and try again.")
+	if not resend_ok(_l1):
+		if int(_l2["retryIn"]) > 0:
+			ctl.hold_resend(int(_l2["retryIn"]))
+		ctl.fail(resend_message(_l1))
 		return
 	TygaZenPendingLink.save(ctl.logging_in, ctl.claimed_email, ctl.claim_poll, ctl.sent_to)
-	ctl.sent_magic_link()
+	_poll_until = Time.get_ticks_msec() + 15 * 60 * 1000
+	ctl.resent()
+
+static func resend_ok(_l0: Dictionary) -> bool:
+	return bool(_l0.get("ok", false)) and not (_l0.get("data") is Dictionary and _l0["data"].get("ok", true) == false)
+
+static func resend_message(_l0: Dictionary) -> String:
+	var _l1 := TygaZenGameCenterClient.refusal(_l0)
+	if not str(_l1["message"]).is_empty():
+		return _l1["message"]
+	if int(_l1["retryIn"]) > 0:
+		return "A link just went out. Try again in " + str(_l1["retryIn"]) + "s."
+	return "The game center is not answering. Try again in a minute." if str(_l0.get("error", "")) == TygaZenGameCenterClient.NOT_LIVE \
+		else "Could not resend. Check your connection and try again."
+
+static func resend_log_line(_l0: Dictionary, _l1: bool) -> String:
+	var _l2 := TygaZenGameCenterClient.refusal(_l0)
+	var _l3 := int(_l0.get("status", 0))
+	var _l4 := "ok" if resend_ok(_l0) else (str(_l2["reason"]) if not str(_l2["reason"]).is_empty()
+		else ("retry_in_" + str(_l2["retryIn"]) if int(_l2["retryIn"]) > 0 else ("transport" if _l3 == 0 else "refused")))
+	return "[Tygazen] resend: " + str(_l3) + " " + _l4 + (" (log in)" if _l1 else " (join)")
 
 func _add_check(_l0: Control, _l1: float) -> void:
 	if not ctl.check_loaded:
@@ -2258,41 +2389,41 @@ func _poll_claim() -> void:
 		return
 	_poll_running = true
 	var _l0: float = config.claim_poll_seconds if config != null else 2.0
-	var _l1 := Time.get_ticks_msec() + TygaZenPendingLink.seconds_left(15 * 60) * 1000
-	var _l2 := false
-	while not _closed and Time.get_ticks_msec() < _l1 and ctl.step == TygaZenWizardController.Step.INBOX:
+	_poll_until = Time.get_ticks_msec() + TygaZenPendingLink.seconds_left(15 * 60) * 1000
+	var _l1 := false
+	while not _closed and Time.get_ticks_msec() < _poll_until and ctl.step == TygaZenWizardController.Step.INBOX:
 		await get_tree().create_timer(_l0).timeout
 		if _closed or ctl.step != TygaZenWizardController.Step.INBOX:
 			break
-		var _l3: Dictionary = await client.claim_status(ctl.claim_poll)
+		var _l2: Dictionary = await client.claim_status(ctl.claim_poll)
 		if _closed:
 			break
-		if not _l3["ok"] and _l3["error"] in [TygaZenGameCenterClient.NOT_LIVE, TygaZenGameCenterClient.POLL_REQUIRED]:
-			if not _l2:
-				push_warning("[TygaZen] this game center does not answer a claim poll (needs 1.0.384); the link still works in a browser")
-				_l2 = true
+		if not _l2["ok"] and _l2["error"] in [TygaZenGameCenterClient.NOT_LIVE, TygaZenGameCenterClient.POLL_REQUIRED]:
+			if not _l1:
+				push_warning("[Tygazen] this game center does not answer a claim poll (needs 1.0.384); the link still works in a browser")
+				_l1 = true
 			_l0 = maxf(_l0, 10.0)
 			continue
-		var _l4: Dictionary = _l3["data"] if _l3["ok"] and _l3["data"] is Dictionary else {}
-		if str(_l4.get("status", "")) == "claimed" and _l4.get("player") is Dictionary:
-			var _l5 := TygaZenSession.PlayerRef.from_dict(_l4["player"])
-			if _l5.persona_key.is_empty():
-				_l5.persona_key = _l5.id
-			session.set_player(_l5)
-			session.keep_renew(str(_l4.get("renewSecret", "")) if _l4.get("renewSecret") != null else "")
-			var _l6 := str(_l4.get("code", "")) if _l4.get("code") != null else ""
-			if not _l6.is_empty():
-				sign_in_code.emit(_l5, _l6)
-			signed_in.emit(_l5)
-			face_changed.emit(_l5.handle)
+		var _l3: Dictionary = _l2["data"] if _l2["ok"] and _l2["data"] is Dictionary else {}
+		if str(_l3.get("status", "")) == "claimed" and _l3.get("player") is Dictionary:
+			var _l4 := TygaZenSession.PlayerRef.from_dict(_l3["player"])
+			if _l4.persona_key.is_empty():
+				_l4.persona_key = _l4.id
+			session.set_player(_l4)
+			session.keep_renew(str(_l3.get("renewSecret", "")) if _l3.get("renewSecret") != null else "")
+			var _l5 := str(_l3.get("code", "")) if _l3.get("code") != null else ""
+			if not _l5.is_empty():
+				sign_in_code.emit(_l4, _l5)
+			signed_in.emit(_l4)
+			face_changed.emit(_l4.handle)
 			TygaZenPendingLink.clear()
 			if ctl.logging_in:
 				_poll_running = false
-				_finish(_l5)
+				_finish(_l4)
 				return
 			ctl.claimed()
 			break
-		if str(_l4.get("status", "")) == "expired":
+		if str(_l3.get("status", "")) == "expired":
 			TygaZenPendingLink.clear()
 			ctl.fail("That link expired. Send a new one.")
 			break
@@ -2481,7 +2612,38 @@ func _grid_box(_l0: int, _l1: int) -> Dictionary:
 	_l9.add_theme_constant_override("v_separation", roundi(_l3))
 	_l8.add_child(_l9)
 	_grid_cells = _l9
+	_l5.set_meta(GRID_FILL_META, {"cols": _l0, "count": _l1, "cell": _l4, "pad": _l2, "gap": _l3})
+	_l5.resized.connect(_refill.bind(_l5))
 	return {"view": _l5, "content": _l9, "cell": _l4}
+
+const GRID_FILL_META := "tz_grid_fill"
+const CELL_FIT_META := "tz_cell_fit"
+
+func _refill(_l0: ScrollContainer) -> void:
+	if not is_instance_valid(_l0) or not _l0.has_meta(GRID_FILL_META):
+		return
+	var _l1: Dictionary = _l0.get_meta(GRID_FILL_META)
+	var _l2 := _l0.size.x - 2.0 * float(_l1.pad)
+	if _l2 <= 0.0:
+		return
+	var _l3: int = _l1.cols
+	var _l4 := floorf((_l2 - _l3 * float(_l1.gap)) / _l3)
+	if _l4 <= 0.0 or absf(_l4 - float(_l1.cell)) < 0.5:
+		return
+	_l1.cell = _l4
+	_l0.set_meta(GRID_FILL_META, _l1)
+	var _l5 := _l0.get_node_or_null("Centre/Cells") as GridContainer
+	if _l5 == null:
+		return
+	var _l6 := _l4
+	for _l7 in _l5.get_children():
+		if _l7.has_meta(CELL_FIT_META):
+			_l6 = (_l7.get_meta(CELL_FIT_META) as Callable).call(_l4)
+		else:
+			(_l7 as Control).custom_minimum_size = Vector2(_l4, _l4)
+	var _l8 := ceili(int(_l1.count) / float(maxi(1, _l3)))
+	FX.max_main(_l0, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
+	FX.pref_main(_l0, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
 
 func _cell_radius() -> float:
 	return S2 if theme.panel_radius > 0 else 0.0
@@ -2540,7 +2702,9 @@ func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	_l3.add_theme_font_size_override("font_size", _rs(TR.CAPTION))
 	_l3.add_theme_font_override("font", _font(theme.body, true, 0.0 if _compact and _chip_pad < S2 else 0.5))
 	for _l4 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		_l3.add_theme_color_override(_l4, theme.accent_ink if _l1 else theme.ink)
+		_l3.add_theme_color_override(_l4, theme.pill_label(true)[0] if _l1 else theme.ink)
+	if _l1:
+		TygaZenCandyButton.button_outline(_l3, theme.pill_label(true)[1])
 	var _l5 := _flat(theme.accent if _l1 else theme.field, S2 if theme.panel_radius > 0 else 0.0)
 	_l5.set_border_width_all(2 if _l1 else 1)
 	if _l1:
