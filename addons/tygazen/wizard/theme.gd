@@ -92,6 +92,13 @@ const ROLE_SIZES := [
 static func default_theme() -> TygaZenTheme:
 	return TygaZenTheme.new()
 
+func clone() -> TygaZenTheme:
+	var _l0: TygaZenTheme = duplicate(false)
+	for _l1 in get_property_list():
+		if int(_l1["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
+			_l0.set(_l1["name"], get(_l1["name"]))
+	return _l0
+
 func word(_l0: String) -> String:
 	if not words.is_valid():
 		return _l0
@@ -155,10 +162,7 @@ static func _worst(_l0: Color, _l1: Array) -> float:
 	return _l2
 
 func legible() -> TygaZenTheme:
-	var _l0: TygaZenTheme = duplicate(false)
-	for _l1 in get_property_list():
-		if int(_l1["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE:
-			_l0.set(_l1["name"], get(_l1["name"]))
+	var _l0 := clone()
 	_l0.ink = readable(ink, 4.5, [panel, field])
 	_l0.heading = readable(heading, 4.5, [panel, field])
 	_l0.muted = readable(muted, 4.5, [panel, field])
@@ -169,12 +173,12 @@ func legible() -> TygaZenTheme:
 	_l0.field_error = readable(field_error, 4.5, [panel])
 	_l0.you_row = you_row_fill()
 	_l0.you_row_ink = you_row_text()
-	var _l2 := pill_ink(button_ink if button_ink.a > 0.0 else accent_ink, accent)
-	_l0.accent_pill_ink = _l2[0]
-	_l0.accent_pill_outline = _l2[1]
-	var _l3 := pill_ink(button_ink if button_ink.a > 0.0 else secondary_ink, secondary)
-	_l0.secondary_pill_ink = _l3[0]
-	_l0.secondary_pill_outline = _l3[1]
+	var _l1 := pill_ink(button_ink if button_ink.a > 0.0 else accent_ink, accent)
+	_l0.accent_pill_ink = _l1[0]
+	_l0.accent_pill_outline = _l1[1]
+	var _l2 := pill_ink(button_ink if button_ink.a > 0.0 else secondary_ink, secondary)
+	_l0.secondary_pill_ink = _l2[0]
+	_l0.secondary_pill_outline = _l2[1]
 	_l0._pills_set = true
 	return _l0
 

@@ -1,12 +1,13 @@
 extends Node
 
-const VERSION := "0.31.0"
+const VERSION := "0.32.1"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
 var Client: TygaZenGameCenterClient
 var Style: TygaZenTheme
 var ThemeSet := false
+var _look := TygaZenTitleLook.new()
 var _listener: TygaZenHandoffListener
 var Session: SessionApi
 var Events: EventsApi
@@ -74,6 +75,7 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 	Client = TygaZenGameCenterClient.new(_l0, self)
 	Style = _l1 if _l1 != null else TygaZenTheme.default_theme()
 	ThemeSet = _l1 != null
+	_look.forget()
 	if _l2.is_valid():
 		_player_token = _l2
 	if _player_token.is_valid():
@@ -89,6 +91,21 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 		if not _clips.start(_l0, _player_token):
 			_clips.queue_free()
 			_clips = null
+
+func ScreenTheme() -> TygaZenTheme:
+	return _look.resolve(Style if Style != null else TygaZenTheme.default_theme(), ThemeSet)
+
+func TitleThemed() -> bool:
+	return not ThemeSet and _look.served() != null and _look.served().has_chrome()
+
+func ServedTheme() -> TygaZenTitleTheme:
+	return _look.served()
+
+func RegisterFont(_l0: String, _l1: Font) -> void:
+	_look.register(_l0, _l1)
+
+func register_font(_l0: String, _l1: Font) -> void:
+	RegisterFont(_l0, _l1)
 
 func _forget_member_on_device(_l0 = null) -> void:
 	TygaZenWizardScreen.clear_my_face()
@@ -321,7 +338,7 @@ class SignupApi:
 		_z = _l0
 	func Show(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
-		var _l1 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		var _l1 := TygaZenWizardScreen.open(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0)
 		_wire(_l1)
 		return _l1
 	func Edit(_l0: Callable = Callable()) -> TygaZenWizardScreen:
@@ -331,7 +348,7 @@ class SignupApi:
 		if _l1 == null and p != null and not str(p.handle).is_empty():
 			_edit_from_hub(p, _l0)
 			return null
-		var _l2 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		var _l2 := TygaZenWizardScreen.open(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0, _l1)
 		_wire(_l2)
 		return _l2
 	func _edit_from_hub(p, _l0: Callable) -> void:
@@ -342,18 +359,18 @@ class SignupApi:
 			if _l0.is_valid():
 				_l0.call(null)
 			return
-		var _l2 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		var _l2 := TygaZenWizardScreen.open(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0, _l1)
 		_wire(_l2)
 	func PasteCode(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
-		var _l1 := TygaZenWizardScreen.open(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		var _l1 := TygaZenWizardScreen.open(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0)
 		_l1.handoff = _z.Session.Handoff
 		_l1.ctl.start_code()
 		_wire(_l1)
 		return _l1
 	func ShowLogin(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
-		var _l1 := TygaZenWizardScreen.open_login(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0)
+		var _l1 := TygaZenWizardScreen.open_login(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0)
 		_wire(_l1)
 		return _l1
 	func Pending() -> bool:
@@ -370,7 +387,7 @@ class SignupApi:
 		var _l1: Variant = TygaZenPendingLink.read()
 		if _l1 == null:
 			return Show(_l0)
-		var _l2 := TygaZenWizardScreen.open_resume(_z, _z.Style, _z.Client, _z.Config, _z._session, _l0, _l1)
+		var _l2 := TygaZenWizardScreen.open_resume(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0, _l1)
 		_wire(_l2)
 		return _l2
 	func _wire(_l0: TygaZenWizardScreen) -> void:
@@ -1125,6 +1142,8 @@ class WishlistApi:
 		return await _w().tree(_l0, _l1)
 	func Me(_l0: String) -> Dictionary:
 		return await _w().me(_l0)
+	static func Theme(_l0: Variant) -> TygaZenTitleTheme:
+		return TygaZenTitleTheme.from_body(_l0)
 	func Show(_l0: Dictionary = {}, _l1: Callable = Callable()) -> TygaZenWishlistTree:
 		return TygaZenWishlistTree.show_tree(_z, _l0, _l1)
 
@@ -1173,7 +1192,12 @@ class FoundersApi:
 	static func Failed(v: Variant) -> bool:
 		return TygaZenFoundersClient.failed(v)
 	func Wall(_l0: Dictionary = {}) -> Dictionary:
-		return await TygaZenFoundersClient.new(_z.Client).wall(_l0)
+		var _l1: Dictionary = await TygaZenFoundersClient.new(_z.Client).wall(_l0)
+		if _l1.get("ok") == true and _l1.get("data") is Dictionary and _l1["data"].get("success") == true:
+			_z._look.remember(TygaZenTitleTheme.from_body(_l1["data"]))
+		return _l1
+	static func Theme(_l0: Variant) -> TygaZenTitleTheme:
+		return TygaZenTitleTheme.from_body(_l0)
 	static func HasMore(_l0: Variant) -> bool:
 		return TygaZenFoundersClient.has_more(_l0)
 	func ShowWall(_l0: Dictionary = {}, _l1: Callable = Callable()) -> TygaZenFoundersWall:
@@ -1199,7 +1223,12 @@ class TitleApi:
 	func _init(_l0) -> void:
 		_z = _l0
 	func Config(_l0 := "", _l1 := "") -> Dictionary:
-		return await TygaZenTitleClient.new(_z.Client).config(_l0, _l1)
+		var _l2: Dictionary = await TygaZenTitleClient.new(_z.Client).config(_l0, _l1)
+		if _l2.get("ok") == true and _l2.get("data") is Dictionary:
+			_z._look.remember(TygaZenTitleTheme.from_body(_l2["data"]))
+		return _l2
+	static func Theme(_l0: Variant) -> TygaZenTitleTheme:
+		return TygaZenTitleTheme.from_body(_l0)
 	static func HasNotice(_l0: Variant) -> bool:
 		return TygaZenTitleClient.has_notice(_l0)
 	static func HasUpdate(_l0: Variant) -> bool:

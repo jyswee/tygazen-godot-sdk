@@ -212,6 +212,10 @@ func _frame(_l0: VBoxContainer, _l1: MarginContainer) -> VBoxContainer:
 	return _l14
 
 func _ready() -> void:
+	_build()
+	_load(true)
+
+func _build() -> void:
 	name = ROOT_NAME
 	_circle = Shader.new()
 	_circle.code = CIRCLE
@@ -262,7 +266,11 @@ func _ready() -> void:
 	resized.connect(_safe_bar)
 	_compose()
 	_width_changed()
-	_load(true)
+
+func _redraw() -> void:
+	_restart()
+	_build()
+	_skeleton()
 
 func _safe_bar() -> void:
 	if _bar == null:
@@ -409,7 +417,11 @@ func _close_cta_from_title() -> void:
 	var _l0 := _facade()
 	if _l0 == null or _l0.get("Client") == null:
 		return
-	var _l1: Dictionary = await TygaZenTitleClient.new(_l0.Client).config()
+	var _l1: Dictionary
+	if _l0.get("Title") != null:
+		_l1 = await _l0.Title.Config()
+	else:
+		_l1 = await TygaZenTitleClient.new(_l0.Client).config()
 	if not is_instance_valid(self) or not _l1["ok"] or not (_l1["data"] is Dictionary):
 		return
 	var _l2: Dictionary = _l1["data"]
@@ -567,6 +579,8 @@ func _load(_l0: bool) -> void:
 	loading = false
 	more_button.disabled = false
 	var _l4: Variant = _l3.get("data")
+	if _l0 and _l3["ok"] and _l4 is Dictionary and _l4.get("success") == true and _take_look(_l4):
+		_redraw()
 	if _l3["ok"] and _l4 is Dictionary and _l4.get("success") == true and _served_copy == null \
 			and not TygaZenTitleCopy.served_map(_l4.get("copy"), TygaZenTitleCopy.FOUNDERS_KEYS, false).is_empty():
 		_served_copy = _l4["copy"]
@@ -692,7 +706,7 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	var _l15 := HBoxContainer.new()
 	_l15.alignment = BoxContainer.ALIGNMENT_CENTER
 	_l15.add_theme_constant_override("separation", 4)
-	_l15.add_child(TygaZenFounderBadge.control(_l0.get("tier"), 20.0))
+	_l15.add_child(_badge_for(_l0.get("tier")))
 	var _l16 := text(words().line("recruiter") if _l0.get("tier") == "recruiter" else words().line("one"), 12, _l2, true)
 	_l16.add_to_group(TIER_CLASS)
 	_l4.set_meta("tier", _l16)
@@ -706,6 +720,15 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	_l18.add_child(_l17)
 	_l4.add_child(_l18)
 	return _l4
+
+func _badge_for(_l0: Variant) -> Control:
+	var _l1 := _facade()
+	var _l2 := _title_look()
+	var _l3: Dictionary = _l2.served().badge if _l2 != null and _l2.served() != null and _l1.get("ThemeSet") != true else {}
+	if _l3.is_empty():
+		return TygaZenFounderBadge.control(_l0, 20.0)
+	return TygaZenFounderBadge.control(_l0, 20.0, "", _l3.get("fill", TygaZenFounderBadge.FILL),
+		_l3.get("rim", TygaZenFounderBadge.RIM), _l3.get("ink", TygaZenFounderBadge.INK))
 
 func _avatar(_l0: String, _l1: TextureRect) -> void:
 	var _l2 := HTTPRequest.new()

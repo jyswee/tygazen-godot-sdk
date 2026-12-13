@@ -27,8 +27,9 @@ func _facade() -> Node:
 	return _l0.root.get_node_or_null("TygaZen") if _l0 != null else null
 
 func _enter_tree() -> void:
-	var _l0 := _facade()
-	style = _l0.Style if _l0 != null and _l0.get("Style") != null else TygaZenTheme.default_theme()
+	style = _screen_theme()
+	var _l0 := _title_look()
+	look_key = _l0.key() if _l0 != null else ""
 	if full_screen:
 		mouse_filter = Control.MOUSE_FILTER_STOP
 		get_viewport().size_changed.connect(_fit)
@@ -38,6 +39,12 @@ func _enter_tree() -> void:
 	var _l1 := get_viewport().get_visible_rect().size
 	tier = tier_now(_l1) if _device_points() else \
 		TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), DisplayServer.screen_get_dpi(), OS.has_feature("mobile"))
+
+func _screen_theme() -> TygaZenTheme:
+	var _l0 := _facade()
+	if _l0 != null and _l0.has_method("ScreenTheme"):
+		return _l0.ScreenTheme()
+	return _l0.Style if _l0 != null and _l0.get("Style") != null else TygaZenTheme.default_theme()
 
 func _device_points() -> bool:
 	return false
@@ -123,8 +130,49 @@ func _palette_defaults() -> Dictionary:
 func themed() -> bool:
 	if _themed_now == null:
 		var _l0 := _facade()
-		_themed_now = _l0 != null and _l0.get("ThemeSet") == true and palette_is_default(opts.get("colors"), _palette_defaults())
+		_themed_now = _l0 != null and (_l0.get("ThemeSet") == true or (_l0.has_method("TitleThemed") and _l0.TitleThemed())) \
+			and palette_is_default(opts.get("colors"), _palette_defaults())
 	return _themed_now
+
+var look_key := ""
+
+func _title_look() -> TygaZenTitleLook:
+	var _l0 := _facade()
+	return _l0.get("_look") if _l0 != null and _l0.get("_look") is TygaZenTitleLook else null
+
+func served_look() -> TygaZenTitleTheme:
+	var _l0 := _facade()
+	var _l1 := _title_look()
+	if _l1 == null or _l0.get("ThemeSet") == true or not palette_is_default(opts.get("colors"), _palette_defaults()):
+		return null
+	return _l1.served()
+
+func _take_look(_l0: Dictionary) -> bool:
+	var _l1 := _title_look()
+	if _l1 == null:
+		return false
+	_l1.remember(TygaZenTitleTheme.from_body(_l0))
+	return _facade().get("ThemeSet") != true and _l1.key() != look_key
+
+func _restart() -> void:
+	for _l0 in get_signal_list():
+		for _l1 in get_signal_connection_list(_l0["name"]):
+			var _l2: Callable = _l1["callable"]
+			if _l2.get_object() == self:
+				disconnect(_l0["name"], _l2)
+	for _l3 in get_children():
+		remove_child(_l3)
+		_l3.queue_free()
+	var _l4: Object = get_script().new()
+	var _l5 := ["z", "opts", "full_screen", "on_close", "_layer", "_fit_size", "tier"]
+	for _l6 in get_property_list():
+		var _l7: String = _l6["name"]
+		if int(_l6["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and _l7 not in _l5:
+			set(_l7, _l4.get(_l7))
+	_l4.free()
+	style = _screen_theme()
+	var _l8 := _title_look()
+	look_key = _l8.key() if _l8 != null else ""
 
 static func palette_is_default(_l0: Variant, _l1: Dictionary) -> bool:
 	if not (_l0 is Dictionary):

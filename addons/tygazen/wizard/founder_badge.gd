@@ -40,23 +40,23 @@ static func texture(_l0: Variant, _l1 := 64, _l2 := FILL, _l3 := RIM, _l4 := INK
 	_cache[_l5] = _l18
 	return _l18
 
-static func control(_l0: Variant, _l1 := 18.0, _l2 := "") -> Control:
-	var _l3 := TextureRect.new()
-	_l3.name = NAME
-	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l3.custom_minimum_size = Vector2(_l1, _l1)
-	_l3.size = Vector2(_l1, _l1)
-	_l3.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_l3.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_l3.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	_l3.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+static func control(_l0: Variant, _l1 := 18.0, _l2 := "", _l3 := FILL, _l4 := RIM, _l5 := INK) -> Control:
+	var _l6 := TextureRect.new()
+	_l6.name = NAME
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l6.custom_minimum_size = Vector2(_l1, _l1)
+	_l6.size = Vector2(_l1, _l1)
+	_l6.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l6.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_l6.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_l6.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if not draws(_l0):
-		_l3.visible = false
-		return _l3
-	_l3.texture = texture(_l0, ceili(_l1 * 3.0))
+		_l6.visible = false
+		return _l6
+	_l6.texture = texture(_l0, ceili(_l1 * 3.0), _l3, _l4, _l5)
 	if not _l2.is_empty():
-		_l3.tooltip_text = _l2
-	return _l3
+		_l6.tooltip_text = _l2
+	return _l6
 
 static func _sample(_l0: String, _l1: float, _l2: float, _l3: Color, _l4: Color, _l5: Color) -> Color:
 	var _l6 := sqrt((_l1 - 12.0) * (_l1 - 12.0) + (_l2 - 12.0) * (_l2 - 12.0))
