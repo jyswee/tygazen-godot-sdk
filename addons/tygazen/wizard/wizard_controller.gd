@@ -43,7 +43,7 @@ var dob_month := ""
 var dob_year := ""
 var error := ""
 var notice := ""
-const RESENT_NOTICE := "Link sent again. Check your inbox and spam."
+const RESENT_NOTICE := "We sent a new link and code. Earlier ones no longer work. Check spam if you don't see it."
 var code := ""
 var via_code := false
 var claimed_email := ""
@@ -317,6 +317,7 @@ func resume_inbox(_l0: bool, _l1: String, _l2: String, _l3: String) -> void:
 	claim_poll = _l2
 	sent_to = _l3
 	error = ""
+	reset_code()
 	step = Step.INBOX
 	_touch()
 
@@ -347,6 +348,7 @@ func hold_resend(_l0: int) -> void:
 func _sent(_l0: String) -> void:
 	error = ""
 	notice = _l0
+	reset_code()
 	resend_after_msec = Time.get_ticks_msec() + RESEND_COOLDOWN_SECONDS * 1000
 	step = Step.INBOX
 	_touch()
@@ -354,7 +356,174 @@ func _sent(_l0: String) -> void:
 func different_email() -> void:
 	resend_pass = ""
 	notice = ""
+	reset_code()
 	step = Step.LOGIN if logging_in else Step.CLAIM
+	_touch()
+
+enum CodeState { IDLE, SENDING, WRONG, EXPIRED, TOO_MANY_TRIES, RATE_LIMITED, TWO_FACTOR, AGE_TO_CONFIRM, SUSPENDED,
+	TITLE_MISMATCH, OFFLINE, NOT_LIVE }
+enum CodeOutcome { CLAIMED, STAY, DEAD, HANDLE_TAKEN }
+const CODE_LENGTH := 6
+var typed_code := ""
+var code_status: int = CodeState.IDLE
+var code_tries_left := -1
+var code_retry_in := 0
+var _code_retry_after_msec := 0
+
+const CODE_HELPER := "6 digits, from the email."
+const CODE_WRONG_LINE := "That code is not right. Check the email and try again."
+const CODE_EXPIRED_LINE := "That code has run out. Send a new one."
+const CODE_TOO_MANY_LINE := "Too many tries for this code. Send a new one."
+const CODE_TWO_FACTOR_LINE := "This account uses two-step sign-in. Open the link in the email instead."
+const CODE_AGE_LINE := "Confirm your age first. Open the link in the email instead."
+const CODE_OFFLINE_LINE := "Could not reach the server. Check the connection and try again."
+const CODE_SUSPENDED_LINE := "This account has been suspended. Contact support if you think this is a mistake."
+const CODE_TITLE_MISMATCH_LINE := "This code is for a sign-in started in another game. Go back and sign in again here."
+const CODE_NOT_LIVE_LINE := "The game center is not answering. Try again in a minute."
+const HANDLE_TAKEN_AWAY := "Someone took that handle while you were away. Pick another and claim again."
+
+func code_offered() -> bool:
+	return TygaZenGameCenterClient.is_poll_token(claim_poll.strip_edges().to_lower())
+
+static func code_digits(_l0: String) -> String:
+	var _l1 := ""
+	for _l2 in _l0:
+		if _l2 >= "0" and _l2 <= "9":
+			_l1 += _l2
+			if _l1.length() == CODE_LENGTH:
+				break
+	return _l1
+
+func type_code(_l0: String) -> bool:
+	var _l1 := typed_code
+	typed_code = code_digits(_l0)
+	if typed_code != _l1 and typed_code.length() > 0 and code_status in [CodeState.WRONG, CodeState.OFFLINE, CodeState.NOT_LIVE]:
+		code_status = CodeState.IDLE
+	return typed_code.length() == CODE_LENGTH
+
+func code_boxes_enabled() -> bool:
+	return code_status != CodeState.TOO_MANY_TRIES and code_status != CodeState.EXPIRED
+
+func code_sending() -> bool:
+	return code_status == CodeState.SENDING
+
+func code_wait_seconds() -> int:
+	if code_status != CodeState.RATE_LIMITED:
+		return 0
+	return maxi(0, int(ceil((_code_retry_after_msec - Time.get_ticks_msec()) / 1000.0)))
+
+func can_submit_code() -> bool:
+	return code_offered() and typed_code.length() == CODE_LENGTH and code_status != CodeState.SENDING \
+		and code_boxes_enabled() and code_wait_seconds() == 0
+
+func code_sent() -> void:
+	code_status = CodeState.SENDING
+
+func reset_code() -> void:
+	typed_code = ""
+	code_status = CodeState.IDLE
+	code_tries_left = -1
+	code_retry_in = 0
+	_code_retry_after_msec = 0
+
+func code_answered(_l0: int, _l1: String, _l2: int, _l3: int, _l4: bool) -> int:
+	if _l0 >= 200 and _l0 < 300:
+		code_status = CodeState.IDLE
+		return CodeOutcome.CLAIMED
+	match _l1:
+		"wrong_code":
+			typed_code = ""
+			code_tries_left = _l2
+			if _l2 <= 0:
+				code_status = CodeState.TOO_MANY_TRIES
+				return CodeOutcome.DEAD
+			code_status = CodeState.WRONG
+			return CodeOutcome.STAY
+		"code_format":
+			typed_code = ""
+			code_tries_left = -1
+			code_status = CodeState.WRONG
+			return CodeOutcome.STAY
+		"too_many_tries":
+			typed_code = ""
+			code_status = CodeState.TOO_MANY_TRIES
+			return CodeOutcome.DEAD
+		"code_expired", "poll_required":
+			typed_code = ""
+			code_status = CodeState.EXPIRED
+			return CodeOutcome.DEAD
+		"rate_limited":
+			code_retry_in = maxi(0, _l3)
+			_code_retry_after_msec = Time.get_ticks_msec() + code_retry_in * 1000
+			code_status = CodeState.RATE_LIMITED
+			return CodeOutcome.STAY
+		"two_factor_required":
+			code_status = CodeState.TWO_FACTOR
+			return CodeOutcome.STAY
+		"age_confirmation_required":
+			code_status = CodeState.AGE_TO_CONFIRM
+			return CodeOutcome.STAY
+		"account_suspended":
+			code_status = CodeState.SUSPENDED
+			return CodeOutcome.STAY
+		"title_mismatch":
+			code_status = CodeState.TITLE_MISMATCH
+			return CodeOutcome.STAY
+		"handle_taken":
+			code_status = CodeState.IDLE
+			typed_code = ""
+			return CodeOutcome.HANDLE_TAKEN
+	if _l0 == 410:
+		typed_code = ""
+		code_status = CodeState.EXPIRED
+		return CodeOutcome.DEAD
+	if _l0 == 409:
+		code_status = CodeState.IDLE
+		typed_code = ""
+		return CodeOutcome.HANDLE_TAKEN
+	code_status = CodeState.NOT_LIVE if _l4 else CodeState.OFFLINE
+	return CodeOutcome.STAY
+
+static func code_wait_line(_l0: int) -> String:
+	if _l0 <= 0:
+		return "Too many tries. Wait a few minutes, then try again."
+	var _l1 := maxi(1, int(ceil(_l0 / 60.0)))
+	return "Too many tries. Wait " + str(_l1) + (" minute" if _l1 == 1 else " minutes") + ", then try again."
+
+func code_line() -> String:
+	match code_status:
+		CodeState.WRONG:
+			return CODE_WRONG_LINE + ((" " + str(code_tries_left) + (" try left." if code_tries_left == 1 else " tries left."))
+				if code_tries_left > 0 and code_tries_left <= 2 else "")
+		CodeState.EXPIRED:
+			return CODE_EXPIRED_LINE
+		CodeState.TOO_MANY_TRIES:
+			return CODE_TOO_MANY_LINE
+		CodeState.RATE_LIMITED:
+			return code_wait_line(code_retry_in)
+		CodeState.TWO_FACTOR:
+			return CODE_TWO_FACTOR_LINE
+		CodeState.AGE_TO_CONFIRM:
+			return CODE_AGE_LINE
+		CodeState.SUSPENDED:
+			return CODE_SUSPENDED_LINE
+		CodeState.TITLE_MISMATCH:
+			return CODE_TITLE_MISMATCH_LINE
+		CodeState.OFFLINE:
+			return CODE_OFFLINE_LINE
+		CodeState.NOT_LIVE:
+			return CODE_NOT_LIVE_LINE
+	return CODE_HELPER
+
+func code_line_is_error() -> bool:
+	return code_status != CodeState.IDLE and code_status != CodeState.SENDING
+
+func handle_taken_while_away(_l0: String) -> void:
+	reset_code()
+	notice = ""
+	resend_pass = ""
+	error = HANDLE_TAKEN_AWAY if _l0.is_empty() else _l0
+	step = Step.HANDLE
 	_touch()
 
 func claimed(_l0 := false) -> void:

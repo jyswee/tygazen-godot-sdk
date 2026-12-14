@@ -158,6 +158,16 @@ var submit_button: Button
 var close_button: Button
 var recentre_button: Button
 var hint_label: Label
+var keyboard := TygaZenSoftKeyboard.new()
+var _kb_inset := 0.0
+var _kb_keep := 0
+var _kb_thaw := 0
+var _frozen_free: Variant = null
+var _kb_made_way: Array = []
+var _kb_took_press := false
+var _kb_swallow := false
+var _back_frame := -1
+var _plant_row: Control
 
 var ROOT: TreeNode
 var selected: TreeNode
@@ -410,6 +420,7 @@ func _saucer_on() -> bool:
 
 func _ready() -> void:
 	_build()
+	_ready_keyboard()
 	_boot()
 
 func _build() -> void:
@@ -531,6 +542,9 @@ func _on_screen() -> bool:
 
 func _notification(_l0: int) -> void:
 	match _l0:
+		NOTIFICATION_WM_GO_BACK_REQUEST:
+			if full_screen and field != null and is_visible_in_tree():
+				system_back()
 		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED:
 			_away = true
 			_ambient_check()
@@ -717,11 +731,16 @@ func _compose_panel() -> void:
 	plant_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l3.add_child(plant_label)
 	capture.add_child(_l3)
+	_plant_row = _l3
 	var _l4 := gap(_gap("plant_fields"))
 	capture.add_child(_l4)
 	handle_field = _line_edit(HANDLE_NAME, "")
 	handle_field.max_length = 24
 	email_field = _line_edit(EMAIL_NAME, "")
+	keyboard.field(handle_field, func() -> void:
+		if _looks_like_email(email_field.text.strip_edges()):
+			_submit())
+	keyboard.field(email_field, _submit)
 	if not _l1:
 		capture.add_child(handle_field)
 		var _l5 := gap(_gap("field_field"))
@@ -774,6 +793,7 @@ func _compose_panel() -> void:
 	share_field = _line_edit("tz-wishlist-share", "")
 	share_field.editable = false
 	share_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	keyboard.field(share_field)
 	_l8.add_child(share_field)
 	var _l9 := pill(words().line("copy"), C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
 	copy_button = _l9
@@ -966,7 +986,9 @@ func _place_panels() -> void:
 	panel.size = Vector2(_l9, 0)
 	var _l10 := panel.get_combined_minimum_size().y
 	panel.size = Vector2(_l9, _l10)
-	panel.position = Vector2(_l0 - _l2 - _l9, _l1 - _l2 - _l10)
+	var k := _keyboard_room()
+	panel.position = Vector2(_l0 - _l2 - _l9, _l1 - _l2 - _l10 - k)
+	_make_way_above(k)
 	_place_crumbs()
 	_place_detail(_l7)
 	_place_recentre()
@@ -1247,6 +1269,8 @@ func _focus_on() -> bool:
 	return not _l0.is_empty() and _l0[0] == selected and selected != ROOT
 
 func free_rect() -> Rect2:
+	if _frozen_free is Rect2:
+		return _frozen_free
 	var _l0 := _gap("edge")
 	var _l1 := (goal.position.y + goal.size.y if goal.size.y > 0.0 else 0.0) + _l0
 	if hint_label.visible:
@@ -1984,6 +2008,16 @@ func _zoom_at(at: Vector2, _l0: float) -> void:
 	wake()
 
 func _input_on_field(_l0: InputEvent) -> void:
+	if (_l0 is InputEventMouseButton and _l0.button_index == MOUSE_BUTTON_LEFT) or _l0 is InputEventScreenTouch:
+		if _l0.is_pressed() and _kb_took_press:
+			_kb_took_press = false
+			_kb_swallow = true
+			field.accept_event()
+			return
+		if not _l0.is_pressed() and _kb_swallow:
+			_kb_swallow = false
+			field.accept_event()
+			return
 	if _l0 is InputEventMouseButton:
 		if _l0.button_index == MOUSE_BUTTON_WHEEL_UP and _l0.pressed:
 			_zoom_at(_l0.position, cam_z * 1.12)
@@ -2447,7 +2481,110 @@ func _dashboard(_l0: String) -> void:
 		if _l8 > 0 else "Your branch is empty: share your link to grow it."
 	_paint_goal(_l2.get("totals"))
 
+func keyboard_inset() -> float:
+	return _kb_inset if _kb_inset > 0.0 else 0.0
+
+func keyboard_up() -> bool:
+	return keyboard.up()
+
+func _ready_keyboard() -> void:
+	var t := get_tree()
+	if t != null and not t.process_frame.is_connected(_kb_tick):
+		t.process_frame.connect(_kb_tick)
+
+func _kb_tick() -> void:
+	if field == null or not is_inside_tree():
+		return
+	keyboard.tick()
+	var k := keyboard.inset_for(self)
+	if absf(k - _kb_inset) >= 0.5 or _kb_keep > 0 or (k <= 0.0 and _frozen_free != null):
+		wake()
+
+func _keyboard_room() -> float:
+	var k := keyboard.inset_for(self)
+	if absf(k - _kb_inset) >= 0.5:
+		if k > 0.0 and _frozen_free == null:
+			_frozen_free = free_rect()
+		_kb_inset = k
+		if k <= 0.0 and not _kb_made_way.is_empty():
+			for _l0 in _kb_made_way:
+				if is_instance_valid(_l0):
+					(_l0 as Control).visible = true
+			_kb_made_way.clear()
+			_set_collapsed(collapsed)
+		if k <= 0.0:
+			_kb_thaw = 30
+		_kb_keep = 8
+	if k <= 0.0 and _frozen_free is Rect2:
+		var _l1: Rect2 = _frozen_free
+		_frozen_free = null
+		var _l2 := free_rect()
+		_kb_thaw -= 1
+		if _key(_l2) != _key(_l1) and _kb_thaw > 0:
+			_frozen_free = _l1
+	return maxf(0.0, k)
+
+func _make_way_above(k: float) -> void:
+	if _kb_keep <= 0:
+		return
+	_kb_keep -= 1
+	if k <= 0.0:
+		return
+	var _l0 := _gap("edge")
+	if goal.visible and goal.position.x + goal.size.x > panel.position.x and goal.position.x < panel.position.x + panel.size.x:
+		_l0 = goal.position.y + goal.size.y + _gap("edge")
+	if panel.position.y >= _l0 - 0.5:
+		return
+	for _l1 in [_panel_note, kicker_label, _panel_lead, _plant_row, goal]:
+		if _l1 != null and (_l1 as Control).visible:
+			(_l1 as Control).visible = false
+			_kb_made_way.append(_l1)
+			if _l1 == _panel_note:
+				_panel_note_gap.visible = false
+				_kb_made_way.append(_panel_note_gap)
+			elif _l1 == _panel_lead:
+				_panel_lead_gap.visible = false
+				_kb_made_way.append(_panel_lead_gap)
+			_kb_keep = 8
+			wake()
+			return
+
+func _input(_l0: InputEvent) -> void:
+	if field == null or not is_visible_in_tree():
+		return
+	if (_l0 is InputEventMouseButton and _l0.button_index == MOUSE_BUTTON_LEFT) or _l0 is InputEventScreenTouch:
+		if _l0.is_pressed():
+			_kb_took_press = keyboard.press(_l0.position)
+		return
+	var _l1: bool = _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE) \
+		or (_l0 is InputEventJoypadButton and _l0.pressed and _l0.button_index == JOY_BUTTON_B)
+	if _l1 and (full_screen or keyboard.up()) and system_back():
+		get_viewport().set_input_as_handled()
+
+func system_back() -> bool:
+	var _l0 := Engine.get_process_frames()
+	if _l0 == _back_frame:
+		return true
+	_back_frame = _l0
+	if keyboard.dismiss():
+		return true
+	if detail != null and detail.visible:
+		close_detail()
+		return true
+	if _compact() and not collapsed:
+		_set_collapsed(true)
+		wake()
+		return true
+	if full_screen:
+		close()
+		return true
+	return false
+
 func _exit_tree() -> void:
+	keyboard.dismiss()
+	var t := get_tree()
+	if t != null and t.process_frame.is_connected(_kb_tick):
+		t.process_frame.disconnect(_kb_tick)
 	_unlink(ROOT)
 	ROOT = null
 	selected = null

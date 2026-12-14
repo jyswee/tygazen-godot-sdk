@@ -144,6 +144,16 @@ var _keep_frames := 0
 var _made_way: Array = []
 var _pinned: Array = []
 var handoff: Callable
+var claimed_by := ""
+var _poll_gen := 0
+var _code_field: LineEdit
+var _code_boxes: Array = []
+var _code_line: Label
+var _code_primary: TygaZenCandyButton
+var _send_again: Control
+var _code_focused := false
+var _code_req := false
+var _code_cancel := false
 
 static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable, edit: TygaZenPixelConfig = null) -> TygaZenWizardScreen:
@@ -488,6 +498,12 @@ func _rebuild() -> void:
 	_handle_field = null
 	_handle_hint = null
 	_handle_primary = null
+	_code_field = null
+	_code_line = null
+	_code_primary = null
+	_send_again = null
+	_code_focused = false
+	_code_boxes.clear()
 	_board_host = null
 	_board_most = 2
 	var _l0 := Vector2i(get_viewport().get_visible_rect().size)
@@ -1040,6 +1056,8 @@ func _apply_keyboard(_l0: bool) -> void:
 			if is_instance_valid(_l5):
 				(_l5 as Control).visible = true
 		_made_way.clear()
+	elif _code_field != null and is_instance_valid(_code_field) and _code_field.is_inside_tree():
+		_step_aside()
 	_pin_actions(_l2)
 	_size_kb_scroll()
 	_settle_frames = maxi(_settle_frames, 4)
@@ -1974,6 +1992,9 @@ func _build_login(_l0: Array) -> void:
 			_below_actions.append(_l7)
 
 func _build_inbox(_l0: Array) -> void:
+	if ctl.code_offered():
+		_build_inbox_code(_l0)
+		return
 	if ctl.logging_in:
 		var _l1 := _heading("Signing in", TR.HEADING)
 		_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -2011,6 +2032,321 @@ func _build_inbox(_l0: Array) -> void:
 		_poll_claim()
 	if not _ticking:
 		_tick()
+
+const CODE_FIELD_NAME := "tz-code"
+const CODE_ROW_NAME := "tz-code-row"
+const CODE_BOX_NAME := "tz-code-box"
+const CODE_BOX_META := &"tz_code_box"
+const CODE_LINE_NAME := "tz-code-line"
+const SEND_AGAIN_NAME := "tz-send-again"
+const OTHER_EMAIL_NAME := "tz-other-email"
+const CODE_LINKS_NAME := "tz-code-links"
+const SIGN_IN_LABEL := "Sign in"
+const SIGNING_IN_LABEL := "Signing in..."
+const KB_ASIDE_META := "tz_kb_aside"
+const INBOX_CODE_PREVIEW_SHARE := 0.22
+
+func code_field() -> LineEdit:
+	return _code_field if _code_field != null and is_instance_valid(_code_field) else null
+
+func _build_inbox_code(_l0: Array) -> void:
+	if ctl.logging_in:
+		var _l1 := _heading("Signing in", TR.HEADING)
+		_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l1.set_meta(PLAYER_META, true)
+		_l1.set_meta(KB_ASIDE_META, true)
+		_left.add_child(_l1)
+	else:
+		var _l2 := _preview(_preview_h(INBOX_CODE_PREVIEW_SHARE, 72.0))
+		_l2.set_meta(KB_ASIDE_META, true)
+		_left.add_child(_l2)
+		var _l3 := _handle_line()
+		_l3.set_meta(KB_ASIDE_META, true)
+		_left.add_child(_l3)
+	var _l4 := _text("We sent a link and a code to " + (ctl.email.strip_edges() if ctl.sent_to.is_empty() else ctl.sent_to) + ".",
+		TR.BODY, theme.ink, true)
+	_l4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margin_top(_l4, S1 if _compact else S3)
+	_left.add_child(_l4)
+	_left.add_child(_hint("Open the link on any device, or type the code here."))
+	_left.add_child(_label("Code", true))
+	_left.add_child(_code_row())
+	_code_line = _text("", TR.BODY, theme.muted)
+	_code_line.name = CODE_LINE_NAME
+	_code_line.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_code_line.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+	_code_line.custom_minimum_size.y = ceilf(2.0 * _rs(TR.BODY) * TygaZenTheme.line_height(TR.BODY))
+	FX.margin_top(_code_line, S1)
+	_left.add_child(_code_line)
+	if not ctl.notice.is_empty():
+		var _l5 := _hint(ctl.notice)
+		_l5.name = RESEND_STATUS_NAME
+		_left.add_child(_l5)
+	if ctl.resend_pass.is_empty():
+		_add_check(_left, _single_w() if _land else _inner_w())
+	_l0[0] = _button("Back", on_screen_back, false)
+	var _l6 := ctl.code_status == TygaZenWizardController.CodeState.EXPIRED
+	if _l6:
+		var _l7 := _button(_send_again_text(), resend_link, true)
+		if not ctl.can_resend() or _resending:
+			_l7.disable()
+		_send_again = _l7
+		_l0[1] = _l7
+	else:
+		_code_primary = _button(SIGNING_IN_LABEL if ctl.code_sending() else SIGN_IN_LABEL, submit_typed_code, true)
+		_l0[1] = _code_primary
+	var _l8 := HFlowContainer.new()
+	_l8.name = CODE_LINKS_NAME
+	_l8.alignment = FlowContainer.ALIGNMENT_CENTER
+	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l8.set_meta(KB_ASIDE_META, true)
+	if not _l6:
+		var _l9 := _link(_send_again_text(), resend_link)
+		_l9.name = SEND_AGAIN_NAME
+		FX.margin_top(_l9, 0)
+		_send_again = _l9
+		_l8.add_child(_l9)
+	var _l10 := _link("Use another email", ctl.different_email)
+	_l10.name = OTHER_EMAIL_NAME
+	FX.margin_top(_l10, 0)
+	_l8.add_child(_l10)
+	FX.margin_top(_l8, S2)
+	_below_actions.append(_l8)
+	_code_state()
+	if not _poll_running:
+		_poll_claim()
+	if not _ticking and (not ctl.can_resend() or ctl.code_wait_seconds() > 0):
+		_tick()
+
+func _send_again_text() -> String:
+	return "Sending..." if _resending else ("Send it again" if ctl.can_resend() else "Send it again in " + str(ctl.resend_wait_seconds()) + " s")
+
+func _step_aside() -> void:
+	if _card == null or not is_instance_valid(_card):
+		return
+	for _l0 in _card.find_children("*", "Control", true, false):
+		var _l1 := _l0 as Control
+		if _l1.has_meta(KB_ASIDE_META) and _l1.visible:
+			_l1.visible = false
+			_made_way.append(_l1)
+			_settle_frames = maxi(_settle_frames, 2)
+	for _l1 in _below_actions:
+		if is_instance_valid(_l1) and _l1.has_meta(KB_ASIDE_META) and _l1.visible:
+			_l1.visible = false
+			_made_way.append(_l1)
+
+func _code_row() -> Control:
+	_code_boxes.clear()
+	var _l0 := _right_w() if _compact else (_single_w() if _single else _inner_w())
+	var _l1 := S2
+	var _l2 := minf(48.0, floorf((_l0 - 5.0 * _l1) / 6.0))
+	if _l2 < MIN_HIT:
+		_l1 = S1
+		_l2 = minf(48.0, floorf((_l0 - 5.0 * _l1) / 6.0))
+	var _l3 := Control.new()
+	_l3.name = CODE_ROW_NAME
+	_l3.custom_minimum_size = Vector2(6.0 * _l2 + 5.0 * _l1, _l2)
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	FX.align(_l3, FX.Align.CENTER)
+	FX.margin_top(_l3, S1)
+	for _l4 in TygaZenWizardController.CODE_LENGTH:
+		var _l5 := Panel.new()
+		_l5.name = CODE_BOX_NAME
+		_l5.set_meta(CODE_BOX_META, CODE_BOX_NAME)
+		_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l5.position = Vector2(_l4 * (_l2 + _l1), 0)
+		_l5.size = Vector2(_l2, _l2)
+		var _l6 := _text("", TR.HEADING, theme.field_ink, true, false)
+		_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_l6.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_l5.add_child(_l6)
+		_l3.add_child(_l5)
+		_code_boxes.append([_l5, _l6])
+	var _l7 := LineEdit.new()
+	_l7.name = CODE_FIELD_NAME
+	_l7.text = ctl.typed_code
+	_l7.max_length = 24
+	_l7.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l7.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+	_l7.selecting_enabled = false
+	_l7.add_theme_constant_override("minimum_character_width", 0)
+	var _l8 := Color(0, 0, 0, 0)
+	for _l9 in ["normal", "focus", "read_only"]:
+		_l7.add_theme_stylebox_override(_l9, StyleBoxEmpty.new())
+	for _l10 in ["font_color", "font_uneditable_color", "font_placeholder_color", "font_selected_color", "caret_color",
+			"selection_color", "font_outline_color", "clear_button_color"]:
+		_l7.add_theme_color_override(_l10, _l8)
+	_l7.text_changed.connect(_on_code_typed)
+	_l7.focus_entered.connect(func() -> void:
+		_code_focused = true
+		_code_state())
+	_l7.focus_exited.connect(func() -> void:
+		_code_focused = false
+		_code_state())
+	keyboard.field(_l7, _code_done)
+	_l3.add_child(_l7)
+	_code_field = _l7
+	return _l3
+
+func _on_code_typed(_l0: String) -> void:
+	if _code_field == null or not is_instance_valid(_code_field):
+		return
+	var _l1 := false
+	if ctl.code_sending() or not ctl.code_boxes_enabled():
+		_l1 = false
+	else:
+		_l1 = ctl.type_code(_l0)
+	if _code_field.text != ctl.typed_code:
+		_code_field.text = ctl.typed_code
+	_code_field.caret_column = _code_field.text.length()
+	_code_state()
+	if _l1 and ctl.can_submit_code():
+		submit_typed_code.call_deferred()
+
+func _code_done() -> void:
+	if ctl.can_submit_code():
+		submit_typed_code()
+
+func _code_state() -> void:
+	if _code_field == null or not is_instance_valid(_code_field) or not _code_field.is_inside_tree():
+		return
+	var _l0 := ctl.code_boxes_enabled()
+	var _l1 := ctl.code_sending()
+	var _l2 := ctl.code_line_is_error()
+	if _code_field.editable != _l0:
+		_code_field.editable = _l0
+	_code_field.mouse_filter = Control.MOUSE_FILTER_STOP if _l0 else Control.MOUSE_FILTER_IGNORE
+	_code_field.focus_mode = Control.FOCUS_ALL if _l0 else Control.FOCUS_NONE
+	if _code_field.text != ctl.typed_code:
+		_code_field.text = ctl.typed_code
+		_code_field.caret_column = _code_field.text.length()
+	var _l3 := mini(ctl.typed_code.length(), TygaZenWizardController.CODE_LENGTH - 1)
+	for _l4 in _code_boxes.size():
+		var _l5: Panel = _code_boxes[_l4][0]
+		var _l6: Label = _code_boxes[_l4][1]
+		_l6.text = ctl.typed_code[_l4] if _l4 < ctl.typed_code.length() else ""
+		var _l7 := _code_focused and _l0 and not _l1 and _l4 == _l3
+		var _l8 := _flat(theme.field, _field_radius())
+		_l8.set_border_width_all(3 if _l2 or _l7 else 2)
+		_l8.border_color = theme.field_error if _l2 else (theme.accent if _l7 else theme.field_stroke)
+		_l5.add_theme_stylebox_override("panel", _l8)
+		_l5.modulate.a = 1.0 if _l0 else TygaZenCandyButton.DISABLED_OPACITY
+	if _code_line != null and is_instance_valid(_code_line):
+		_code_line.text = w(ctl.code_line())
+		_code_line.label_settings.font_color = theme.field_error if _l2 else theme.muted
+	if _code_primary != null and is_instance_valid(_code_primary):
+		var _l9 := w(SIGNING_IN_LABEL if _l1 else SIGN_IN_LABEL).to_upper()
+		if _code_primary._label.text != _l9:
+			_code_primary._label.text = _l9
+		var _l10 := ctl.can_submit_code() and not _l1
+		_code_primary.disabled = not _l10
+		if _code_primary.disabled_look == _l10:
+			_code_primary.set_disabled_look(not _l10)
+	if _send_again != null and is_instance_valid(_send_again):
+		var _l11 := ctl.can_resend() and not _resending
+		if _send_again is TygaZenCandyButton:
+			var _l12 := _send_again as TygaZenCandyButton
+			_l12._label.text = w(_send_again_text()).to_upper()
+			_l12.disabled = not _l11
+			_l12.set_disabled_look(not _l11)
+		else:
+			_set_link_text(_send_again as Button, _send_again_text())
+			(_send_again as Button).disabled = not _l11
+			_send_again.modulate.a = 1.0 if _l11 else TygaZenCandyButton.DISABLED_OPACITY
+
+func _set_link_text(_l0: Button, _l1: String) -> void:
+	for _l2 in _l0.get_children():
+		if _l2 is Label:
+			var _l3 := _l2 as Label
+			var t := w(_l1)
+			if _l3.text == t:
+				return
+			_l3.text = t
+			var _l4 := _l3.label_settings
+			_l0.custom_minimum_size.x = ceilf(_l4.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _l4.font_size).x) + 2.0 * S3
+			_l3.queue_redraw()
+			return
+
+func submit_typed_code() -> void:
+	if _closed or not ctl.can_submit_code() or not claimed_by.is_empty() or _code_req:
+		return
+	if client == null:
+		ctl.fail("TygaZen.Init was not called")
+		return
+	ctl.code_sent()
+	_code_cancel = false
+	_code_state()
+	_typed_code_flow(ctl.claim_poll, ctl.typed_code)
+
+func _typed_code_flow(_l0: String, _l1: String) -> void:
+	_code_req = true
+	var _l2: Dictionary = await client.sign_in_with_code(_l0, _l1, func() -> bool:
+		return _code_cancel or _closed or not claimed_by.is_empty() or ctl.step != TygaZenWizardController.Step.INBOX)
+	_code_req = false
+	if _closed or str(_l2.get("error", "")) == TygaZenGameCenterClient.CANCELLED or not claimed_by.is_empty() \
+			or ctl.step != TygaZenWizardController.Step.INBOX:
+		return
+	print(code_log_line(_l2, ctl.logging_in))
+	var _l3: Dictionary = _l2["data"] if _l2.get("data") is Dictionary else {}
+	if _l2["ok"] and _l3.get("ok", true) != false and str(_l3.get("status", "")) == "claimed" and _l3.get("player") is Dictionary:
+		_on_claimed(_l3, "code")
+		return
+	var _l4 := TygaZenGameCenterClient.refusal(_l2)
+	var _l5 := int(_l3.get("triesLeft", 0)) if _l3.get("triesLeft") != null else 0
+	var _l6 := ctl.code_answered(500 if _l2["ok"] else int(_l2.get("status", 0)), str(_l4["reason"]), _l5,
+		int(_l4["retryIn"]), str(_l2.get("error", "")) == TygaZenGameCenterClient.NOT_LIVE)
+	match _l6:
+		TygaZenWizardController.CodeOutcome.HANDLE_TAKEN:
+			_stop_poll()
+			TygaZenPendingLink.clear()
+			_refused_for = ctl.handle.strip_edges()
+			ctl.handle_taken_while_away(str(_l4["message"]))
+		TygaZenWizardController.CodeOutcome.DEAD:
+			_rebuild()
+		_:
+			_code_state()
+			if ctl.code_status == TygaZenWizardController.CodeState.WRONG and _code_field != null and is_instance_valid(_code_field) \
+					and not TygaZenSoftKeyboard.touch():
+				_code_field.grab_focus()
+			if ctl.code_wait_seconds() > 0 and not _ticking:
+				_tick()
+
+static func code_log_line(_l0: Dictionary, _l1: bool) -> String:
+	var _l2: Dictionary = _l0["data"] if _l0.get("data") is Dictionary else {}
+	var _l3 := int(_l0.get("status", 0))
+	var _l4 := str(_l2.get("reason", "")) if _l2.get("reason") != null else ""
+	var _l5: bool = bool(_l0.get("ok", false)) and _l2.get("ok", true) != false
+	return "[Tygazen] sign-in code: " + str(_l3) + " " + ("ok" if _l5 else (_l4 if not _l4.is_empty()
+		else ("transport" if _l3 == 0 else "refused"))) + (" (log in)" if _l1 else " (join)")
+
+func _stop_poll() -> void:
+	_poll_gen += 1
+	_poll_running = false
+
+func _on_claimed(_l0: Dictionary, _l1: String) -> void:
+	if not claimed_by.is_empty() or not (_l0.get("player") is Dictionary):
+		return
+	claimed_by = _l1
+	_code_cancel = true
+	_stop_poll()
+	keyboard.dismiss()
+	var _l2 := TygaZenSession.PlayerRef.from_dict(_l0["player"])
+	if _l2.persona_key.is_empty():
+		_l2.persona_key = _l2.id
+	session.keep_renew(str(_l0.get("renewSecret", "")) if _l0.get("renewSecret") != null else "")
+	session.set_player(_l2)
+	var _l3 := str(_l0.get("code", "")) if _l0.get("code") != null else ""
+	if not _l3.is_empty():
+		sign_in_code.emit(_l2, _l3)
+	signed_in.emit(_l2)
+	face_changed.emit(_l2.handle)
+	TygaZenPendingLink.clear()
+	if ctl.logging_in:
+		_finish(_l2)
+		return
+	ctl.claimed()
 
 func _build_code(_l0: Array) -> void:
 	_left.add_child(_preview(_preview_h(0.56, 96.0)))
@@ -2123,11 +2459,17 @@ func _build_done(_l0: Array) -> void:
 
 func _tick() -> void:
 	_ticking = true
-	while not _closed and ctl.step == TygaZenWizardController.Step.INBOX and not ctl.can_resend():
+	while not _closed and ctl.step == TygaZenWizardController.Step.INBOX and (not ctl.can_resend() or ctl.code_wait_seconds() > 0):
 		await get_tree().create_timer(1.0).timeout
-		if not _closed and ctl.step == TygaZenWizardController.Step.INBOX:
+		if _closed or ctl.step != TygaZenWizardController.Step.INBOX:
+			break
+		if code_field() != null and _code_field.is_inside_tree():
+			_code_state()
+		elif not ctl.can_resend():
 			_rebuild()
 	_ticking = false
+	if not _closed and ctl.step == TygaZenWizardController.Step.INBOX and code_field() != null:
+		_code_state()
 
 func _save_edit() -> void:
 	if _saving:
@@ -2585,49 +2927,36 @@ func _after_send(_l0: Dictionary) -> void:
 		ctl.clear_check()
 
 func _poll_claim() -> void:
-	if client == null:
+	if client == null or not claimed_by.is_empty():
 		return
 	_poll_running = true
-	var _l0: float = config.claim_poll_seconds if config != null else 2.0
+	var _l0 := _poll_gen
+	var _l1: float = config.claim_poll_seconds if config != null else 2.0
 	_poll_until = Time.get_ticks_msec() + TygaZenPendingLink.seconds_left(15 * 60) * 1000
-	var _l1 := false
-	while not _closed and Time.get_ticks_msec() < _poll_until and ctl.step == TygaZenWizardController.Step.INBOX:
-		await get_tree().create_timer(_l0).timeout
-		if _closed or ctl.step != TygaZenWizardController.Step.INBOX:
+	var _l2 := false
+	while not _closed and _l0 == _poll_gen and Time.get_ticks_msec() < _poll_until and ctl.step == TygaZenWizardController.Step.INBOX:
+		await get_tree().create_timer(_l1).timeout
+		if _closed or _l0 != _poll_gen or ctl.step != TygaZenWizardController.Step.INBOX:
 			break
-		var _l2: Dictionary = await client.claim_status(ctl.claim_poll)
-		if _closed:
-			break
-		if not _l2["ok"] and _l2["error"] in [TygaZenGameCenterClient.NOT_LIVE, TygaZenGameCenterClient.POLL_REQUIRED]:
-			if not _l1:
+		var _l3: Dictionary = await client.claim_status(ctl.claim_poll)
+		if _closed or _l0 != _poll_gen or not claimed_by.is_empty():
+			return
+		if not _l3["ok"] and _l3["error"] in [TygaZenGameCenterClient.NOT_LIVE, TygaZenGameCenterClient.POLL_REQUIRED]:
+			if not _l2:
 				push_warning("[Tygazen] this game center does not answer a claim poll (needs 1.0.384); the link still works in a browser")
-				_l1 = true
-			_l0 = maxf(_l0, 10.0)
+				_l2 = true
+			_l1 = maxf(_l1, 10.0)
 			continue
-		var _l3: Dictionary = _l2["data"] if _l2["ok"] and _l2["data"] is Dictionary else {}
-		if str(_l3.get("status", "")) == "claimed" and _l3.get("player") is Dictionary:
-			var _l4 := TygaZenSession.PlayerRef.from_dict(_l3["player"])
-			if _l4.persona_key.is_empty():
-				_l4.persona_key = _l4.id
-			session.keep_renew(str(_l3.get("renewSecret", "")) if _l3.get("renewSecret") != null else "")
-			session.set_player(_l4)
-			var _l5 := str(_l3.get("code", "")) if _l3.get("code") != null else ""
-			if not _l5.is_empty():
-				sign_in_code.emit(_l4, _l5)
-			signed_in.emit(_l4)
-			face_changed.emit(_l4.handle)
-			TygaZenPendingLink.clear()
-			if ctl.logging_in:
-				_poll_running = false
-				_finish(_l4)
-				return
-			ctl.claimed()
-			break
-		if str(_l3.get("status", "")) == "expired":
+		var _l4: Dictionary = _l3["data"] if _l3["ok"] and _l3["data"] is Dictionary else {}
+		if str(_l4.get("status", "")) == "claimed" and _l4.get("player") is Dictionary:
+			_on_claimed(_l4, "poll")
+			return
+		if str(_l4.get("status", "")) == "expired":
 			TygaZenPendingLink.clear()
 			ctl.fail("That link expired. Send a new one.")
 			break
-	_poll_running = false
+	if _l0 == _poll_gen:
+		_poll_running = false
 
 func play() -> void:
 	_finish(session.current())

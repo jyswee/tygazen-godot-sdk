@@ -39,7 +39,8 @@ const _METHOD_NAMES := {HTTPClient.METHOD_POST: "POST", HTTPClient.METHOD_PATCH:
 
 var last_text := ""
 
-func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStringArray = PackedStringArray()) -> Dictionary:
+func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStringArray = PackedStringArray(),
+		cancelled: Callable = Callable()) -> Dictionary:
 	if _host == null or not _host.is_inside_tree():
 		last_result = fail(TRANSPORT, "TygaZen is not in the scene tree")
 		return last_result
@@ -54,21 +55,39 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 		_l4.queue_free()
 		last_result = fail(TRANSPORT, "request not started: " + error_string(_l6))
 		return last_result
-	var _l7: Array = await _l4.request_completed
+	var _l7: Array = []
+	if cancelled.is_valid():
+		var _l8: Array = []
+		_l4.request_completed.connect(func(a: int, _l9: int, _l10: PackedStringArray, _l11: PackedByteArray) -> void: _l8.append([a, _l9, _l10, _l11]))
+		while _l8.is_empty():
+			if bool(cancelled.call()) or not is_instance_valid(_l4) or not _l4.is_inside_tree():
+				if is_instance_valid(_l4):
+					_l4.cancel_request()
+					_l4.queue_free()
+				last_result = fail(CANCELLED)
+				return last_result
+			await _l4.get_tree().process_frame
+		_l7 = _l8[0]
+		if bool(cancelled.call()):
+			_l4.queue_free()
+			last_result = fail(CANCELLED)
+			return last_result
+	else:
+		_l7 = await _l4.request_completed
 	_l4.queue_free()
-	var _l8: int = _l7[0]
-	var _l9: int = _l7[1]
-	var _l10: PackedByteArray = _l7[3]
-	var _l11: PackedStringArray = _l7[2]
-	if _l8 != HTTPRequest.RESULT_SUCCESS:
-		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l8), _l9)
-		last_result["headers"] = _l11
+	var _l12: int = _l7[0]
+	var _l13: int = _l7[1]
+	var _l14: PackedByteArray = _l7[3]
+	var _l15: PackedStringArray = _l7[2]
+	if _l12 != HTTPRequest.RESULT_SUCCESS:
+		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l12), _l13)
+		last_result["headers"] = _l15
 		return last_result
-	last_text = _l10.get_string_from_utf8()
-	last_result = envelope(_l9, last_text)
-	last_result["headers"] = _l11
+	last_text = _l14.get_string_from_utf8()
+	last_result = envelope(_l13, last_text)
+	last_result["headers"] = _l15
 	if not last_result["ok"] and config != null and config.clips_verbose_logging:
-		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l9, last_result["error"]])
+		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l13, last_result["error"]])
 	return last_result
 
 func _http_get(_l0: String) -> Dictionary:
@@ -143,6 +162,29 @@ func claim_status(_l0: String) -> Dictionary:
 		return last_result
 	return await _http_get("/auth/join/status?poll=" + _l1)
 
+const CODE_FORMAT := "code_format"
+const CANCELLED := "cancelled"
+
+func sign_in_with_code(_l0: String, _l1: String, _l2: Callable = Callable()) -> Dictionary:
+	var _l3 := _l0.strip_edges().to_lower()
+	if not is_poll_token(_l3):
+		last_result = fail(POLL_REQUIRED)
+		last_result["data"] = {"ok": false, "reason": POLL_REQUIRED}
+		return last_result
+	var _l4 := ""
+	for _l5 in _l1:
+		if _l5 >= "0" and _l5 <= "9":
+			_l4 += _l5
+		elif _l5 != " " and _l5 != "-" and _l5 != "\u00a0":
+			_l4 = ""
+			break
+	if _l4.length() != 6:
+		last_result = fail(CODE_FORMAT)
+		last_result["data"] = {"ok": false, "reason": CODE_FORMAT}
+		return last_result
+	return await send(HTTPClient.METHOD_POST, config.base_url() + "/auth/join/code",
+		"{\"poll\":\"" + _l3 + "\",\"code\":\"" + _l4 + "\"}", PackedStringArray(), _l2)
+
 const RENEW_SECRET_REQUIRED := "renew_secret_required"
 
 func renew(_l0: String) -> Dictionary:
@@ -195,15 +237,15 @@ static func parse_face(_l0: String) -> Variant:
 	if not (_l1 is Dictionary):
 		return null
 	var _l2 := {"url": "", "family": "", "configJson": "", "u64": "", "u128": "", "u256": "", "u512": "", "catalogVersion": ""}
-	var _l3: Variant = _l1.get("avatar")
-	if _l3 is Dictionary:
-		_l2["url"] = _str(_l3.get("url"))
-		_l2["family"] = _str(_l3.get("family"))
-		if _l3.get("config") is Dictionary:
+	var a: Variant = _l1.get("avatar")
+	if a is Dictionary:
+		_l2["url"] = _str(a.get("url"))
+		_l2["family"] = _str(a.get("family"))
+		if a.get("config") is Dictionary:
 			_l2["configJson"] = _object_at(_object_at(_l0, "avatar"), "config")
-		if _l3.get("urls") is Dictionary:
-			for _l4 in ["64", "128", "256", "512"]:
-				_l2["u" + _l4] = _str(_l3["urls"].get(_l4))
+		if a.get("urls") is Dictionary:
+			for _l3 in ["64", "128", "256", "512"]:
+				_l2["u" + _l3] = _str(a["urls"].get(_l3))
 	return {"ok": not _l2["url"].is_empty(), "handle": _str(_l1.get("handle")), "avatar": _l2}
 
 static func _object_at(_l0: String, _l1: String) -> String:

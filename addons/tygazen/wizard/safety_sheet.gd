@@ -42,9 +42,16 @@ var _top: VBoxContainer
 var _mid: ScrollContainer
 var _mid_box: VBoxContainer
 var _mid_gap: Control
-var _foot: VBoxContainer
+var _foot: BoxContainer
 var _fade: Control
 var _close_cb: Callable = Callable()
+var keyboard := TygaZenSoftKeyboard.new()
+var _kb_inset := -1.0
+var _kb_keep := 0
+var _foot_row := false
+var _foot_reversed := false
+var _typing_at_tap := false
+var _back_frame := -1
 
 static func show_actions(_l0: Node, _l1: TygaZenSafetyTarget, _l2: Callable = Callable(),
 		theme: TygaZenTheme = null) -> TygaZenSafetySheet:
@@ -116,7 +123,7 @@ func _ready() -> void:
 		_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_l1.mouse_filter = Control.MOUSE_FILTER_STOP
 		_l1.gui_input.connect(func(e: InputEvent) -> void:
-			if e is InputEventMouseButton and e.pressed and busy.is_empty():
+			if e is InputEventMouseButton and e.pressed and busy.is_empty() and not _typing_at_tap:
 				close())
 		add_child(_l1)
 	if not _l0 and style.shadow_offset > 0:
@@ -156,7 +163,9 @@ func _ready() -> void:
 	_mid_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_mid.add_child(_mid_box)
 	_l4.add_child(gap(SECTION))
-	_foot = _stack()
+	_foot = BoxContainer.new()
+	_foot.vertical = true
+	_foot.add_theme_constant_override("separation", int(GAP))
 	_l4.add_child(_foot)
 	_fade = Control.new()
 	_fade.name = FADE_NAME
@@ -180,7 +189,69 @@ func _stack() -> VBoxContainer:
 	return _l0
 
 func _process(_l0: float) -> void:
+	keyboard.tick()
 	_relayout()
+	if _kb_keep > 0 and _kb_inset > 0.0:
+		_kb_keep -= 1
+		var _l1 := keyboard.active
+		if _l1 != null and is_instance_valid(_l1) and _l1.is_inside_tree() and _mid != null and _mid.is_ancestor_of(_l1):
+			_mid.ensure_control_visible(_l1)
+
+func _input(e: InputEvent) -> void:
+	if _card == null or not is_visible_in_tree():
+		return
+	if (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT) or e is InputEventScreenTouch:
+		if e.is_pressed():
+			_typing_at_tap = keyboard.up()
+			keyboard.press(e.position)
+		return
+	var _l0: bool = e.is_action_pressed("ui_cancel") or (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
+		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B)
+	if _l0 and (full_screen or keyboard.up()):
+		get_viewport().set_input_as_handled()
+		system_back()
+
+func _notification(_l0: int) -> void:
+	if _l0 == NOTIFICATION_WM_GO_BACK_REQUEST and full_screen and is_visible_in_tree():
+		system_back()
+
+func system_back() -> void:
+	var _l0 := Engine.get_process_frames()
+	if _l0 == _back_frame:
+		return
+	_back_frame = _l0
+	if keyboard.dismiss():
+		return
+	if not busy.is_empty():
+		return
+	if step == "reason" or step == "note":
+		press("back")
+	else:
+		close()
+
+func keyboard_inset() -> float:
+	return _kb_inset if _kb_inset > 0.0 else 0.0
+
+func keyboard_up() -> bool:
+	return keyboard.up()
+
+func foot_in_row() -> bool:
+	return _foot_row
+
+func _set_foot_row(_l0: bool) -> void:
+	_foot_row = _l0
+	if _foot == null:
+		return
+	_foot.vertical = not _l0
+	if _l0 != _foot_reversed:
+		var _l1 := _foot.get_children()
+		_l1.reverse()
+		for _l2 in _l1.size():
+			_foot.move_child(_l1[_l2], _l2)
+		_foot_reversed = _l0
+
+func _exit_tree() -> void:
+	keyboard.dismiss()
 
 func _relayout() -> void:
 	if _card == null:
@@ -188,35 +259,40 @@ func _relayout() -> void:
 	var _l0 := size.x
 	var _l1 := size.y
 	var _l2 := _phone()
-	var _l3 := _l0 if _l2 else minf(420.0, _l0 - 32.0)
-	var _l4 := 8.0 if _l2 else 16.0
-	var _l5 := 0.0 if _l2 else 16.0
-	var _l6 := _card.get_theme_stylebox("panel")
-	var _l7 := _mid_box.get_child_count() > 0
-	_mid.visible = _l7
-	_mid_gap.visible = _l7
-	_card.size.x = _l3
-	var _l8 := _top.get_combined_minimum_size().y
-	var _l9 := _foot.get_combined_minimum_size().y
-	var _l10 := _mid_box.get_combined_minimum_size().y
-	var _l11 := _l6.content_margin_top + _l6.content_margin_bottom + _l8 + SECTION + _l9
-	var _l12 := 0.0
-	if _l7:
-		_l12 = clampf(_l10, 0.0, maxf(0.0, _l1 - _l4 - _l5 - _l11 - SECTION))
-	_mid.custom_minimum_size.y = _l12
-	var _l13 := _l11 + ((SECTION + _l12) if _l7 else 0.0)
-	_card.size = Vector2(_l3, _l13)
+	var _l3 := keyboard.inset_for(self)
+	if absf(_l3 - _kb_inset) >= 0.5:
+		_kb_inset = _l3
+		_set_foot_row(_l3 > 0.0 and _l0 > _l1)
+		_kb_keep = 3
+	var _l4 := _l0 if _l2 else minf(520.0 if _foot_row else 420.0, _l0 - 32.0)
+	var _l5 := 8.0 if _l2 else 16.0
+	var _l6 := (0.0 if _l2 else 16.0) + maxf(0.0, _l3)
+	var _l7 := _card.get_theme_stylebox("panel")
+	var _l8 := _mid_box.get_child_count() > 0
+	_mid.visible = _l8
+	_mid_gap.visible = _l8
+	_card.size.x = _l4
+	var _l9 := _top.get_combined_minimum_size().y
+	var _l10 := _foot.get_combined_minimum_size().y
+	var _l11 := _mid_box.get_combined_minimum_size().y
+	var _l12 := _l7.content_margin_top + _l7.content_margin_bottom + _l9 + SECTION + _l10
+	var _l13 := 0.0
+	if _l8:
+		_l13 = clampf(_l11, 0.0, maxf(0.0, _l1 - _l5 - _l6 - _l12 - SECTION))
+	_mid.custom_minimum_size.y = _l13
+	var _l14 := _l12 + ((SECTION + _l13) if _l8 else 0.0)
+	_card.size = Vector2(_l4, _l14)
 	if _l2:
-		_card.position = Vector2(0, _l1 - _l13)
+		_card.position = Vector2(0, _l1 - _l6 - _l14)
 	else:
-		_card.position = Vector2((_l0 - _l3) / 2.0, _l4 + (_l1 - _l4 - _l5 - _l13) / 2.0)
+		_card.position = Vector2((_l0 - _l4) / 2.0, _l5 + (_l1 - _l5 - _l6 - _l14) / 2.0)
 	if _shadow != null:
 		_shadow.position = _card.position + Vector2(style.shadow_offset, style.shadow_offset)
 		_shadow.size = _card.size
-	var _l14 := more_below()
-	_fade.visible = _l14
-	if _l14:
-		_fade.position = _card.position + (_mid.global_position - _card.global_position) / scale + Vector2(0, _l12 - 40.0)
+	var _l15 := more_below()
+	_fade.visible = _l15
+	if _l15:
+		_fade.position = _card.position + (_mid.global_position - _card.global_position) / scale + Vector2(0, _l13 - 40.0)
 		_fade.size = Vector2(_mid.size.x, 40)
 		_fade.queue_redraw()
 
@@ -294,6 +370,8 @@ func redraw() -> void:
 			_foot.add_child(_pill("cancel", TygaZenSafetyCopy.CANCEL, "sec", not busy.is_empty()))
 	if _mid != null:
 		_mid.scroll_vertical = 0
+	_foot_reversed = false
+	_set_foot_row(_foot_row)
 	_relayout()
 
 func press(_l0: String) -> void:
@@ -498,6 +576,7 @@ func _note_field() -> void:
 	var _l5 := _l0.get_v_scroll_bar()
 	for _l2 in ["scroll", "scroll_focus", "grabber", "grabber_highlight", "grabber_pressed"]:
 		_l5.add_theme_stylebox_override(_l2, StyleBoxEmpty.new())
+	keyboard.field(_l0)
 	_mid_box.add_child(_l0)
 	var _l6 := _t("%d/%d" % [TygaZenSafetyClient.utf16_length(note), TygaZenSafetyCopy.NOTE_MAX],
 		TygaZenTheme.TypeRole.CAPTION, style.muted)

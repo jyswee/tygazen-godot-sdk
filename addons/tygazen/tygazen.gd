@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.32.4"
+const VERSION := "0.32.5"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -333,6 +333,8 @@ class EventsApi:
 					h.call(_l1)
 
 class SignupApi:
+	const PASTE_CODE_DEPRECATED := "[Tygazen] Signup.PasteCode is deprecated"
+	static var paste_code_warned := false
 	var _z
 	func _init(_l0) -> void:
 		_z = _l0
@@ -363,6 +365,9 @@ class SignupApi:
 		_wire(_l2)
 	func PasteCode(_l0: Callable = Callable()) -> TygaZenWizardScreen:
 		_z._require()
+		if not paste_code_warned:
+			paste_code_warned = true
+			push_warning(PASTE_CODE_DEPRECATED)
 		var _l1 := TygaZenWizardScreen.open(_z, _z.ScreenTheme(), _z.Client, _z.Config, _z._session, _l0)
 		_l1.handoff = _z.Session.Handoff
 		_l1.ctl.start_code()

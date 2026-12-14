@@ -3,7 +3,7 @@ extends RefCounted
 
 static var backend_override: Object = null
 
-var active: LineEdit = null
+var active: Control = null
 var hides := 0
 var _submits: Dictionary = {}
 var _seen_up := false
@@ -41,35 +41,36 @@ static func touch() -> bool:
 func up() -> bool:
 	return active != null
 
-func field(_l0: LineEdit, _l1: Callable = Callable()) -> LineEdit:
+func field(_l0: Control, _l1: Callable = Callable()) -> Control:
 	_submits[_l0] = _l1
 	_l0.focus_entered.connect(func() -> void:
 		if active != _l0:
 			active = _l0
 			_seen_up = false)
 	_l0.focus_exited.connect(func() -> void: _blurred.call_deferred(_l0))
-	_l0.editing_toggled.connect(func(on: bool) -> void:
-		if not on:
-			_unedited.call_deferred(_l0))
+	if _l0 is LineEdit:
+		(_l0 as LineEdit).editing_toggled.connect(func(on: bool) -> void:
+			if not on:
+				_unedited.call_deferred(_l0))
+		(_l0 as LineEdit).text_submitted.connect(func(_t: String) -> void: done(_l0))
 	_l0.tree_exiting.connect(func() -> void:
 		if active == _l0:
 			dismiss()
 		_submits.erase(_l0))
-	_l0.text_submitted.connect(func(_t: String) -> void: done(_l0))
 	return _l0
 
-func _blurred(_l0: LineEdit) -> void:
+func _blurred(_l0: Control) -> void:
 	if active == _l0 and (not is_instance_valid(_l0) or not _l0.is_inside_tree() or not _l0.has_focus()):
 		dismiss()
 
-func _unedited(_l0: LineEdit) -> void:
-	if active == _l0 and is_instance_valid(_l0) and _l0.is_inside_tree() and not _l0.is_editing():
+func _unedited(_l0: Control) -> void:
+	if active == _l0 and is_instance_valid(_l0) and _l0.is_inside_tree() and _l0 is LineEdit and not (_l0 as LineEdit).is_editing():
 		dismiss()
 
 func tick() -> void:
 	if active == null:
 		return
-	if not is_instance_valid(active) or not active.is_inside_tree():
+	if not is_instance_valid(active) or not active.is_inside_tree() or not active.is_visible_in_tree():
 		dismiss()
 		return
 	if height() > 0.0:
@@ -77,7 +78,7 @@ func tick() -> void:
 	elif _seen_up:
 		dismiss()
 
-func done(_l0: LineEdit) -> void:
+func done(_l0: Control) -> void:
 	var _l1: Callable = _submits.get(_l0, Callable())
 	if active != null:
 		dismiss()
@@ -95,11 +96,25 @@ func dismiss() -> bool:
 	backend().hide()
 	hides += 1
 	if is_instance_valid(_l0) and _l0.is_inside_tree():
-		if _l0.is_editing():
-			_l0.unedit()
+		if _l0 is LineEdit and (_l0 as LineEdit).is_editing():
+			(_l0 as LineEdit).unedit()
 		if _l0.has_focus():
 			_l0.release_focus()
 	return true
+
+func inset_for(_l0: Control) -> float:
+	if active == null or _l0 == null or not _l0.is_inside_tree():
+		return 0.0
+	var _l1 := height()
+	if _l1 < 1.0:
+		return 0.0
+	var _l2 := _l0.get_viewport().get_visible_rect().size
+	if backend_override == null:
+		var _l3 := DisplayServer.window_get_size()
+		if _l3.y > 0:
+			_l1 *= _l2.y / float(_l3.y)
+	var _l4 := _l0.get_global_transform_with_canvas().get_scale().y
+	return _l1 / (_l4 if _l4 > 0.0 else 1.0)
 
 func press(_l0: Vector2) -> bool:
 	if active == null:
@@ -109,19 +124,19 @@ func press(_l0: Vector2) -> bool:
 		return false
 	if _l1 != null:
 		var _l2 := active
-		if is_instance_valid(_l2) and _l2.virtual_keyboard_enabled:
-			_l2.virtual_keyboard_enabled = false
+		if is_instance_valid(_l2) and bool(_l2.get("virtual_keyboard_enabled")):
+			_l2.set("virtual_keyboard_enabled", false)
 			(func() -> void:
 				if is_instance_valid(_l2):
-					_l2.virtual_keyboard_enabled = true).call_deferred()
+					_l2.set("virtual_keyboard_enabled", true)).call_deferred()
 		return false
 	return dismiss()
 
-func field_at(_l0: Vector2) -> LineEdit:
+func field_at(_l0: Vector2) -> Control:
 	for _l1 in _submits.keys():
 		if not is_instance_valid(_l1):
 			continue
-		var _l2 := _l1 as LineEdit
+		var _l2 := _l1 as Control
 		if _l2 == null or not _l2.is_inside_tree() or not _l2.is_visible_in_tree():
 			continue
 		var _l3 := _shown(_l2)
