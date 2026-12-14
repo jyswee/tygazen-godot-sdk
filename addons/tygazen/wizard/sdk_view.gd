@@ -50,32 +50,16 @@ func _device_points() -> bool:
 	return false
 
 static func tier_now(_l0: Vector2) -> int:
-	var _l1 := _l0
-	if TygaZenWizardScreen.device_override.is_empty() and device_mobile():
-		var _l2 := Vector2(DisplayServer.window_get_size())
-		if _l2.x > 0.0 and _l2.y > 0.0:
-			_l1 = _l2
-	return TygaZenTheme.text_tier_for(roundi(_l1.x), roundi(_l1.y), device_dpi(), device_mobile())
+	return TygaZenDevice.device_class(_l0)
 
 static func device_dpi() -> float:
-	var _l0: Array = TygaZenWizardScreen.device_override
-	return float(_l0[0]) if _l0.size() == 2 else float(DisplayServer.screen_get_dpi())
+	return TygaZenDevice.dpi()
 
 static func device_mobile() -> bool:
-	var _l0: Array = TygaZenWizardScreen.device_override
-	return bool(_l0[1]) if _l0.size() == 2 else OS.has_feature("mobile")
+	return TygaZenDevice.mobile()
 
 static func panel_scale(_l0: float, _l1: float) -> float:
-	_l0 = maxf(1.0, _l0)
-	_l1 = maxf(1.0, _l1)
-	if device_mobile() and device_dpi() > 0.0:
-		var _l2 := 1.0
-		if TygaZenWizardScreen.device_override.is_empty():
-			var _l3 := Vector2(DisplayServer.window_get_size())
-			if _l3.x > 0.0:
-				_l2 = _l3.x / _l0
-		return device_dpi() / 160.0 / _l2
-	return _l1 / 800.0 if _l0 > _l1 else sqrt((_l0 / 390.0) * (_l1 / 844.0))
+	return TygaZenDevice.panel_scale(Vector2(_l0, _l1), false)
 
 func _fit() -> void:
 	var _l0 := get_viewport().get_visible_rect().size

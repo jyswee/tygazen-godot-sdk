@@ -110,11 +110,9 @@ func inset_for(_l0: Control) -> float:
 		return 0.0
 	var _l2 := _l0.get_viewport().get_visible_rect().size
 	if backend_override == null:
-		var _l3 := DisplayServer.window_get_size()
-		if _l3.y > 0:
-			_l1 *= _l2.y / float(_l3.y)
-	var _l4 := _l0.get_global_transform_with_canvas().get_scale().y
-	return _l1 / (_l4 if _l4 > 0.0 else 1.0)
+		_l1 /= TygaZenDevice.px_per_vp(_l2)
+	var _l3 := _l0.get_global_transform_with_canvas().get_scale().y
+	return _l1 / (_l3 if _l3 > 0.0 else 1.0)
 
 func press(_l0: Vector2) -> bool:
 	if active == null:
