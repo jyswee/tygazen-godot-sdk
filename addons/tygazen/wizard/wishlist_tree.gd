@@ -181,6 +181,7 @@ var ticks := 0
 var ambient_ticks := 0
 var redraws := 0
 var full_redraws := 0
+var pill_draws := 0
 var frame_usec := 0
 var _busy := false
 var _wake_asked := false
@@ -1803,6 +1804,7 @@ func _paint_links() -> void:
 
 func _paint_pill(_l0: PillItem) -> void:
 	var _l1 := Time.get_ticks_usec()
+	pill_draws += 1
 	var n := _l0.n
 	if not is_nan(n.vx):
 		_l0.at = _to_screen(n.vx + n.dx, n.vy + n.dy) - _l0.position
@@ -1879,15 +1881,38 @@ func _pill(n: TreeNode, _l0 := Vector2.ZERO) -> void:
 		_ci.draw_string(_l20, Vector2(_l2.x + (_l4 / 2.0 - 34.0 * _l7) * _l1, _l2.y - _l5 * _l1 / 2.0 - pill_font * 1.3 * _l1 + _l20.get_ascent(_l28)),
 			words().line("soon", null, true), HORIZONTAL_ALIGNMENT_LEFT, -1, _l28, Color(C("dream"), _l13))
 
+const HULL_STEPS := 48
+
+static func hull_alpha(t: float) -> float:
+	if t <= 0.45:
+		return 0.06
+	if t <= 0.8:
+		return lerpf(0.06, 0.05, (t - 0.45) / 0.35)
+	return lerpf(0.05, 0.0, (t - 0.8) / 0.2)
+
+static func hull_discs() -> Array:
+	var _l0: Array = []
+	var _l1 := 0.0
+	for k in HULL_STEPS:
+		var t := 1.0 - float(k) / HULL_STEPS
+		var _l2 := hull_alpha(1.0 - (k + 0.5) / HULL_STEPS)
+		var _l3 := (_l2 - _l1) / maxf(1e-4, 1.0 - _l1)
+		if _l3 <= 0.0:
+			continue
+		_l0.append([t, _l3])
+		_l1 = _l2
+	return _l0
+
 func _saucer_base() -> void:
 	var _l0 := _to_screen(ROOT.vx, ROOT.vy)
 	var _l1 := LEVEL_GAP * 6.0 * 0.82 * cam_z
 	var _l2 := C("root")
-	_base_layer.draw_circle(_l0, _l1, Color(_l2, 0.06))
-	var _l3 := Color(0.63, 0.66, 0.71, 0.05)
-	for _l4 in 12:
-		var _l5 := _l4 / 12.0 * TAU
-		_base_layer.draw_line(_l0, _l0 + Vector2(cos(_l5), sin(_l5)) * _l1, _l3, 1.0, true)
+	for _l3 in hull_discs():
+		_base_layer.draw_circle(_l0, _l1 * _l3[0], Color(_l2, _l3[1]))
+	var _l4 := Color(0.63, 0.66, 0.71, 0.05)
+	for _l5 in 12:
+		var _l6 := _l5 / 12.0 * TAU
+		_base_layer.draw_line(_l0, _l0 + Vector2(cos(_l6), sin(_l6)) * _l1, _l4, 1.0, true)
 
 static func _spin(_l0: float, _l1: int) -> float:
 	return _l0 * (0.12 + _l1 * 0.015) * (1.0 if _l1 % 2 == 0 else -1.0)

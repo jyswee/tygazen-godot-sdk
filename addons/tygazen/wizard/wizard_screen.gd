@@ -128,6 +128,21 @@ var _down: Dictionary = {}
 var _down_at := 0
 var _rebuild_held := false
 var _shake: Tween
+var keyboard := TygaZenSoftKeyboard.new()
+const KB_SCROLL_NAME := "tz-kb-scroll"
+var _press_took_keyboard := false
+var _from_keyboard := false
+var _root_margin: MarginContainer
+var _base_top := 0.0
+var _base_foot := 0.0
+var _card_box: Control
+var _box_fixed := -1.0
+var _card_min_y := 0.0
+var _kb_scroll: ScrollContainer
+var _kb_inset := -1.0
+var _keep_frames := 0
+var _made_way: Array = []
+var _pinned: Array = []
 var handoff: Callable
 
 static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
@@ -179,6 +194,7 @@ func _ready() -> void:
 	_rebuild()
 
 func _exit_tree() -> void:
+	keyboard.dismiss()
 	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
 		_body_preview.morph.set_process(false)
 
@@ -199,13 +215,20 @@ func _process(_l0: float) -> void:
 	if _settle_frames > 0:
 		_settle_frames -= 1
 		_settle()
+	keyboard.tick()
+	_apply_keyboard(false)
+	if _keep_frames > 0:
+		_keep_frames -= 1
+		_keep_field_in_view()
 
 func _input(_l0: InputEvent) -> void:
 	if _closed:
 		return
 	if _l0 is InputEventMouseButton and _l0.button_index == MOUSE_BUTTON_LEFT:
+		_press_keyboard(_l0)
 		_pointer(-1, _l0.pressed)
 	elif _l0 is InputEventScreenTouch:
+		_press_keyboard(_l0)
 		_pointer(_l0.index, _l0.pressed or (_l0 as InputEventScreenTouch).canceled == false and _l0.pressed)
 	elif _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE):
 		get_viewport().set_input_as_handled()
@@ -226,6 +249,14 @@ func _held_rebuild() -> void:
 	if _down.is_empty() and _rebuild_held:
 		_rebuild()
 
+func _press_keyboard(_l0: InputEvent) -> void:
+	if not _l0.is_pressed():
+		return
+	if _down.is_empty():
+		_press_took_keyboard = false
+	if keyboard.press(_l0.position):
+		_press_took_keyboard = true
+
 func press_in_flight() -> bool:
 	return not _down.is_empty()
 
@@ -234,11 +265,19 @@ func system_back() -> void:
 	if _l0 == _back_frame:
 		return
 	_back_frame = _l0
+	if keyboard.dismiss():
+		return
 	if _country_open:
 		_country_open = false
 		_rebuild()
 		return
 	back_pressed()
+
+func on_screen_back() -> void:
+	if _press_took_keyboard:
+		_press_took_keyboard = false
+		return
+	system_back()
 
 func _notification(_l0: int) -> void:
 	if _l0 == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -441,6 +480,11 @@ func _rebuild() -> void:
 		_rebuild_held = true
 		return
 	_rebuild_held = false
+	keyboard.dismiss()
+	_kb_scroll = null
+	_made_way.clear()
+	_pinned.clear()
+	_kb_inset = -1.0
 	_handle_field = null
 	_handle_hint = null
 	_handle_primary = null
@@ -483,6 +527,9 @@ func _rebuild() -> void:
 	_l5.add_theme_constant_override("margin_right", roundi(_insets.z + _l6))
 	_l5.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l6))
 	_frame.add_child(_l5)
+	_root_margin = _l5
+	_base_top = _insets.y + _l6
+	_base_foot = _insets.w + _l6
 	var _l7 := FX.make(false, "tz-column")
 	_l7.justify = FX.Justify.CENTER
 	_l7.align_items = FX.Align.CENTER
@@ -529,6 +576,9 @@ func _rebuild() -> void:
 				FX.grow(_l8, 1.0)
 			else:
 				FX.fixed(_l8, minf(TABLET_CARD_H, _l15))
+	_card_box = _l8
+	_box_fixed = float(_l8.get_meta("fx_fixed", -1.0))
+	_card_min_y = _card.custom_minimum_size.y
 	_card_col = FX.make(false, "tz-card-col")
 	_card.add_child(_card_col)
 	if _land and not _tall:
@@ -614,7 +664,7 @@ func _rebuild() -> void:
 		_l30.add_child(_left)
 		_right = _left
 		_l22.add_child(_l30)
-		_card_col.add_child(_l22)
+		_card_col.add_child(_kb_wrap(_l22))
 	elif _land:
 		var _l26 := FX.make(false, LEFT_COL_NAME)
 		FX.fixed(_l26, _left_w())
@@ -626,7 +676,7 @@ func _rebuild() -> void:
 		FX.grow(_right, 1.0)
 		_l22.add_child(_l26)
 		_l22.add_child(_right)
-		_card_col.add_child(_l22)
+		_card_col.add_child(_kb_wrap(_l22))
 	elif _l3:
 		if _portrait_grow():
 			FX.grow(_left, 1.0)
@@ -724,6 +774,7 @@ func _rebuild() -> void:
 	for _l43 in _below_actions:
 		_l37.add_child(_l43)
 	_settle_frames = 4
+	_apply_keyboard(true)
 
 func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
 	_pills.row = _l2
@@ -928,7 +979,7 @@ func _settle() -> void:
 	if _portrait_scroll != null and is_instance_valid(_portrait_scroll):
 		var _l0: Control = _portrait_scroll.get_child(0)
 		var _l1 := _l0.get_combined_minimum_size().y
-		var _l2 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER
+		var _l2 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER - (_foot() - _base_foot)
 		var _l3 := _portrait_scroll.custom_minimum_size.y
 		var _l4 := _card.get_combined_minimum_size().y + theme.shadow_offset - _l3
 		var _l5 := maxf(0.0, minf(_l1, _l2 - _l4))
@@ -938,6 +989,142 @@ func _settle() -> void:
 	_trim_to_fold()
 	for _l6 in _folds:
 		_update_fold(_l6)
+	_size_kb_scroll()
+	if _kb_inset > 0.0:
+		_pin_actions(true)
+		_make_way()
+		_keep_field_in_view()
+
+func keyboard_up() -> bool:
+	return keyboard.up()
+
+func keyboard_inset() -> float:
+	var _l0 := TygaZenSoftKeyboard.height()
+	if _l0 < 1.0 or _scale <= 0.0:
+		return 0.0
+	var _l1 := 1.0
+	if device_override.is_empty():
+		var _l2 := DisplayServer.window_get_size()
+		if _l2.y > 0:
+			_l1 = get_viewport().get_visible_rect().size.y / float(_l2.y)
+	return _l0 * _l1 / _scale
+
+func _foot() -> float:
+	return maxf(_base_foot, _kb_inset + GUTTER) if _kb_inset > 0.0 else _base_foot
+
+func _room() -> float:
+	return _panel_h() - _base_top - _foot() - theme.shadow_offset - (GUTTER if _land else 0.0)
+
+func _apply_keyboard(_l0: bool) -> void:
+	if _closed or _root_margin == null or not is_instance_valid(_root_margin):
+		return
+	var _l1 := keyboard_inset()
+	if not _l0 and (absf(_l1 - _kb_inset) < 0.5 or press_in_flight()):
+		return
+	_kb_inset = _l1
+	var _l2 := _l1 > 0.0
+	_root_margin.add_theme_constant_override("margin_bottom", roundi(_foot()))
+	var _l3 := _room()
+	if _card != null and is_instance_valid(_card):
+		_card.custom_minimum_size.y = minf(_card_min_y, maxf(_l3, 0.0)) if _l2 else _card_min_y
+	if _card_box != null and is_instance_valid(_card_box) and _box_fixed >= 0.0:
+		FX.fixed(_card_box, minf(_box_fixed, maxf(_l3, 0.0) + theme.shadow_offset) if _l2 else _box_fixed)
+		var _l4 := _card_box.get_parent() as Control
+		if _l4 != null:
+			_l4.update_minimum_size()
+			_l4.queue_sort()
+	if _kb_scroll != null and is_instance_valid(_kb_scroll):
+		_kb_scroll.clip_contents = _l2
+	if not _l2:
+		for _l5 in _made_way:
+			if is_instance_valid(_l5):
+				(_l5 as Control).visible = true
+		_made_way.clear()
+	_pin_actions(_l2)
+	_size_kb_scroll()
+	_settle_frames = maxi(_settle_frames, 4)
+	_keep_frames = 4
+
+func _kb_wrap(_l0: Control) -> Control:
+	var _l1 := TygaZenWizardController.Step
+	if _tall or _compact or not (ctl.step in [_l1.HANDLE, _l1.BOARD, _l1.CLAIM, _l1.LOGIN, _l1.CODE]) or not TygaZenSoftKeyboard.touch():
+		return _l0
+	var _l2 := _scroller()
+	_l2.name = KB_SCROLL_NAME
+	_l2.clip_contents = false
+	_l0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l2.add_child(_l0)
+	_kb_scroll = _l2
+	return _l2
+
+func _size_kb_scroll() -> void:
+	if _kb_scroll == null or not is_instance_valid(_kb_scroll) or _kb_scroll.get_child_count() == 0:
+		return
+	var _l0 := _kb_scroll.get_child(0) as Control
+	var _l1 := _l0.get_combined_minimum_size().y
+	var _l2 := _kb_scroll.custom_minimum_size.y
+	var _l3 := _l1
+	if _kb_inset > 0.0:
+		var _l4 := _card.get_theme_stylebox("panel")
+		var _l5 := _card_col.get_combined_minimum_size().y - _l2 + _l4.content_margin_top + _l4.content_margin_bottom
+		_l3 = clampf(_room() - _l5, 0.0, _l1)
+	if absf(_l3 - _l2) > 0.5:
+		_kb_scroll.custom_minimum_size.y = _l3
+		_settle_frames = maxi(_settle_frames, 2)
+
+func _pin_actions(_l0: bool) -> void:
+	if press_in_flight():
+		return
+	if _l0 and _pinned.is_empty():
+		if _kb_scroll == null or not is_instance_valid(_kb_scroll) or _pills == null or not is_instance_valid(_pills) \
+				or not _kb_scroll.is_ancestor_of(_pills) or _pills.size.x < 1.0:
+			return
+		var _l1 := _pills.get_parent()
+		var _l2 := _pills.get_index()
+		var _l3: Vector4 = _pills.get_meta("fx_m", Vector4.ZERO)
+		var _l4 := _unit_rect(_pills)
+		var _l5 := _unit_rect(_card_col)
+		_l1.remove_child(_pills)
+		FX.margins(_pills, S3, 0, maxf(0.0, _l4.position.x - _l5.position.x), maxf(0.0, _l5.end.x - _l4.end.x))
+		_card_col.add_child(_pills)
+		_pinned = [_pills, _l1, _l2, _l3]
+		_settle_frames = maxi(_settle_frames, 2)
+	elif not _l0 and not _pinned.is_empty():
+		var _l6: Control = _pinned[0]
+		var _l1: Node = _pinned[1]
+		var _l2: int = _pinned[2]
+		var _l3: Vector4 = _pinned[3]
+		_pinned.clear()
+		if not is_instance_valid(_l6) or not is_instance_valid(_l1):
+			return
+		_l6.get_parent().remove_child(_l6)
+		_l6.set_meta("fx_m", _l3)
+		_l1.add_child(_l6)
+		_l1.move_child(_l6, mini(_l2, _l1.get_child_count() - 1))
+		_settle_frames = maxi(_settle_frames, 2)
+
+func _make_way() -> void:
+	if _kb_inset <= 0.0 or _card == null or not is_instance_valid(_card):
+		return
+	if _card.get_combined_minimum_size().y <= _room() + 0.5:
+		return
+	for _l0 in [PREVIEW_NAME, BODY_TILE_NAME]:
+		for _l1 in _card.find_children(_l0, "", true, false):
+			if _l1 is Control and (_l1 as Control).visible:
+				(_l1 as Control).visible = false
+				_made_way.append(_l1)
+				_settle_frames = maxi(_settle_frames, 2)
+
+func _keep_field_in_view() -> void:
+	var _l0 := keyboard.active
+	if _l0 == null or not is_instance_valid(_l0) or not _l0.is_inside_tree() or _kb_inset <= 0.0:
+		return
+	var _l1 := _l0.get_parent()
+	while _l1 != null and _l1 != _frame:
+		if _l1 is ScrollContainer:
+			(_l1 as ScrollContainer).ensure_control_visible(_l0)
+			return
+		_l1 = _l1.get_parent()
 
 func _unit_rect(_l0: Control) -> Rect2:
 	var _l1 := _l0.get_global_rect()
@@ -1051,6 +1238,7 @@ func _build_handle(_l0: Array) -> void:
 	_left.add_child(_label("Your handle"))
 	var _l1 := _field(ctl.handle, 14)
 	_l1.name = "HandleField"
+	keyboard.field(_l1, _handle_done)
 	_handle_field = _l1
 	_handle_hint = _hint("Don't use your real name.")
 	_handle_hint.name = "HandleHint"
@@ -1081,7 +1269,7 @@ func _build_handle(_l0: Array) -> void:
 		FX.margin_top(_l3, S3)
 		_l2.add_child(_l3)
 		_right.add_child(_boxed(_l2))
-	_l0[0] = _button("Back", ctl.back, false)
+	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("That's me", handle_next, true)
 	_l0[1].name = "ThatsMe"
 	_handle_primary = _l0[1]
@@ -1133,7 +1321,17 @@ func _refuse_handle(_l0: String) -> void:
 		_shake.tween_callback(func() -> void:
 			if is_instance_valid(_l1):
 				_l1.set_meta("tz_shake", 0.0))
-	_l1.grab_focus()
+	if not _from_keyboard and not TygaZenSoftKeyboard.touch():
+		_l1.grab_focus()
+
+func _handle_done() -> void:
+	_from_keyboard = true
+	handle_next()
+	_from_keyboard = false
+
+func _claim_done() -> void:
+	if ctl.step == TygaZenWizardController.Step.CLAIM and ctl.claim_valid():
+		send_magic_link()
 
 func shake_offset() -> float:
 	if _handle_field == null or not is_instance_valid(_handle_field):
@@ -1275,7 +1473,7 @@ func _country_search() -> LineEdit:
 	_l0.text_changed.connect(func(v: String) -> void:
 		_country_query = v
 		_filter_countries())
-	return _l0
+	return keyboard.field(_l0)
 
 static func country_matches(_l0: String, _l1: String, _l2: String) -> bool:
 	var _l3 := _l2.strip_edges().to_lower()
@@ -1449,7 +1647,7 @@ func _trim_to_fold() -> void:
 func _scroll_ancestor(_l0: Node) -> ScrollContainer:
 	var _l1 := _l0.get_parent()
 	while _l1 != null and _l1 != _frame:
-		if _l1 is ScrollContainer and _l1.name != GRID_NAME:
+		if _l1 is ScrollContainer and _l1.name != GRID_NAME and _l1.name != KB_SCROLL_NAME:
 			return _l1
 		_l1 = _l1.get_parent()
 	return null
@@ -1655,6 +1853,7 @@ func _build_claim(_l0: Array) -> void:
 	var _l1 := _field(ctl.email, 0)
 	_l1.name = "EmailField"
 	_l1.text_changed.connect(func(v: String) -> void: ctl.email = v)
+	keyboard.field(_l1, _claim_done)
 	var _l2 := FX.make(true, "tz-dob")
 	_l2.add_child(_small("DD", ctl.dob_day, func(v: String) -> void: ctl.dob_day = v, 1.0))
 	_l2.add_child(_small("MM", ctl.dob_month, func(v: String) -> void: ctl.dob_month = v, 1.0))
@@ -1726,7 +1925,7 @@ func _build_claim(_l0: Array) -> void:
 		_left.add_child(_l19)
 	else:
 		_right.add_child(_l19)
-	_l0[0] = _button("Back", ctl.back, false)
+	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("Send magic link", send_magic_link, true)
 
 func _build_login(_l0: Array) -> void:
@@ -1753,6 +1952,7 @@ func _build_login(_l0: Array) -> void:
 	var _l5 := _field(ctl.email, 0)
 	_l5.name = "EmailField"
 	_l5.text_changed.connect(func(v: String) -> void: ctl.email = v)
+	keyboard.field(_l5, send_login_link)
 	_left.add_child(_l5)
 	var _l6 := _hint("No password. We email you a link that signs you in.")
 	_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -1763,7 +1963,7 @@ func _build_login(_l0: Array) -> void:
 	else:
 		_left.add_child(_l6)
 		_add_check(_left, _single_w() if _land else _inner_w())
-	_l0[0] = _button("Back", back_pressed, false)
+	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("Send sign-in link", send_login_link, true)
 	if ctl.login_only:
 		var _l7 := _link("New here? Join", ctl.start_join)
@@ -1819,7 +2019,7 @@ func _build_code(_l0: Array) -> void:
 	var _l1 := _field(ctl.code, 64)
 	_l1.placeholder_text = w("Type or paste it here")
 	_l1.text_changed.connect(func(v: String) -> void: ctl.set_code(v))
-	_l1.text_submitted.connect(func(_v: String) -> void: submit_code())
+	keyboard.field(_l1, submit_code)
 	_left.add_child(_l1)
 	_left.add_child(_hint("Codes last about a minute. Expired? Open the page again for a fresh one."))
 	var _l2 := _panel()
@@ -2409,8 +2609,8 @@ func _poll_claim() -> void:
 			var _l4 := TygaZenSession.PlayerRef.from_dict(_l3["player"])
 			if _l4.persona_key.is_empty():
 				_l4.persona_key = _l4.id
-			session.set_player(_l4)
 			session.keep_renew(str(_l3.get("renewSecret", "")) if _l3.get("renewSecret") != null else "")
+			session.set_player(_l4)
 			var _l5 := str(_l3.get("code", "")) if _l3.get("code") != null else ""
 			if not _l5.is_empty():
 				sign_in_code.emit(_l4, _l5)
@@ -2446,6 +2646,7 @@ func _finish(_l0) -> void:
 func _close(_l0) -> void:
 	if _closed:
 		return
+	keyboard.dismiss()
 	_closed = true
 	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
 		_body_preview.morph.set_process(false)
@@ -2885,6 +3086,7 @@ func _small(_l0: String, _l1: String, _l2: Callable, _l3: float, _l4: bool = fal
 	var _l5 := _field(_l1, _l0.length())
 	_l5.placeholder_text = w(_l0)
 	_l5.text_changed.connect(_l2)
+	keyboard.field(_l5, _claim_done)
 	_l5.custom_minimum_size.x = MIN_HIT
 	FX.grow(_l5, _l3)
 	if not _l4:

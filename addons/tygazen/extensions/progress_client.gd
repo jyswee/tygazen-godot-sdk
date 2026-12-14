@@ -7,19 +7,35 @@ const DEFAULT_LIMIT := 50
 
 var client: TygaZenGameCenterClient
 
+var last_error := ""
+
 func _init(_l0: TygaZenGameCenterClient) -> void:
 	client = _l0
 
 func _base() -> String:
 	return client.config.progress_proxy_url if client != null and client.config != null else ""
 
+func _note(_l0: Dictionary, _l1 := false) -> Dictionary:
+	if _l0.get("ok", false):
+		last_error = ""
+		return _l0
+	var _l2 := str(_l0.get("error", ""))
+	if _l1 and (_l2 == TygaZenGameCenterClient.TRANSPORT or _l2 == "http" or _l2.begins_with("http ")):
+		last_error = "http " + str(int(_l0.get("status", 0)))
+	else:
+		last_error = _l2
+	return _l0
+
+func _refuse(_l0: String) -> Dictionary:
+	return _note(TygaZenExtensionTransport.refuse(_l0))
+
 func _run(_l0: String, _l1: String, _l2: Callable = Callable()) -> Dictionary:
 	var _l3 := await TygaZenExtensionTransport.fetch(client, MODULE, _base(), PREFIX, _l0 + _l1)
 	if _l3["ok"] and not (_l3["data"] is Dictionary):
-		return TygaZenGameCenterClient.fail("unparseable", "unparseable response")
+		return _note(TygaZenGameCenterClient.fail("unparseable", "unparseable response"), true)
 	if _l3["ok"] and _l2.is_valid():
 		_l2.call(_l3["data"])
-	return _l3
+	return _note(_l3, true)
 
 static func unity_answer(_l0: Dictionary) -> Array:
 	var _l1: Dictionary = _l0["data"] if _l0.get("data") is Dictionary else {}
@@ -101,7 +117,7 @@ func nations(_l0: String, _l1: Dictionary = {}) -> Dictionary:
 func nation(_l0: String, _l1: String, _l2: Dictionary = {}) -> Dictionary:
 	var _l3 := _l1.strip_edges().to_upper()
 	if not is_country_code(_l3):
-		return TygaZenGameCenterClient.fail("country-required", "a two-letter code, the one sent on the score")
+		return _note(TygaZenGameCenterClient.fail("country-required", "a two-letter code, the one sent on the score"))
 	var _l4: PackedStringArray = []
 	_add(_l4, "personaKey", _l2.get("personaKey"))
 	var _l5 := int(_l2.get("limit", DEFAULT_LIMIT))
@@ -264,7 +280,7 @@ func clan_position_edit(clan_id: String, position_id: String, by_persona_key: St
 
 func clan_position_remove(clan_id: String, position_id: String, by_persona_key: String) -> Dictionary:
 	if by_persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("byPersonaKey-required")
+		return _refuse("byPersonaKey-required")
 	return await _write(HTTPClient.METHOD_DELETE, _clan(clan_id) + "/positions/" + position_id.uri_encode()
 		+ _qs(_one("byPersonaKey", by_persona_key)), {}, [], {"clanId": clan_id, "positionId": position_id})
 
@@ -311,11 +327,11 @@ static func is_void_id(_l0: String) -> bool:
 func _fair_play(_l0: String, _l1: Dictionary, _l2: Array, _l3: String, by_persona_key: String) -> Dictionary:
 	var _l4 := _only_one(_l1, _l2)
 	if _l4.is_empty():
-		return TygaZenExtensionTransport.refuse("-or-".join(_l2) + "-required")
+		return _refuse("-or-".join(_l2) + "-required")
 	if _l4 == "voidId" and not is_void_id(str(_l1["voidId"])):
-		return TygaZenExtensionTransport.refuse("voidId-invalid")
+		return _refuse("voidId-invalid")
 	if _l3.length() > VOID_REASON_MAX:
-		return TygaZenExtensionTransport.refuse("reason-too-long")
+		return _refuse("reason-too-long")
 	var _l5 := {_l4: _l1[_l4]}
 	if not _l3.is_empty():
 		_l5["reason"] = _l3
@@ -374,11 +390,11 @@ static func _suspension(_l0: Variant) -> void:
 
 func suspend(persona_key: String, _l0: String, _l1 := "", _l2 := "", by_persona_key := "") -> Dictionary:
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	if not SUSPENSION_SCOPES.has(_l0):
-		return TygaZenExtensionTransport.refuse("scope-invalid")
+		return _refuse("scope-invalid")
 	if _l2.length() > VOID_REASON_MAX:
-		return TygaZenExtensionTransport.refuse("reason-too-long")
+		return _refuse("reason-too-long")
 	var _l3 := {"personaKey": persona_key, "scope": _l0, "until": _l1 if not _l1.is_empty() else null}
 	if not _l2.is_empty():
 		_l3["reason"] = _l2
@@ -392,9 +408,9 @@ func suspend(persona_key: String, _l0: String, _l1 := "", _l2 := "", by_persona_
 
 func lift(persona_key: String, _l0 := "", by_persona_key := "") -> Dictionary:
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	if _l0.length() > VOID_REASON_MAX:
-		return TygaZenExtensionTransport.refuse("reason-too-long")
+		return _refuse("reason-too-long")
 	var _l1 := {}
 	if not _l0.is_empty():
 		_l1["reason"] = _l0
@@ -439,7 +455,7 @@ const AUDIT_ACTS := ["void", "unvoid", "suspend", "lift", "versus_settle", "vers
 func audit(_l0: Dictionary = {}) -> Dictionary:
 	var _l1 := str(_l0.get("act", ""))
 	if not _l1.is_empty() and not AUDIT_ACTS.has(_l1):
-		return TygaZenExtensionTransport.refuse("act-invalid")
+		return _refuse("act-invalid")
 	var _l2: PackedStringArray = []
 	for _l3 in ["personaKey", "act", "limit", "cursor"]:
 		_add(_l2, _l3, _l0.get(_l3))
@@ -468,11 +484,11 @@ static func _opts(_l0: Dictionary, _l1: Dictionary, _l2: Array) -> void:
 func _write(_l0: int, _l1: String, _l2: Dictionary, _l3: Array, _l4: Dictionary = {}) -> Dictionary:
 	for _l5 in _l4:
 		if str(_l4[_l5]).is_empty():
-			return TygaZenExtensionTransport.refuse(_l5 + "-required")
+			return _refuse(_l5 + "-required")
 	for _l5 in _l3:
 		var _l6: Variant = _l2.get(_l5)
 		if _l6 == null or (_l6 is String and _l6.is_empty()):
-			return TygaZenExtensionTransport.refuse(_l5 + "-required")
+			return _refuse(_l5 + "-required")
 	var _l7 := "" if _l2.is_empty() and _l0 == HTTPClient.METHOD_DELETE else JSON.stringify(_l2)
 	var _l8 := await TygaZenExtensionTransport.fetch(client, MODULE, _base(), PREFIX, _l1, _l7, _l0)
 	_l8["httpStatus"] = _l8["status"]
@@ -483,7 +499,7 @@ func _write(_l0: int, _l1: String, _l2: Dictionary, _l3: Array, _l4: Dictionary 
 			_l8["error"] = d["error"]
 		elif d is Dictionary and d.get("message") is String and not d["message"].is_empty():
 			_l8["error"] = d["message"]
-	return _l8
+	return _note(_l8)
 
 const VERSUS_RESULTS := ["win", "loss", "draw"]
 const VERSUS_DURATION_MIN := 10000
@@ -528,11 +544,11 @@ static func _versus_player(_l0: Variant) -> void:
 func versus_start(match_id: String, persona_key: String, duration_ms: int) -> Dictionary:
 	var _l0 := _match_refusal(match_id)
 	if not _l0.is_empty():
-		return TygaZenExtensionTransport.refuse(_l0)
+		return _refuse(_l0)
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	if duration_ms < VERSUS_DURATION_MIN or duration_ms > VERSUS_DURATION_MAX:
-		return TygaZenExtensionTransport.refuse("durationMs-invalid")
+		return _refuse("durationMs-invalid")
 	var _l1 := await _write(HTTPClient.METHOD_POST, "/versus/start",
 		{"matchId": match_id, "personaKey": persona_key, "durationMs": duration_ms}, [])
 	if _l1["ok"] and _l1["data"] is Dictionary:
@@ -545,11 +561,11 @@ func versus_result(match_id: String, persona_key: String, _l0: String, _l1 := -1
 		duration_ms := -1) -> Dictionary:
 	var _l3 := _match_refusal(match_id)
 	if not _l3.is_empty():
-		return TygaZenExtensionTransport.refuse(_l3)
+		return _refuse(_l3)
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	if not VERSUS_RESULTS.has(_l0):
-		return TygaZenExtensionTransport.refuse("result-invalid")
+		return _refuse("result-invalid")
 	var _l4 := {"matchId": match_id, "personaKey": persona_key, "result": _l0}
 	for _l5 in [["myScore", _l1], ["oppScore", _l2], ["durationMs", duration_ms]]:
 		if _l5[1] >= 0:
@@ -562,11 +578,11 @@ func versus_result(match_id: String, persona_key: String, _l0: String, _l1 := -1
 func versus_settle(match_id: String, _l0: String, _l1 := "", by_persona_key := "") -> Dictionary:
 	var _l2 := _match_refusal(match_id)
 	if not _l2.is_empty():
-		return TygaZenExtensionTransport.refuse(_l2)
+		return _refuse(_l2)
 	if _l0.is_empty():
-		return TygaZenExtensionTransport.refuse("outcome-required")
+		return _refuse("outcome-required")
 	if _l1.length() > VOID_REASON_MAX:
-		return TygaZenExtensionTransport.refuse("reason-too-long")
+		return _refuse("reason-too-long")
 	var _l3 := {"matchId": match_id, "outcome": _l0}
 	if not _l1.is_empty():
 		_l3["reason"] = _l1
@@ -580,9 +596,9 @@ func versus_settle(match_id: String, _l0: String, _l1 := "", by_persona_key := "
 func versus_undo(match_id: String, _l0 := "", by_persona_key := "") -> Dictionary:
 	var _l1 := _match_refusal(match_id)
 	if not _l1.is_empty():
-		return TygaZenExtensionTransport.refuse(_l1)
+		return _refuse(_l1)
 	if _l0.length() > VOID_REASON_MAX:
-		return TygaZenExtensionTransport.refuse("reason-too-long")
+		return _refuse("reason-too-long")
 	var _l2 := {}
 	if not _l0.is_empty():
 		_l2["reason"] = _l0
@@ -592,7 +608,7 @@ func versus_undo(match_id: String, _l0 := "", by_persona_key := "") -> Dictionar
 
 func versus_ladder(_l0 := 0, _l1 := 0, _l2: Variant = null) -> Dictionary:
 	if _l2 != null and str(_l2).is_empty():
-		return TygaZenExtensionTransport.refuse("friendsOf-required")
+		return _refuse("friendsOf-required")
 	return await _run("/versus/ladder", versus_ladder_query(_l0, _l1, _l2), func(d):
 		_int(d, "count")
 		_list(d, "entries")
@@ -627,7 +643,7 @@ static func has_friends_of(_l0: Variant) -> bool:
 
 func versus_around(persona_key: String, _l0 := 0) -> Dictionary:
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	var _l1: PackedStringArray = []
 	_add(_l1, "personaKey", persona_key)
 	if _l0 > 0:
@@ -642,13 +658,13 @@ func versus_around(persona_key: String, _l0 := 0) -> Dictionary:
 
 func versus_player(persona_key: String) -> Dictionary:
 	if persona_key.is_empty():
-		return TygaZenExtensionTransport.refuse("personaKey-required")
+		return _refuse("personaKey-required")
 	return await _run("/versus/players/" + persona_key.uri_encode(), "", _versus_player)
 
 func versus_match(match_id: String) -> Dictionary:
 	var _l0 := _match_refusal(match_id)
 	if not _l0.is_empty():
-		return TygaZenExtensionTransport.refuse(_l0)
+		return _refuse(_l0)
 	return await _run("/versus/matches/" + match_id.uri_encode(), "", func(d):
 		_versus_match(d.get("match") if d.get("match") is Dictionary else d))
 
@@ -794,14 +810,14 @@ static func normalise_silo(d: Dictionary) -> void:
 
 func clan_war(clan_id: String, persona_key := "") -> Dictionary:
 	if clan_id.strip_edges().is_empty():
-		return TygaZenExtensionTransport.refuse("clanId-required")
+		return _refuse("clanId-required")
 	var _l0: PackedStringArray = []
 	_add(_l0, "personaKey", persona_key)
 	return await _run("/wars/clans/" + clan_id.uri_encode(), _qs(_l0), normalise_war)
 
 func clan_wars(clan_id: String, _l0: Dictionary = {}) -> Dictionary:
 	if clan_id.strip_edges().is_empty():
-		return TygaZenExtensionTransport.refuse("clanId-required")
+		return _refuse("clanId-required")
 	var _l1: PackedStringArray = []
 	if int(_l0.get("limit", 0)) > 0:
 		_add(_l1, "limit", clampi(int(_l0["limit"]), 1, 20))

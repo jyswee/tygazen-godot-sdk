@@ -83,32 +83,54 @@ signal renew_retired(secret: String)
 func sign_out() -> void:
 	var _l0 := current()
 	var _l1 := renew_secret()
-	_remove(RENEW_FILE)
+	drop_renew()
 	set_player(null)
 	if not _l1.is_empty():
 		renew_retired.emit(_l1)
 	if _l0 != null:
 		signed_out.emit(_l0)
 
+const RENEW_SECRET_FILE := "user://tygazen/renew"
 const RENEW_FILE := "user://tygazen/renew.cfg"
 
 func renew_secret() -> String:
-	var _l0 := ConfigFile.new()
-	if _l0.load(RENEW_FILE) != OK:
+	var _l0 := FileAccess.get_file_as_string(RENEW_SECRET_FILE).strip_edges() if FileAccess.file_exists(RENEW_SECRET_FILE) else ""
+	if TygaZenGameCenterClient.is_poll_token(_l0):
+		return _l0
+	var _l1 := ConfigFile.new()
+	if _l1.load(RENEW_FILE) != OK:
 		return ""
-	var _l1 := str(_l0.get_value("renew", "secret", ""))
-	return _l1 if TygaZenGameCenterClient.is_poll_token(_l1) else ""
+	var _l2 := str(_l1.get_value("renew", "secret", ""))
+	return _l2 if TygaZenGameCenterClient.is_poll_token(_l2) else ""
 
 func keep_renew(_l0: String) -> void:
 	if not TygaZenGameCenterClient.is_poll_token(_l0):
 		return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("user://tygazen"))
+	_write_renew_file(_l0)
 	var _l1 := ConfigFile.new()
 	_l1.set_value("renew", "secret", _l0)
 	_l1.save(RENEW_FILE)
 
 func drop_renew() -> void:
+	_remove(RENEW_SECRET_FILE)
+	_remove(RENEW_SECRET_FILE + ".tmp")
 	_remove(RENEW_FILE)
+
+static func _write_renew_file(_l0: String) -> void:
+	var _l1 := RENEW_SECRET_FILE + ".tmp"
+	var _l2 := FileAccess.open(_l1, FileAccess.WRITE)
+	if _l2 == null:
+		push_warning("[Tygazen] the renew secret could not be written to its file (%s); renew.cfg keeps it"
+			% error_string(FileAccess.get_open_error()))
+		return
+	_l2.store_string(_l0)
+	_l2.flush()
+	_l2.close()
+	var _l3 := DirAccess.rename_absolute(ProjectSettings.globalize_path(_l1), ProjectSettings.globalize_path(RENEW_SECRET_FILE))
+	if _l3 != OK:
+		_remove(_l1)
+		push_warning("[Tygazen] the renew secret could not be written to its file (%s); renew.cfg keeps it" % error_string(_l3))
 
 func can_renew() -> bool:
 	return not renew_secret().is_empty()
