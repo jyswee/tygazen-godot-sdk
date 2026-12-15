@@ -21,7 +21,6 @@ const TABLET_CARD_H := 960.0
 const COL_GAP := S6
 const GUTTER := S4
 const MIN_HIT := 44.0
-const PILL_MAX_PT := 400.0
 const BODY_LEFT_SHARE := 0.55
 const CLAIM_PREVIEW_SHARE := 0.46
 const INBOX_PREVIEW_SHARE := 0.30
@@ -161,7 +160,7 @@ static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3
 		p_session: TygaZenSession, p_on_done: Callable, edit: TygaZenPixelConfig = null) -> TygaZenWizardScreen:
 	var _l4 := TygaZenWizardScreen.new()
 	_l4.name = "TygaZenSignup"
-	_l4.layer = 100
+	_l4.layer = TygaZenSdkView.OVER_GAME_LAYER
 	_l4.theme = (_l1 if _l1 != null else TygaZenTheme.default_theme()).legible()
 	_l4.reduced_motion = _l4.theme.reduced_motion
 	_l4.client = _l2
@@ -362,7 +361,10 @@ func _pad() -> float:
 	return S4 if _tier == TT.PHONE else S6
 
 func _pill_h() -> float:
-	return maxf(theme.button_height, 48.0 if _tier == TT.PHONE else (52.0 if _tier == TT.TABLET else 56.0))
+	var _l0 := 56.0
+	if _tier == TT.PHONE:
+		_l0 = 44.0 if _compact else 52.0
+	return maxf(theme.button_height, _l0)
 
 func _field_h() -> float:
 	return maxf(48.0, ceilf(_rs(TR.BODY) * 2.4 / 4.0) * 4.0)
@@ -774,7 +776,6 @@ func _rebuild() -> void:
 		FX.fixed(_l36, maxf(_l36.measured_need(), roundf(_l38 * 0.25)))
 	else:
 		_layout_pills(_l35, _l36, _l40, _l38)
-		_cap_pills(_l35, _l36, _l40, _l38)
 	_l37.add_child(_pills)
 	if not ctl.error.is_empty() and not _l34:
 		var _l42 := _text(ctl.error, TR.BODY, theme.field_error, true)
@@ -801,27 +802,9 @@ func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, 
 		FX.grow(_l0, 1.0 if _l7 else _l4)
 		FX.grow(_l1, 1.0 if _l7 else _l5)
 	else:
-		for p in [_l0, _l1]:
-			if p != null:
-				FX.grow(p, 1.0)
-
-func _cap_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
-	if _tier == TT.PHONE:
-		return
-	var _l4 := PILL_MAX_PT / maxf(0.01, unit_points())
-	var _l5 := [_l0, _l1].filter(func(p) -> bool: return p != null)
-	if _l5.is_empty():
-		return
-	var _l6 := 0.0
-	for p in _l5:
-		var _l7 := maxf(_l4, (p as TygaZenCandyButton).measured_need())
-		FX.max_main(p, _l7)
-		_l6 = _l6 + _l7 if _l2 else maxf(_l6, _l7)
-	if _l2:
-		_l6 += S2 * (_l5.size() - 1)
-	if _l6 < _l3 - 0.5:
-		_pills.custom_minimum_size.x = _l6
-		FX.align(_pills, FX.Align.CENTER)
+		for _l8 in [_l0, _l1]:
+			if _l8 != null:
+				FX.grow(_l8, 1.0)
 
 func _title() -> String:
 	var _l0 := TygaZenWizardController.Step
@@ -910,11 +893,11 @@ static func fold_atom(v: Node) -> bool:
 	return v.name == YOUR_ROW_NAME or String(v.name).begins_with(NEIGHBOUR_ROW_NAME)
 
 static func _has_ancestor_of(v: Node, _l0: String) -> bool:
-	var p := v.get_parent()
-	while p != null:
-		if p.is_class(_l0):
+	var _l1 := v.get_parent()
+	while _l1 != null:
+		if _l1.is_class(_l0):
 			return true
-		p = p.get_parent()
+		_l1 = _l1.get_parent()
 	return false
 
 func _update_fold(_l0: Dictionary) -> void:
@@ -1063,9 +1046,9 @@ func _apply_keyboard(_l0: bool) -> void:
 	if _kb_scroll != null and is_instance_valid(_kb_scroll):
 		_kb_scroll.clip_contents = _l2
 	if not _l2:
-		for p in _made_way:
-			if is_instance_valid(p):
-				(p as Control).visible = true
+		for _l5 in _made_way:
+			if is_instance_valid(_l5):
+				(_l5 as Control).visible = true
 		_made_way.clear()
 	elif _code_field != null and is_instance_valid(_code_field) and _code_field.is_inside_tree():
 		_step_aside()
@@ -1119,17 +1102,17 @@ func _pin_actions(_l0: bool) -> void:
 		_pinned = [_pills, _l1, _l2, _l3]
 		_settle_frames = maxi(_settle_frames, 2)
 	elif not _l0 and not _pinned.is_empty():
-		var p: Control = _pinned[0]
+		var _l6: Control = _pinned[0]
 		var _l1: Node = _pinned[1]
 		var _l2: int = _pinned[2]
 		var _l3: Vector4 = _pinned[3]
 		_pinned.clear()
-		if not is_instance_valid(p) or not is_instance_valid(_l1):
+		if not is_instance_valid(_l6) or not is_instance_valid(_l1):
 			return
-		p.get_parent().remove_child(p)
-		p.set_meta("fx_m", _l3)
-		_l1.add_child(p)
-		_l1.move_child(p, mini(_l2, _l1.get_child_count() - 1))
+		_l6.get_parent().remove_child(_l6)
+		_l6.set_meta("fx_m", _l3)
+		_l1.add_child(_l6)
+		_l1.move_child(_l6, mini(_l2, _l1.get_child_count() - 1))
 		_settle_frames = maxi(_settle_frames, 2)
 
 func _make_way() -> void:
@@ -1148,12 +1131,12 @@ func _keep_field_in_view() -> void:
 	var _l0 := keyboard.active
 	if _l0 == null or not is_instance_valid(_l0) or not _l0.is_inside_tree() or _kb_inset <= 0.0:
 		return
-	var p := _l0.get_parent()
-	while p != null and p != _frame:
-		if p is ScrollContainer:
-			(p as ScrollContainer).ensure_control_visible(_l0)
+	var _l1 := _l0.get_parent()
+	while _l1 != null and _l1 != _frame:
+		if _l1 is ScrollContainer:
+			(_l1 as ScrollContainer).ensure_control_visible(_l0)
 			return
-		p = p.get_parent()
+		_l1 = _l1.get_parent()
 
 func _unit_rect(_l0: Control) -> Rect2:
 	var _l1 := _l0.get_global_rect()
@@ -1669,11 +1652,11 @@ func _trim_to_fold() -> void:
 	_update_board_row()
 
 func _scroll_ancestor(_l0: Node) -> ScrollContainer:
-	var p := _l0.get_parent()
-	while p != null and p != _frame:
-		if p is ScrollContainer and p.name != GRID_NAME and p.name != KB_SCROLL_NAME:
-			return p
-		p = p.get_parent()
+	var _l1 := _l0.get_parent()
+	while _l1 != null and _l1 != _frame:
+		if _l1 is ScrollContainer and _l1.name != GRID_NAME and _l1.name != KB_SCROLL_NAME:
+			return _l1
+		_l1 = _l1.get_parent()
 	return null
 
 func _neighbour_row(_l0: Dictionary) -> Control:
@@ -1923,32 +1906,32 @@ func _build_claim(_l0: Array) -> void:
 	FX.margin_top(_l13, 0)
 	_l12.add_child(_l13)
 	var _l14 := float(_rs(TR.BODY))
-	for p in ["This player in " + theme.every_game, "Your row on the World League", "Clans, chat and versus", "A home at " + theme.home_url]:
-		var _l15 := FX.make(true)
-		_l15.align_items = FX.Align.START
-		FX.margin_top(_l15, S1)
-		var _l16 := Panel.new()
-		_l16.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l16.custom_minimum_size = Vector2(S2, S2)
-		_l16.add_theme_stylebox_override("panel", _flat(theme.heading, 99))
-		FX.margins(_l16, roundf(_l14 * TygaZenTheme.line_height(TR.BODY) * 0.5 - S1), 0, 0, S2)
-		_l15.add_child(_l16)
-		var _l17 := _text(p, TR.BODY, theme.ink)
-		FX.grow(_l17, 1.0)
-		_l15.add_child(_l17)
-		_l12.add_child(_l15)
+	for _l15 in ["This player in " + theme.every_game, "Your row on the World League", "Clans, chat and versus", "A home at " + theme.home_url]:
+		var _l16 := FX.make(true)
+		_l16.align_items = FX.Align.START
+		FX.margin_top(_l16, S1)
+		var _l17 := Panel.new()
+		_l17.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l17.custom_minimum_size = Vector2(S2, S2)
+		_l17.add_theme_stylebox_override("panel", _flat(theme.heading, 99))
+		FX.margins(_l17, roundf(_l14 * TygaZenTheme.line_height(TR.BODY) * 0.5 - S1), 0, 0, S2)
+		_l16.add_child(_l17)
+		var _l18 := _text(_l15, TR.BODY, theme.ink)
+		FX.grow(_l18, 1.0)
+		_l16.add_child(_l18)
+		_l12.add_child(_l16)
 	(_left if _land and not _compact else _right).add_child(_boxed(_l12))
 	if not _compact:
 		_add_check(_right, _right_w())
-	var _l18 := _hint("No password. Ever. We email you a link that keeps this player. By tapping Send, you agree to the Terms and Privacy Policy.")
-	_l18.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	FX.margin_top(_l18, S3)
+	var _l19 := _hint("No password. Ever. We email you a link that keeps this player. By tapping Send, you agree to the Terms and Privacy Policy.")
+	_l19.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	FX.margin_top(_l19, S3)
 	if _compact:
-		FX.margin_top(_l18, S2)
-		_l18.set_meta(PLAYER_META, true)
-		_left.add_child(_l18)
+		FX.margin_top(_l19, S2)
+		_l19.set_meta(PLAYER_META, true)
+		_left.add_child(_l19)
 	else:
-		_right.add_child(_l18)
+		_right.add_child(_l19)
 	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("Send magic link", send_magic_link, true)
 
@@ -2093,31 +2076,31 @@ func _build_inbox_code(_l0: Array) -> void:
 	_l0[0] = _button("Back", on_screen_back, false)
 	var _l6 := ctl.code_status == TygaZenWizardController.CodeState.EXPIRED
 	if _l6:
-		var p := _button(_send_again_text(), resend_link, true)
+		var _l7 := _button(_send_again_text(), resend_link, true)
 		if not ctl.can_resend() or _resending:
-			p.disable()
-		_send_again = p
-		_l0[1] = p
+			_l7.disable()
+		_send_again = _l7
+		_l0[1] = _l7
 	else:
 		_code_primary = _button(SIGNING_IN_LABEL if ctl.code_sending() else SIGN_IN_LABEL, submit_typed_code, true)
 		_l0[1] = _code_primary
-	var _l7 := HFlowContainer.new()
-	_l7.name = CODE_LINKS_NAME
-	_l7.alignment = FlowContainer.ALIGNMENT_CENTER
-	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l7.set_meta(KB_ASIDE_META, true)
+	var _l8 := HFlowContainer.new()
+	_l8.name = CODE_LINKS_NAME
+	_l8.alignment = FlowContainer.ALIGNMENT_CENTER
+	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l8.set_meta(KB_ASIDE_META, true)
 	if not _l6:
-		var _l8 := _link(_send_again_text(), resend_link)
-		_l8.name = SEND_AGAIN_NAME
-		FX.margin_top(_l8, 0)
-		_send_again = _l8
-		_l7.add_child(_l8)
-	var _l9 := _link("Use another email", ctl.different_email)
-	_l9.name = OTHER_EMAIL_NAME
-	FX.margin_top(_l9, 0)
-	_l7.add_child(_l9)
-	FX.margin_top(_l7, S2)
-	_below_actions.append(_l7)
+		var _l9 := _link(_send_again_text(), resend_link)
+		_l9.name = SEND_AGAIN_NAME
+		FX.margin_top(_l9, 0)
+		_send_again = _l9
+		_l8.add_child(_l9)
+	var _l10 := _link("Use another email", ctl.different_email)
+	_l10.name = OTHER_EMAIL_NAME
+	FX.margin_top(_l10, 0)
+	_l8.add_child(_l10)
+	FX.margin_top(_l8, S2)
+	_below_actions.append(_l8)
 	_code_state()
 	if not _poll_running:
 		_poll_claim()
@@ -2338,19 +2321,19 @@ func _on_claimed(_l0: Dictionary, _l1: String) -> void:
 	_code_cancel = true
 	_stop_poll()
 	keyboard.dismiss()
-	var p := TygaZenSession.PlayerRef.from_dict(_l0["player"])
-	if p.persona_key.is_empty():
-		p.persona_key = p.id
+	var _l2 := TygaZenSession.PlayerRef.from_dict(_l0["player"])
+	if _l2.persona_key.is_empty():
+		_l2.persona_key = _l2.id
 	session.keep_renew(str(_l0.get("renewSecret", "")) if _l0.get("renewSecret") != null else "")
-	session.set_player(p)
-	var _l2 := str(_l0.get("code", "")) if _l0.get("code") != null else ""
-	if not _l2.is_empty():
-		sign_in_code.emit(p, _l2)
-	signed_in.emit(p)
-	face_changed.emit(p.handle)
+	session.set_player(_l2)
+	var _l3 := str(_l0.get("code", "")) if _l0.get("code") != null else ""
+	if not _l3.is_empty():
+		sign_in_code.emit(_l2, _l3)
+	signed_in.emit(_l2)
+	face_changed.emit(_l2.handle)
 	TygaZenPendingLink.clear()
 	if ctl.logging_in:
-		_finish(p)
+		_finish(_l2)
 		return
 	ctl.claimed()
 
@@ -2411,8 +2394,8 @@ func _code_flow() -> void:
 	var _l1: Dictionary = _l0["data"] if _l0["data"] is Dictionary else {}
 	var _l2: Variant = _l1.get("avatar")
 	if _l2 is Dictionary and not str(_l2.get("configJson", "")).is_empty():
-		var p: Variant = session.current() if session != null else null
-		save_my_face(str(_l2["configJson"]), p.persona_key if p != null else "")
+		var _l3: Variant = session.current() if session != null else null
+		save_my_face(str(_l2["configJson"]), _l3.persona_key if _l3 != null else "")
 		face_changed.emit(str(_l1.get("handle", "")))
 	ctl.claimed(true)
 
@@ -2480,27 +2463,27 @@ func _tick() -> void:
 func _save_edit() -> void:
 	if _saving:
 		return
-	var p = session.current() if session != null else null
-	var _l0: String = str(p.persona_key) if p != null else ""
-	save_my_face(ctl.pixel_config_json(), _l0)
+	var _l0 = session.current() if session != null else null
+	var _l1: String = str(_l0.persona_key) if _l0 != null else ""
+	save_my_face(ctl.pixel_config_json(), _l1)
 	if ctl.is_3d():
 		TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
-	if not _l0.is_empty() and config != null and not config.profile_proxy_url.strip_edges().is_empty() and client != null:
+	if not _l1.is_empty() and config != null and not config.profile_proxy_url.strip_edges().is_empty() and client != null:
 		_saving = true
 		_save_line("Saving...", "saving")
-		var _l1 := await TygaZenProfileClient.new(client).set_face(_l0, {"pixel": ctl.config.clone()})
+		var _l2 := await TygaZenProfileClient.new(client).set_face(_l1, {"pixel": ctl.config.clone()})
 		_saving = false
 		if _closed:
 			return
-		if _l1.ok:
-			_l1.where = "tygazen"
-		_save_line(TygaZenProfileClient.save_message(_l1), TygaZenProfileClient.save_state(_l1))
-		last_save = _l1
-		if not _l1.ok:
+		if _l2.ok:
+			_l2.where = "tygazen"
+		_save_line(TygaZenProfileClient.save_message(_l2), TygaZenProfileClient.save_state(_l2))
+		last_save = _l2
+		if not _l2.ok:
 			return
-	if p != null:
-		face_changed.emit(p.handle)
-	_close(p)
+	if _l0 != null:
+		face_changed.emit(_l0.handle)
+	_close(_l0)
 
 var last_save: TygaZenProfileResult
 var _saving := false
@@ -2910,17 +2893,18 @@ func _load_check() -> void:
 	if client == null:
 		return
 	_check_loading = true
-	var _l0: Dictionary = await client.human_check()
+	var _l0 := ctl.step
+	var _l1: Dictionary = await client.human_check()
 	_check_loading = false
-	if _closed:
+	if _closed or ctl.step != _l0:
 		return
-	var _l1: Dictionary = _l0["data"] if _l0["ok"] and _l0["data"] is Dictionary else {}
-	var _l2: Variant = _l1.get("check")
-	var _l3 := bool(_l1.get("required", false))
-	if _l2 is Dictionary and not str(_l2.get("token", "")).is_empty():
-		ctl.set_check(str(_l2["token"]), str(_l2.get("question", "")), _l2.get("options", []), _l3)
+	var _l2: Dictionary = _l1["data"] if _l1["ok"] and _l1["data"] is Dictionary else {}
+	var _l3: Variant = _l2.get("check")
+	var _l4 := bool(_l2.get("required", false))
+	if _l3 is Dictionary and not str(_l3.get("token", "")).is_empty():
+		ctl.set_check(str(_l3["token"]), str(_l3.get("question", "")), _l3.get("options", []), _l4)
 	else:
-		ctl.set_check("", "", [], _l3)
+		ctl.set_check("", "", [], _l4)
 
 func _after_send(_l0: Dictionary) -> void:
 	var _l1: Variant = TygaZenGameCenterClient.refusal(_l0)["check"]
@@ -2964,29 +2948,29 @@ func _poll_claim() -> void:
 func play() -> void:
 	_finish(session.current())
 
-func _finish(p) -> void:
-	if p != null:
-		save_signed_in_as(p.persona_key, ctl.sent_to)
-	if p != null and not ctl.edit_only and not ctl.via_code and not ctl.logging_in:
-		save_my_face(ctl.pixel_config_json(), p.persona_key)
+func _finish(_l0) -> void:
+	if _l0 != null:
+		save_signed_in_as(_l0.persona_key, ctl.sent_to)
+	if _l0 != null and not ctl.edit_only and not ctl.via_code and not ctl.logging_in:
+		save_my_face(ctl.pixel_config_json(), _l0.persona_key)
 		if ctl.is_3d():
 			TygaZenAvatarLook.save_draft(TygaZenAvatarLook.recipe_of(ctl.config), ctl.bodies, ctl.body_kind)
-	elif p != null and ctl.logging_in and load_my_face(p.persona_key).is_empty() and prime_my_face.is_valid():
-		prime_my_face.call(p)
-	_close(p)
+	elif _l0 != null and ctl.logging_in and load_my_face(_l0.persona_key).is_empty() and prime_my_face.is_valid():
+		prime_my_face.call(_l0)
+	_close(_l0)
 
-func _close(p) -> void:
+func _close(_l0) -> void:
 	if _closed:
 		return
 	keyboard.dismiss()
 	_closed = true
 	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
 		_body_preview.morph.set_process(false)
-	var _l0 := on_done
+	var _l1 := on_done
 	on_done = Callable()
 	queue_free()
-	if _l0.is_valid():
-		_l0.call(p)
+	if _l1.is_valid():
+		_l1.call(_l0)
 
 static func save_my_face(_l0: String, _l1: String = "") -> void:
 	if _l0.is_empty():
@@ -3367,7 +3351,7 @@ func _tab_h() -> float:
 	return MIN_HIT if _tier == TT.PHONE else 48.0
 
 func _tab_rows(_l0: Array, _l1: float) -> Control:
-	var _l2 := _even_rows(_l0, _l1, "tz-tabs", _tab_h(), 2)
+	var _l2 := _even_rows(_l0, _l1, "tz-tabs", _tab_h(), 2 if TygaZenDevice.mobile() else 3)
 	return _l2 if _l2 != null else _tab_strip(_l0, _l1)
 
 func _even_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int = 99) -> Control:

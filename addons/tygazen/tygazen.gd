@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.32.6"
+const VERSION := "0.33.2"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -982,10 +982,36 @@ class ProfileApi:
 
 class PresenceApi:
 	var _z
+	var _guest: TygaZenGuestPresenceClient
 	func _init(_l0) -> void:
 		_z = _l0
 	func Start(_l0: Dictionary) -> Dictionary:
 		return await TygaZenPresenceSession.start(_z.Config, _l0, _z)
+
+	var GuestActive: bool:
+		get:
+			return _guest != null and _guest.active
+	var LastError: String:
+		get:
+			return _guest.last_error if _guest != null else ""
+	var LastGuestJoin: Variant:
+		get:
+			return _guest.last if _guest != null else null
+
+	func JoinAsGuest(_l0: Variant = null, _l1: Variant = null, _l2: Callable = Callable()) -> void:
+		_z._require()
+		if _guest == null or _guest.client != _z.Client:
+			if _guest != null:
+				_guest.stop()
+			_guest = TygaZenGuestPresenceClient.new(_z.Client, _z._session.is_guest)
+		_guest.run(_l0, _l1, _l2)
+
+	func StopGuest() -> void:
+		if _guest != null:
+			_guest.stop()
+
+	func GuestClient() -> TygaZenGuestPresenceClient:
+		return _guest
 
 class ProgressApi:
 	var _z

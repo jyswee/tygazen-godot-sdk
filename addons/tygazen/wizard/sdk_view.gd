@@ -1,6 +1,8 @@
 class_name TygaZenSdkView
 extends Control
 
+const OVER_GAME_LAYER := 1 << 20
+
 var z: Node
 var opts: Dictionary = {}
 var style: TygaZenTheme
@@ -13,7 +15,7 @@ var _fit_size := Vector2.ZERO
 static func host(_l0: TygaZenSdkView, _l1: Node, _l2: String) -> TygaZenSdkView:
 	var _l3 := CanvasLayer.new()
 	_l3.name = _l2
-	_l3.layer = 100
+	_l3.layer = OVER_GAME_LAYER
 	_l0.full_screen = true
 	_l0._layer = _l3
 	_l3.add_child(_l0)
@@ -59,7 +61,7 @@ static func device_mobile() -> bool:
 	return TygaZenDevice.mobile()
 
 static func panel_scale(_l0: float, _l1: float) -> float:
-	return TygaZenDevice.panel_scale(Vector2(_l0, _l1), false)
+	return TygaZenDevice.panel_scale(Vector2(_l0, _l1))
 
 func _fit() -> void:
 	var _l0 := get_viewport().get_visible_rect().size

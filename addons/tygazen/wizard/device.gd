@@ -5,8 +5,6 @@ const TT := TygaZenTheme.TextTier
 
 static var profile: Dictionary = {}
 
-const TABLET_REF := 860.0
-const TABLET_MAX_K := 1.2
 const PHONE_MAX_SHORT := 600.0
 
 static func _legacy() -> Array:
@@ -72,20 +70,15 @@ static func device_class(_l0: Vector2) -> int:
 		return TT.PHONE if minf(_l1.x, _l1.y) < PHONE_MAX_SHORT else TT.TABLET
 	return TygaZenTheme.text_tier_for(roundi(_l0.x), roundi(_l0.y), dpi(), false)
 
-static func unit_pt(_l0: Vector2) -> float:
-	if device_class(_l0) != TT.TABLET:
-		return 1.0
-	var _l1 := viewport_pt(_l0)
-	return clampf(minf(_l1.x, _l1.y) / TABLET_REF, 1.0, TABLET_MAX_K)
-
-static func panel_scale(_l0: Vector2, _l1: bool = true) -> float:
-	var _l2 := maxf(1.0, _l0.x)
-	var _l3 := maxf(1.0, _l0.y)
+static func panel_scale(_l0: Vector2) -> float:
+	var _l1 := maxf(1.0, _l0.x)
+	var _l2 := maxf(1.0, _l0.y)
+	var _l3 := 1.0 / pt_per_vp(_l0)
 	if mobile():
-		var _l4 := unit_pt(_l0) if _l1 else 1.0
-		return _l4 / pt_per_vp(_l0)
-	var _l5 := _l3 / 800.0 if _l2 > _l3 else sqrt((_l2 / 390.0) * (_l3 / 844.0))
-	return _l5
+		return _l3
+	var _l4 := Vector2(_l1, _l2) * pt_per_vp(_l0)
+	var _l5 := _l4.y / 800.0 if _l1 > _l2 else sqrt((_l4.x / 390.0) * (_l4.y / 844.0))
+	return _l3 * minf(1.0, _l5)
 
 static func log_line(_l0: String, _l1: Vector2, _l2: float, _l3: int) -> String:
 	var _l4 := window_px(_l1)

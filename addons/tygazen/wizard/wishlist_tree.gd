@@ -7,7 +7,7 @@ const LAYOUT := {
 	"goal_top": 20, "goal_bottom": 13,
 	"goal_bar": 12, "bar_chips": 7,
 	"count_next": 11, "next_gate": 10, "gate_pad_y": 4,
-	"chip_gap": 6, "chip_pad": 8, "chip_pad_y": 8, "chip_flag": 6, "see_all_gap": 6, "see_all_h": 32, "see_all_pad": 10,
+	"chip_gap": 6, "chip_pad": 8, "chip_pad_y": 8, "chip_flag": 6, "see_all_gap": 6, "see_all_h": 44, "see_all_pad": 10,
 	"detail_top": 18, "detail_bottom": 20, "badge_top": 4, "badge_bottom": 3, "badge_kind": 8, "kind_name": 11,
 	"name_blurb": 11, "blurb_meta": 15, "name_meta": 14,
 	"meta_people": 14, "people_line": 12, "people_head": 8, "person_h": 30, "person_pad_y": 8, "person_gap": 6, "people_more": 8,
@@ -15,8 +15,10 @@ const LAYOUT := {
 	"panel_top": 20, "panel_bottom": 19, "kicker": 17, "heading_lead": 14, "lead_plant": 19, "plant_fields": 16,
 	"field_field": 8, "field_submit": 12, "submit_inset": 3, "submit_message": 19, "compact_message": 15, "message_note": 13, "panel_w": 360,
 	"crumbs_pad": 4, "crumbs_under": 8,
-	"close_left": 12, "close_top": 12, "close_h": 40, "close_pad": 14,
-	"recentre_right": 16, "recentre_h": 40, "recentre_pad": 14, "recentre_above": 10,
+	"close_left": 12, "close_top": 12, "close_h": 44, "close_pad": 14,
+	"recentre_right": 16, "recentre_h": 44, "recentre_pad": 14, "recentre_above": 10,
+	"field_h": 44, "copy_h": 44, "crumb_min": 44,
+	"pill_hit": 44,
 	"hint_gap": 8,
 	"pill_gap": 8,
 	"dot_label": 8,
@@ -46,6 +48,9 @@ const MORE_NAME := "tz-wishlist-people-more"
 const CHIP_GROUP := "tz-wishlist-chip"
 const PERSON_GROUP := "tz-wishlist-person"
 const NARROW_WIDTH := 900.0
+const GOAL_STACK_W := 440.0
+const SIDE_SHEET_FIELD := 240.0
+const SHORT_VIEW := 560.0
 
 const LEVEL_GAP := 200.0
 const SPRING := 40.0
@@ -109,6 +114,8 @@ var crumbs: PanelContainer
 var crumbs_row: HFlowContainer
 var goal: PanelContainer
 var panel: PanelContainer
+var panel_scroll: ScrollContainer
+var _short := false
 var capture: VBoxContainer
 var dash: VBoxContainer
 var goal_count: Label
@@ -119,6 +126,8 @@ var _goal_v: VBoxContainer
 var _goal_row: HBoxContainer
 var _next_col: VBoxContainer
 var _next_gap: Control
+var _goal_stacked := false
+var side_sheet := false
 var _bar_gap: Control
 var _next_full := ""
 var _count_base := 0
@@ -219,6 +228,9 @@ var _down: Variant = null
 var _panned := false
 var _pinch: Variant = null
 var _left_edge := Color.TRANSPARENT
+var portrait := false
+var _portrait: TygaZenWishlistPortrait
+var safe_area_override := Rect2()
 
 static func show_tree(_l0: Node, _l1: Dictionary = {}, _l2: Callable = Callable()) -> TygaZenWishlistTree:
 	var v := TygaZenWishlistTree.new()
@@ -314,12 +326,14 @@ func _show_words() -> void:
 	words_shown = true
 	capture.modulate.a = 1.0
 	dash.modulate.a = 1.0
+	if _portrait != null:
+		_portrait.show_words()
 
 func _member() -> bool:
 	return not _os("personaKey").is_empty()
 
 func _compact() -> bool:
-	return narrow and not _member()
+	return (narrow or _short) and not _member()
 
 const PALETTE := {
 	"background": Color(0x1C / 255.0, 0x1F / 255.0, 0x27 / 255.0), "root": Color(0xC9 / 255.0, 0xCC / 255.0, 0xD6 / 255.0),
@@ -436,6 +450,17 @@ func _build() -> void:
 	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_l1)
+	portrait = full_screen and _tall_screen()
+	if portrait:
+		narrow = true
+		_portrait = TygaZenWishlistPortrait.new(self)
+		_portrait.compose()
+		_apply_narrow()
+		_put_words()
+		capture.modulate.a = 0.0
+		dash.modulate.a = 0.0
+		get_tree().create_timer(1.5).timeout.connect(_show_words)
+		return
 	field = Control.new()
 	field.name = FIELD_NAME
 	field.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -482,7 +507,7 @@ func _build() -> void:
 		if themed():
 			themed_pill(close_button, false, _gap("close_h"), 0, 1.0, -1.0)
 		add_child(close_button)
-	narrow = _view_w() <= NARROW_WIDTH
+	narrow = narrow_view(_view_w(), _view_h())
 	_apply_narrow()
 	resized.connect(wake)
 	for c: Control in [goal, panel, detail, crumbs, hint_label]:
@@ -504,6 +529,9 @@ func _redraw() -> void:
 	for _l0 in [handle_field, email_field]:
 		if _l0 != null and is_instance_valid(_l0) and not _l0.is_inside_tree():
 			_l0.free()
+	if _portrait != null:
+		_portrait.free_orphans()
+	_unlink(ROOT)
 	_restart()
 	_build()
 
@@ -583,8 +611,56 @@ func _view_w() -> float:
 func _view_h() -> float:
 	return size.y if size.y > 1.0 else 600.0
 
+func _tall_screen() -> bool:
+	var _l0 := get_viewport().get_visible_rect().size if is_inside_tree() else size
+	return _l0.y > _l0.x
+
+func safe_area() -> Rect2:
+	var _l0 := get_viewport().get_visible_rect()
+	if safe_area_override.has_area():
+		return safe_area_override.intersection(_l0)
+	if not (OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")):
+		return _l0
+	var _l1 := Vector2(DisplayServer.window_get_size())
+	var _l2 := Rect2(DisplayServer.get_display_safe_area())
+	if _l1.x <= 0 or _l1.y <= 0 or not _l2.has_area():
+		return _l0
+	var _l3 := TygaZenDevice.px_per_vp(_l0.size)
+	var _l4 := (_l1 - _l0.size * _l3) * 0.5
+	_l2.position -= Vector2(DisplayServer.window_get_position())
+	var _l5 := Rect2((_l2.position - _l4) / _l3, _l2.size / _l3).intersection(_l0)
+	return _l5 if _l5.has_area() else _l0
+
+func _turn() -> bool:
+	if email_field == null or handle_field == null:
+		return false
+	var _l0 := email_field.text
+	var _l1 := handle_field.text
+	var _l2 := plant_key
+	var _l3 := plant_label.text if plant_label != null else ""
+	var _l4 := not collapsed
+	keyboard.dismiss()
+	_redraw()
+	email_field.text = _l0
+	handle_field.text = _l1
+	if not _l2.is_empty():
+		plant_key = _l2
+		plant_label.text = _l3
+	_boot()
+	if _l4:
+		get_tree().create_timer(0.12).timeout.connect(func() -> void:
+			if is_instance_valid(self) and _compact() and collapsed:
+				_set_collapsed(false)
+				wake())
+	return true
+
 static func _opaque(_l0: Color) -> Color:
 	return Color(_l0, 1.0)
+
+func action_pill_h() -> float:
+	if tier != TygaZenTheme.TextTier.PHONE:
+		return 56.0
+	return 44.0 if _view_w() > _view_h() else 52.0
 
 func _pad_pill(_l0: Button, _l1: float) -> void:
 	for _l2 in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -704,9 +780,14 @@ func _compose_crumbs() -> void:
 
 func _compose_panel() -> void:
 	panel = _box(PANEL_NAME, 18, _gap("panel_top"), _gap("panel_bottom"))
+	panel_scroll = ScrollContainer.new()
+	panel_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(panel_scroll)
 	var _l0 := VBoxContainer.new()
 	_l0.add_theme_constant_override("separation", 0)
-	panel.add_child(_l0)
+	_l0.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	panel_scroll.add_child(_l0)
 	capture = VBoxContainer.new()
 	capture.add_theme_constant_override("separation", 0)
 	_l0.add_child(capture)
@@ -753,10 +834,10 @@ func _compose_panel() -> void:
 		tree_exiting.connect(func() -> void:
 			handle_field.free()
 			email_field.free())
-	submit_button = pill(words().line("submit", opts.get("submit")), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit_pressed, 46.0, 10.0, 0.0)
+	submit_button = pill(words().line("submit", opts.get("submit")), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit_pressed, action_pill_h(), 10.0, 0.0)
 	submit_button.name = SUBMIT_NAME
 	if themed():
-		themed_pill(submit_button, true, 46.0, 0, 1.0, -1.0)
+		themed_pill(submit_button, true, action_pill_h(), 0, 1.0, -1.0)
 	var _l7 := MarginContainer.new()
 	_l7.add_theme_constant_override("margin_left", int(_gap("submit_inset")))
 	_l7.add_theme_constant_override("margin_right", int(_gap("submit_inset")))
@@ -795,10 +876,10 @@ func _compose_panel() -> void:
 	share_field.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	keyboard.field(share_field)
 	_l8.add_child(share_field)
-	var _l9 := pill(words().line("copy"), C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), 42.0, 10.0, 0.0)
+	var _l9 := pill(words().line("copy"), C("info"), C("nodeInk"), C("info"), 14, func() -> void: DisplayServer.clipboard_set(share_field.text), _gap("copy_h"), 10.0, 0.0)
 	copy_button = _l9
 	if themed():
-		themed_pill(_l9, false, 42.0, 0, 1.0, 14.0)
+		themed_pill(_l9, false, _gap("copy_h"), 0, 1.0, 14.0)
 		_l8.add_theme_constant_override("separation", 6)
 	_l8.add_child(_l9)
 	dash.add_child(_l8)
@@ -910,7 +991,7 @@ func _line_edit(n: String, _l0: String) -> LineEdit:
 	var t := LineEdit.new()
 	t.name = n
 	t.placeholder_text = _l0
-	t.custom_minimum_size = Vector2(0, 42)
+	t.custom_minimum_size = Vector2(0, _gap("field_h"))
 	for _l1 in ["normal", "focus", "read_only"]:
 		var _l2 := box(C("field"), C("line") if _l1 != "focus" else C("accent2"), 2, 10)
 		if themed():
@@ -928,17 +1009,21 @@ func _line_edit(n: String, _l0: String) -> LineEdit:
 
 func _apply_narrow() -> void:
 	_set_collapsed(_compact())
-	var _l0: Node = _goal_v if narrow else _goal_row
-	if _next_col.get_parent() != _l0:
+	_stack_goal(narrow)
+
+func _stack_goal(_l0: bool) -> void:
+	_goal_stacked = _l0
+	var _l1: Node = _goal_v if _l0 else _goal_row
+	if _next_col.get_parent() != _l1:
 		_next_col.get_parent().remove_child(_next_col)
-		if narrow:
+		if _l0:
 			_goal_v.add_child(_next_col)
 			_goal_v.move_child(_next_col, _next_gap.get_index() + 1)
 		else:
 			_goal_row.add_child(_next_col)
-	_next_gap.visible = narrow and _next_col.visible
-	goal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if narrow else HORIZONTAL_ALIGNMENT_RIGHT
-	_goal_gate_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if narrow else Control.SIZE_SHRINK_END
+	_next_gap.visible = _l0 and _next_col.visible
+	goal_next.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _l0 else HORIZONTAL_ALIGNMENT_RIGHT
+	_goal_gate_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if _l0 else Control.SIZE_SHRINK_END
 	_fit_key = ""
 
 func _set_collapsed(_l0: bool) -> void:
@@ -948,111 +1033,176 @@ func _set_collapsed(_l0: bool) -> void:
 		email_field.visible = not _l0
 		for _l1 in _field_gaps:
 			_l1.visible = not _l0
-	_panel_lead.visible = not _l0
-	_panel_lead_gap.visible = not _l0
+	if not portrait:
+		_panel_lead.visible = not _l0
+		_panel_lead_gap.visible = not _l0
+		_message_gap.custom_minimum_size.y = _gap("compact_message") if _l0 else _gap("submit_message")
 	_panel_note.visible = not _l0
 	_panel_note_gap.visible = not _l0
-	_message_gap.custom_minimum_size.y = _gap("compact_message") if _l0 else _gap("submit_message")
 
 func _place_panels() -> void:
 	var _l0 := size.x
 	var _l1 := size.y
 	var _l2 := _gap("edge")
-	var _l3 := _l0 <= NARROW_WIDTH
+	var _l3 := narrow_view(_l0, _l1)
 	if _l3 != narrow:
 		narrow = _l3
 		_apply_narrow()
 		_layout()
+	var _l4 := safe_units()
+	var _l5 := _l4.position.x + _l2
+	var _l6 := _l4.end.x - _l2
+	var _l7 := _l5
 	if close_button != null:
-		close_button.position = Vector2(_gap("close_left"), _gap("close_top"))
+		close_button.position = _l4.position + Vector2(_gap("close_left"), _gap("close_top"))
 		close_button.size = close_button.get_combined_minimum_size()
-	var _l4 := minf(520.0, _l0 * (0.70 if _l3 else 0.60))
-	var _l5 := _l0 * (0.58 if _l3 else 0.50) - _l4 / 2.0
-	goal.position = Vector2(_l5, _l2)
-	goal.size = Vector2(_l4, 0)
+		_l7 = close_button.position.x + close_button.size.x + _l2
+	var _l8 := not _l3 and _l4.size.y < SHORT_VIEW
+	if _l8 != _short:
+		_short = _l8
+		_set_collapsed(_compact())
+	var _l9 := (_l6 - _l5) if _l3 else minf(_gap("panel_w"), _l6 - _l5)
+	panel.size = Vector2(_l9, 0)
+	var _l10 := panel.get_theme_stylebox("panel")
+	var _l11: float = (panel_scroll.get_child(0) as Control).get_combined_minimum_size().y + _l10.content_margin_top + _l10.content_margin_bottom
+	var k := _keyboard_room()
+	var _l12 := minf(_l4.end.y, _l1 - k) - _l2
+	var _l13 := maxf(0.0, _l12 - (_l4.position.y + _l2))
+	var _l14 := _l11 > _l13 + 0.5
+	var _l15 := ScrollContainer.SCROLL_MODE_AUTO if _l14 else ScrollContainer.SCROLL_MODE_DISABLED
+	if panel_scroll.vertical_scroll_mode != _l15:
+		panel_scroll.vertical_scroll_mode = _l15
+	if _l14:
+		_l11 = _l13
+		var _l16 := get_viewport().gui_get_focus_owner()
+		if _l16 != null and panel_scroll.is_ancestor_of(_l16) and k > 0.0:
+			if submit_button.is_visible_in_tree():
+				panel_scroll.ensure_control_visible.call_deferred(submit_button)
+			panel_scroll.ensure_control_visible.call_deferred(_l16)
+	panel.size = Vector2(_l9, _l11)
+	panel.position = Vector2(_l6 - _l9, _l12 - _l11)
+	var _l17 := maxf(_l5, _l7)
+	var _l18 := _l6
+	var _l19 := minf(minf(520.0, _l0 * (0.70 if _l3 else 0.60)), _l18 - _l17)
+	var _l20 := _l4.position.y + _l2
+	if not _l3 and _goal_height(_l19) + _l20 + _l2 > panel.position.y:
+		_l18 = panel.position.x - _l2
+		_l19 = minf(_l19, _l18 - _l17)
+	_l19 = maxf(_l19, 0.0)
+	_goal_height(_l19)
+	var _l21 := clampf(_l0 * (0.58 if _l3 else 0.50) - _l19 / 2.0, _l17, maxf(_l17, _l18 - _l19))
+	goal.position = Vector2(_l21, _l20)
+	goal.size = Vector2(_l19, goal.get_combined_minimum_size().y)
 	_fit_goal()
-	goal.size = Vector2(_l4, goal.get_combined_minimum_size().y)
+	goal.size = Vector2(_l19, goal.get_combined_minimum_size().y)
 	_fit_chips()
-	var _l6 := goal.position.y + goal.size.y
-	var _l7 := _l6
+	var _l22 := goal.position.y + goal.size.y
+	var _l23 := _l22
 	hint_label.visible = not _l3 and not _os("hint").is_empty()
 	if hint_label.visible:
-		var _l8 := minf(_l4 + 96.0, _l0 - 32.0)
-		hint_label.size = Vector2(_l8, 0)
-		hint_label.size = Vector2(_l8, hint_label.get_combined_minimum_size().y)
-		hint_label.position = Vector2(_l0 / 2.0 - _l8 / 2.0, _l6 + _gap("hint_gap"))
-		_l7 = maxf(_l7, hint_label.position.y + hint_label.size.y)
-	var _l9 := (_l0 - 2.0 * _l2) if _l3 else _gap("panel_w")
-	panel.size = Vector2(_l9, 0)
-	var _l10 := panel.get_combined_minimum_size().y
-	panel.size = Vector2(_l9, _l10)
-	var k := _keyboard_room()
-	panel.position = Vector2(_l0 - _l2 - _l9, _l1 - _l2 - _l10 - k)
+		var _l24 := minf(_l19 + 96.0, _l18 - _l17)
+		hint_label.size = Vector2(_l24, 0)
+		hint_label.size = Vector2(_l24, hint_label.get_combined_minimum_size().y)
+		hint_label.position = Vector2(clampf(_l21 + _l19 / 2.0 - _l24 / 2.0, _l17, maxf(_l17, _l18 - _l24)), _l22 + _gap("hint_gap"))
+		_l23 = maxf(_l23, hint_label.position.y + hint_label.size.y)
 	_make_way_above(k)
+	side_sheet = detail.visible and not _l3 and _l9 > 0.0 \
+		and (panel.position.x - _l2) - (_l4.position.x + 2.0 * _l2 + _gap("detail_w")) < SIDE_SHEET_FIELD
 	_place_crumbs()
-	_place_detail(_l7)
+	if crumbs.visible and crumbs.position.y >= _l22 - 0.5:
+		_l23 = maxf(_l23, crumbs.position.y + crumbs.size.y)
+	_place_detail(_l23)
 	_place_recentre()
 	_refit_if_moved()
 
+static func narrow_view(_l0: float, _l1: float) -> bool:
+	return _l0 <= NARROW_WIDTH and _l1 >= _l0 * 0.75
+
+func _goal_height(_l0: float) -> float:
+	var _l1 := narrow or _l0 < GOAL_STACK_W
+	if _l1 != _goal_stacked:
+		_stack_goal(_l1)
+	goal.size = Vector2(_l0, 0)
+	_fit_goal()
+	return goal.get_combined_minimum_size().y
+
+func safe_units() -> Rect2:
+	var _l0 := get_global_transform().affine_inverse() * safe_area()
+	var _l1 := _l0.intersection(Rect2(Vector2.ZERO, size))
+	return _l1 if _l1.size.x > 1.0 and _l1.size.y > 1.0 else Rect2(Vector2.ZERO, size)
+
 func _place_detail(_l0: float) -> void:
 	detail_close.visible = detail.visible
+	var _l1 := _gap("edge")
+	var _l2 := safe_units()
+	panel.visible = not side_sheet
 	if not detail.visible:
 		return
-	var _l1 := _gap("edge")
-	var _l2 := (size.x - 2.0 * _l1) if narrow else _gap("detail_w")
-	var _l3 := detail.get_theme_stylebox("panel")
-	var _l4 := _detail_v.get_combined_minimum_size().y + _l3.content_margin_top + _l3.content_margin_bottom
-	var _l5 := maxf(120.0, detail_room())
-	var _l6 := minf(_l4, _l5)
-	detail.size = Vector2(_l2, _l6)
+	var _l3 := (_l2.size.x - 2.0 * _l1) if narrow else (panel.size.x if side_sheet else _gap("detail_w"))
+	var _l4 := detail.get_theme_stylebox("panel")
+	var _l5 := _detail_v.get_combined_minimum_size().y + _l4.content_margin_top + _l4.content_margin_bottom
+	var _l6 := _l2.position.y + _l1
+	var _l7 := maxf(120.0, (panel.position.y + panel.size.y - _l6) if side_sheet else detail_room())
+	var _l8 := minf(_l5, _l7)
+	detail.size = Vector2(_l3, _l8)
 	detail_body.custom_minimum_size = Vector2(0, 0)
 	if narrow:
-		detail.position = Vector2(_l1, size.y - _l1 - _l6)
+		detail.position = Vector2(_l2.position.x + _l1, _l2.end.y - _l1 - _l8)
+	elif side_sheet:
+		detail.position = Vector2(panel.position.x, _l6)
 	else:
-		detail.position = Vector2(_l1, _l0 + _l1)
+		detail.position = Vector2(_l2.position.x + _l1, _l0 + _l1)
 	detail_close.size = detail_close.custom_minimum_size
-	detail_close.position = detail.position + Vector2(_l2 - _gap("detail_close_inset") - detail_close.size.x, _gap("detail_close_inset"))
+	detail_close.position = detail.position + Vector2(_l3 - _gap("detail_close_inset") - detail_close.size.x, _gap("detail_close_inset"))
 
 func detail_room() -> float:
 	var _l0 := _gap("edge")
-	var _l1 := size.y
+	var _l1 := safe_units().end.y
 	var _l2 := goal.position.y + goal.size.y + _l0
 	if hint_label.visible:
 		_l2 = maxf(_l2, hint_label.position.y + hint_label.size.y + _l0)
 	return ((_l1 - _l0) - maxf(_l2, _l1 * (1.0 - _gap("sheet_share")))) if narrow else ((_l1 - _l0) - _l2)
 
 func _place_crumbs() -> void:
-	var _l0 := selected != null and selected != ROOT
+	var _l0 := selected != null and selected != ROOT and not side_sheet
 	crumbs.visible = _l0
 	if not _l0:
 		return
 	var _l1 := _gap("edge")
-	var _l2 := (close_button.position.y + close_button.size.y + _gap("crumbs_under")) if close_button != null else _l1
-	var _l3 := goal.position.x - 2.0 * _l1
-	var _l4 := crumbs.get_theme_stylebox("panel")
-	var _l5 := _l4.content_margin_left + _l4.content_margin_right
-	var _l6 := _l5
-	for _l7 in crumbs_row.get_children():
-		_l6 += (_l7 as Control).get_combined_minimum_size().x
-	var _l8: float
+	var _l2 := safe_units()
+	var _l3 := (close_button.position.y + close_button.size.y + _gap("crumbs_under")) if close_button != null else _l2.position.y + _l1
+	var _l4 := goal.position.x - _l2.position.x - 2.0 * _l1
+	var _l5 := crumbs.get_theme_stylebox("panel")
+	var _l6 := _l5.content_margin_left + _l5.content_margin_right
+	var _l7 := _l6
+	for _l8 in crumbs_row.get_children():
+		_l7 += (_l8 as Control).get_combined_minimum_size().x
 	var _l9: float
-	if not narrow and _l3 >= 160.0:
-		_l8 = _l2
-		_l9 = minf(_l6, _l3)
+	var _l10: float
+	if not narrow and _l4 >= 160.0:
+		_l9 = _l3
+		_l10 = minf(_l7, _l4)
 	else:
-		_l8 = goal.position.y + goal.size.y + _gap("crumbs_under")
-		_l9 = size.x - 2.0 * _l1
-	crumbs.size = Vector2(_l9, 0)
-	crumbs.size = Vector2(_l9, crumbs.get_combined_minimum_size().y)
-	crumbs.position = Vector2(_l1, _l8)
+		_l9 = goal.position.y + goal.size.y + _gap("crumbs_under")
+		_l10 = _l2.size.x - 2.0 * _l1
+		if not narrow and panel.size.x > 0.0:
+			_l10 = minf(_l10, panel.position.x - _l1 - (_l2.position.x + _l1))
+	crumbs.size = Vector2(_l10, 0)
+	crumbs.size = Vector2(_l10, crumbs.get_combined_minimum_size().y)
+	crumbs.position = Vector2(_l2.position.x + _l1, _l9)
 
 func _place_recentre() -> void:
 	recentre_button.size = recentre_button.get_combined_minimum_size()
-	var _l0 := size.x - _gap("recentre_right") - recentre_button.size.x
+	var _l0 := safe_units()
+	var _l1 := _l0.end.x - _gap("recentre_right") - recentre_button.size.x
 	if narrow:
-		recentre_button.position = Vector2(_l0, panel.position.y - _gap("edge") - _gap("recentre_above") - recentre_button.size.y)
+		recentre_button.position = Vector2(_l1, panel.position.y - _gap("edge") - _gap("recentre_above") - recentre_button.size.y)
 	else:
-		recentre_button.position = Vector2(_l0, size.y * 0.5)
+		var _l2 := size.y * 0.5
+		if _l2 + recentre_button.size.y > panel.position.y - _gap("edge"):
+			_l1 = minf(_l1, panel.position.x - _gap("edge") - recentre_button.size.x)
+			_l2 = _l0.end.y - _gap("edge") - recentre_button.size.y
+		recentre_button.position = Vector2(_l1, _l2)
 
 func _make_part(_l0: Dictionary, kind: String, depth: int, parent: TreeNode) -> TreeNode:
 	var n := TreeNode.new()
@@ -1091,27 +1241,31 @@ func _read_tree(_l0: String) -> Dictionary:
 	return await client.tree(_l0, _os("personaKey") if _member() else "")
 
 func _boot() -> void:
-	var _l0: Dictionary = await _read_tree("")
-	if not is_instance_valid(self) or is_queued_for_deletion():
+	var _l0 := client
+	var _l1: Dictionary = await _read_tree("")
+	if not is_instance_valid(self) or is_queued_for_deletion() or client != _l0:
 		return
-	if not _l0["ok"] or not (_l0["data"] is Dictionary) or _l0["data"].get("ok") != true:
+	if not _l1["ok"] or not (_l1["data"] is Dictionary) or _l1["data"].get("ok") != true:
 		_show_words()
-		_say(words().line("resting"), C("dim"))
+		if portrait:
+			_portrait.show_resting()
+		else:
+			_say(words().line("resting"), C("dim"))
 		return
-	var _l1: Dictionary = _l0["data"]
-	if _take_look(_l1):
+	var _l2: Dictionary = _l1["data"]
+	if _take_look(_l2):
 		_redraw()
-	_take_words(_l1)
+	_take_words(_l2)
 	_show_words()
-	ROOT = _make_part(_l1["node"] if _l1.get("node") is Dictionary else {"key": "root", "label": _os("titleName")}, "root", 0, null)
+	ROOT = _make_part(_l2["node"] if _l2.get("node") is Dictionary else {"key": "root", "label": _os("titleName")}, "root", 0, null)
 	ROOT.expanded = true
 	ROOT.loaded = true
-	ROOT.children = _parts_of(_l1, 1, ROOT)
-	ROOT.people = people_of(_l1)
+	ROOT.children = _parts_of(_l2, 1, ROOT)
+	ROOT.people = people_of(_l2)
 	_layout()
 	_render_crumbs()
-	_paint_goal(_l1.get("totals"))
-	_paint_supporters(_l1.get("totals"))
+	_paint_goal(_l2.get("totals"))
+	_paint_supporters(_l2.get("totals"))
 	if _os("confirm") == "1" and not _os("id").is_empty():
 		_dashboard(_os("id"))
 	elif _os("confirm") in ["invalid", "expired"]:
@@ -1139,6 +1293,8 @@ func show_all() -> void:
 	show_root_people = true
 	_select(ROOT)
 	_layout()
+	if portrait:
+		_portrait.reveal_soon(ROOT)
 
 static func _close_below(n: TreeNode) -> void:
 	for _l0 in n.children:
@@ -1151,6 +1307,8 @@ func close_detail() -> void:
 	_render_crumbs()
 	detail.visible = false
 	detail_close.visible = false
+	if portrait:
+		_portrait.render()
 	wake()
 
 func _toggle(n: TreeNode) -> void:
@@ -1163,8 +1321,9 @@ func _toggle(n: TreeNode) -> void:
 		if selected == n:
 			_select(n.parent)
 		return
+	var _l0 := client
 	await _load_children(n)
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or client != _l0:
 		return
 	n.expanded = true
 	_select(n)
@@ -1212,6 +1371,9 @@ func text_floor() -> float:
 
 func _layout() -> void:
 	if ROOT == null:
+		return
+	if portrait:
+		_portrait.render()
 		return
 	var _l0: Array = [ROOT]
 	ROOT.tx = 0.0
@@ -1275,15 +1437,16 @@ func free_rect() -> Rect2:
 	var _l1 := (goal.position.y + goal.size.y if goal.size.y > 0.0 else 0.0) + _l0
 	if hint_label.visible:
 		_l1 = maxf(_l1, hint_label.position.y + hint_label.size.y + _l0)
-	var _l2 := (panel.position.y - _l0) if narrow and panel.size.y > 0.0 else (_H() - _l0)
-	var _l3 := detail.visible and detail.size.y > 0.0
-	if narrow and _l3:
-		_l2 = minf(_l2, detail.position.y - _l0)
+	var _l2 := safe_units()
+	var _l3 := (panel.position.y - _l0) if narrow and panel.size.y > 0.0 else (_l2.end.y - _l0)
+	var _l4 := detail.visible and detail.size.y > 0.0
+	if narrow and _l4:
+		_l3 = minf(_l3, detail.position.y - _l0)
 	if crumbs.visible and crumbs.size.y > 0.0:
 		_l1 = maxf(_l1, crumbs.position.y + crumbs.size.y + _l0)
-	var _l4 := (panel.position.x - _l0) if not narrow and panel.size.x > 0.0 else (_W() - _l0)
-	var _l5 := (detail.position.x + detail.size.x + _l0) if not narrow and _l3 else _l0
-	return Rect2(_l5, _l1, maxf(_l4, _l5 + 160.0) - _l5, maxf(_l2, _l1 + 120.0) - _l1)
+	var _l5 := (panel.position.x - _l0) if not narrow and panel.size.x > 0.0 else (_l2.end.x - _l0)
+	var _l6 := (detail.position.x + detail.size.x + _l0) if not narrow and _l4 and not side_sheet else _l2.position.x + _l0
+	return Rect2(_l6, _l1, maxf(_l5, _l6 + 160.0) - _l6, maxf(_l3, _l1 + 120.0) - _l1)
 
 func fit_set(_l0: Array) -> Array:
 	var _l1 := selected
@@ -1595,6 +1758,7 @@ func _to_world(_l0: Vector2) -> Vector2:
 
 func _process(_l0: float) -> void:
 	if field == null:
+		set_process(false)
 		return
 	if not _busy:
 		_ambient(_l0)
@@ -1989,14 +2153,24 @@ func _explode(_l0: float, _l1: float) -> void:
 			"size": 1.5 + randf() * 3.2, "c": _l3[randi() % _l3.size()]})
 
 func _node_at(_l0: Vector2) -> TreeNode:
-	for _l1 in range(visible_nodes.size() - 1, -1, -1):
-		var n: TreeNode = visible_nodes[_l1]
+	var _l1: TreeNode = null
+	var _l2 := INF
+	for _l3 in range(visible_nodes.size() - 1, -1, -1):
+		var n: TreeNode = visible_nodes[_l3]
 		if is_nan(n.vx) or hidden_nodes.has(n):
 			continue
-		var _l2 := _to_screen(n.vx + n.dx, n.vy + n.dy)
-		if absf(_l0.x - _l2.x) <= n.sw / 2.0 and absf(_l0.y - _l2.y) <= n.sh / 2.0:
+		var _l4 := _to_screen(n.vx + n.dx, n.vy + n.dy)
+		if absf(_l0.x - _l4.x) <= n.sw / 2.0 and absf(_l0.y - _l4.y) <= n.sh / 2.0:
 			return n
-	return null
+		if hit_rect(n).has_point(_l0) and _l0.distance_squared_to(_l4) < _l2:
+			_l1 = n
+			_l2 = _l0.distance_squared_to(_l4)
+	return _l1
+
+func hit_rect(n: TreeNode) -> Rect2:
+	var _l0 := _to_screen(n.vx + n.dx, n.vy + n.dy)
+	var _l1 := Vector2(maxf(n.sw, _gap("pill_hit")), maxf(n.sh, _gap("pill_hit")))
+	return Rect2(_l0 - _l1 / 2.0, _l1)
 
 func _zoom_at(at: Vector2, _l0: float) -> void:
 	var _l1 := _to_world(at)
@@ -2116,6 +2290,8 @@ func _select(n: TreeNode) -> void:
 		_set_plant("", _field_word())
 	elif n.kind != "harvester" and n.kind != "branch":
 		_set_plant(n.key, n.name)
+	if portrait:
+		_portrait.render()
 
 func _set_plant(key: String, _l0: String) -> void:
 	plant_key = key if not key.is_empty() and ROOT != null and key != ROOT.key else ""
@@ -2169,6 +2345,8 @@ func _render_detail(n: TreeNode) -> void:
 	_left_edge = _color_for(n)
 	detail.queue_redraw()
 	detail.visible = true
+	if portrait:
+		detail_close.visible = true
 
 func _detail_edge() -> void:
 	if _left_edge.a <= 0.0:
@@ -2177,11 +2355,14 @@ func _detail_edge() -> void:
 	_l0.draw_center = false
 	_l0.border_color = _left_edge
 	_l0.border_width_left = 4
-	_l0.set_corner_radius_all(16)
+	var _l1 := detail.get_theme_stylebox("panel") as StyleBoxFlat
+	_l0.set_corner_radius_all(_l1.corner_radius_top_left if _l1 != null else 16)
 	_l0.anti_aliasing = true
 	_l0.draw(detail.get_canvas_item(), Rect2(Vector2.ZERO, detail.size))
 
 func _render_crumbs() -> void:
+	if portrait:
+		return
 	for _l0 in crumbs_row.get_children():
 		crumbs_row.remove_child(_l0)
 		_l0.queue_free()
@@ -2212,6 +2393,7 @@ func _render_crumbs() -> void:
 		_l7.content_margin_bottom = 8
 		for _l8 in ["normal", "hover", "pressed", "focus"]:
 			_l5.add_theme_stylebox_override(_l8, _l7)
+		_l5.custom_minimum_size = Vector2(_gap("crumb_min"), _gap("crumb_min"))
 		_l5.pressed.connect(func() -> void: _focus(n))
 		crumbs_row.add_child(_l5)
 
@@ -2226,7 +2408,7 @@ func _paint_goal(t: Variant) -> void:
 		return
 	_last_totals = t
 	var _l0 := milestones and has_milestones(t)
-	_next_gap.visible = narrow and _l0
+	_next_gap.visible = _goal_stacked and _l0
 	_bar_gap.visible = _l0
 	goal_bar.visible = _l0
 	_next_col.visible = _l0
@@ -2234,7 +2416,7 @@ func _paint_goal(t: Variant) -> void:
 	var _l2 := int(t.get("goal", 0)) if t.get("goal") != null else 0
 	goal_count.text = _count(_l1)
 	_goal_ratio = minf(1.0, float(_l1) / _l2) if _l2 > 0 else 0.0
-	goal_fill.size = Vector2(goal_bar.size.x * _goal_ratio, 8)
+	goal_fill.size = Vector2(goal_bar.size.x * _goal_ratio, goal_bar.custom_minimum_size.y)
 	var _l3: Variant = t.get("next")
 	var _l4 := ""
 	if _l3 is Dictionary and _l3.get("reward") is String and not _l3["reward"].is_empty():
@@ -2261,7 +2443,7 @@ static func has_milestones(t: Variant) -> bool:
 func _fit_goal() -> void:
 	var _l0 := goal.get_theme_stylebox("panel")
 	var _l1 := goal.size.x - _l0.content_margin_left - _l0.content_margin_right
-	var key := "%s|%d|%s" % [goal_count.text, roundi(_l1), narrow]
+	var key := "%s|%d|%s" % [goal_count.text, roundi(_l1), _goal_stacked]
 	if key == _fit_key or _l1 <= 0:
 		return
 	_fit_key = key
@@ -2436,7 +2618,7 @@ func _submit() -> void:
 		_l5 = await client.signup_member(_os("personaKey"), _l2)
 	else:
 		_l5 = await client.signup(_l1, _l2)
-	if not is_instance_valid(self):
+	if not is_instance_valid(self) or submit_button == null or not is_instance_valid(submit_button):
 		return
 	_signed(_l5)
 
@@ -2460,6 +2642,9 @@ func _signed(_l0: Dictionary) -> void:
 		_say(words().line("sentTo", null, false, {"masked": _l5}) if not _l5.is_empty() else words().line("sent"), C("accent2"))
 	email_field.text = ""
 	handle_field.text = ""
+	if portrait and _compact():
+		keyboard.dismiss()
+		_set_collapsed(true)
 
 func _dashboard(_l0: String) -> void:
 	var _l1: Dictionary = await client.me(_l0)
@@ -2493,9 +2678,14 @@ func _ready_keyboard() -> void:
 		t.process_frame.connect(_kb_tick)
 
 func _kb_tick() -> void:
-	if field == null or not is_inside_tree():
+	if (field == null and not portrait) or not is_inside_tree():
+		return
+	if full_screen and _tall_screen() != portrait and _turn():
 		return
 	keyboard.tick()
+	if portrait:
+		_portrait.tick()
+		return
 	var k := keyboard.inset_for(self)
 	if absf(k - _kb_inset) >= 0.5 or _kb_keep > 0 or (k <= 0.0 and _frozen_free != null):
 		wake()
@@ -2550,11 +2740,18 @@ func _make_way_above(k: float) -> void:
 			return
 
 func _input(_l0: InputEvent) -> void:
-	if field == null or not is_visible_in_tree():
+	if (field == null and not portrait) or not is_visible_in_tree():
 		return
 	if (_l0 is InputEventMouseButton and _l0.button_index == MOUSE_BUTTON_LEFT) or _l0 is InputEventScreenTouch:
 		if _l0.is_pressed():
 			_kb_took_press = keyboard.press(_l0.position)
+			if portrait and _kb_took_press and _portrait.on_list(_l0.position):
+				_kb_took_press = false
+				_kb_swallow = true
+				get_viewport().set_input_as_handled()
+		elif portrait and _kb_swallow:
+			_kb_swallow = false
+			get_viewport().set_input_as_handled()
 		return
 	var _l1: bool = _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE) \
 		or (_l0 is InputEventJoypadButton and _l0.pressed and _l0.button_index == JOY_BUTTON_B)

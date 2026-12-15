@@ -16,7 +16,7 @@ var no_button: Button
 static func open(_l0: Node) -> TygaZenClipsConsentCard:
 	var _l1 := TygaZenClipsConsentCard.new()
 	_l1.name = "TygaZenClipsConsent"
-	_l1.layer = 128
+	_l1.layer = TygaZenSdkView.OVER_GAME_LAYER + 1
 	_l0.add_child(_l1)
 	return _l1
 

@@ -7,7 +7,7 @@ func available() -> bool:
 	return false
 
 func unavailable_reason() -> String:
-	return "no capture backend on this platform (no clip encoder: the TygaZen clips GDExtension is not loaded)"
+	return "no clip encoder on " + OS.get_name() + " (the TygaZen clips GDExtension is not loaded)"
 
 func last_error() -> String:
 	return ""
