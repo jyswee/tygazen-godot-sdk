@@ -5,6 +5,7 @@ const COLOR_KEYS := ["page", "card", "cardLine", "ink", "heading", "muted", "acc
 	"secondaryInk", "field", "fieldInk", "fieldLine", "error", "danger", "dangerInk", "info", "shadow", "youRow", "youRowInk"]
 const PALETTE_KEYS := ["root", "branch", "content", "supporter", "dream", "link", "node", "nodeInk", "nodeText"]
 const FRAME_KEYS := ["avatarFrame", "profileCard", "panelFrame"]
+const BOLD_KEYS := ["title", "heading", "body", "caption", "button"]
 
 var colors: Dictionary = {}
 var palette: Dictionary = {}
@@ -20,6 +21,13 @@ var body_family := ""
 var pixel_family := ""
 var display_url := ""
 var body_url := ""
+var heading_family := ""
+var button_family := ""
+var heading_url := ""
+var button_url := ""
+var bold: Dictionary = {}
+var text_shadow_color: Variant = null
+var text_shadow_offset: Variant = null
 var floor_phone: Variant = null
 var floor_tablet: Variant = null
 var floor_desktop: Variant = null
@@ -73,37 +81,61 @@ static func parse(_l0: Variant) -> TygaZenTitleTheme:
 	_l1.floor_phone = _num(_l7, "phone", 12, 32)
 	_l1.floor_tablet = _num(_l7, "tablet", 12, 32)
 	_l1.floor_desktop = _num(_l7, "desktop", 12, 32)
+	var _l8 := _family(_l4.get("heading") if _l4 is Dictionary else null)
+	_l1.heading_family = _l8[0]
+	_l1.heading_url = _l8[1]
+	var _l9 := _family(_l4.get("button") if _l4 is Dictionary else null)
+	_l1.button_family = _l9[0]
+	_l1.button_url = _l9[1]
 	_l1.upper_headings = _bool(_l4, "upperHeadings")
+	var _l10: Variant = _l4.get("bold") if _l4 is Dictionary else null
+	if _l10 is Dictionary:
+		for _l11 in BOLD_KEYS:
+			if _l10.get(_l11) is bool:
+				_l1.bold[_l11] = _l10[_l11]
 	_l1.text_shadow = _bool(_l4, "textShadow")
+	var _l12: Variant = _l4.get("textShadow") if _l4 is Dictionary else null
+	if _l12 is Dictionary:
+		var _l13: Variant = parse_color(_l12.get("color")) if _l12.has("color") else Color.BLACK
+		var _l14: Variant = _num(_l12, "x", -16, 16) if _l12.has("x") else 0.0
+		var _l15: Variant = _num(_l12, "y", -16, 16) if _l12.has("y") else 1.0
+		if _l13 != null and _l14 != null and _l15 != null:
+			_l1.text_shadow = (_l13 as Color).a > 0.0
+			if _l1.text_shadow:
+				_l1.text_shadow_color = _l13
+				_l1.text_shadow_offset = Vector2(_l14, _l15)
+		else:
+			_l1.text_shadow = null
 
-	var _l8: Variant = _l0.get("background")
-	var _l9 := _str(_l8, "kind")
-	if _l9 == "saucer" or _l9 == "plain":
-		_l1.background_kind = _l9
-	elif _l9 == "image":
-		var _l10 := _asset(_str(_l8, "imageUrl"))
-		if not _l10.is_empty():
-			_l1.background_kind = _l9
-			_l1.background_image_url = _l10
+	var _l16: Variant = _l0.get("background")
+	var _l17 := _str(_l16, "kind")
+	if _l17 == "saucer" or _l17 == "plain":
+		_l1.background_kind = _l17
+	elif _l17 == "image":
+		var _l18 := _asset(_str(_l16, "imageUrl"))
+		if not _l18.is_empty():
+			_l1.background_kind = _l17
+			_l1.background_image_url = _l18
 
-	var _l11: Variant = _l0.get("wishlist")
-	_read_colors(_l11.get("palette") if _l11 is Dictionary else null, PALETTE_KEYS, _l1.palette)
-	_read_colors(_l11.get("saucer") if _l11 is Dictionary else null, ["plate", "glow"], _l1.saucer)
-	var _l12: Variant = _l0.get("founders")
-	_read_colors(_l12.get("badge") if _l12 is Dictionary else null, ["fill", "rim", "ink"], _l1.badge)
-	var _l13: Variant = _l0.get("builder")
-	var _l14: Variant = _l13.get("frames") if _l13 is Dictionary else null
-	if _l14 is Dictionary:
-		for _l15 in FRAME_KEYS:
-			var _l16: Variant = _l14.get(_l15)
-			if _l16 is Dictionary and not _asset(_str(_l16, "url")).is_empty():
-				_l1.frames[_l15] = _l16
+	var _l19: Variant = _l0.get("wishlist")
+	_read_colors(_l19.get("palette") if _l19 is Dictionary else null, PALETTE_KEYS, _l1.palette)
+	_read_colors(_l19.get("saucer") if _l19 is Dictionary else null, ["plate", "glow"], _l1.saucer)
+	var _l20: Variant = _l0.get("founders")
+	_read_colors(_l20.get("badge") if _l20 is Dictionary else null, ["fill", "rim", "ink"], _l1.badge)
+	var _l21: Variant = _l0.get("builder")
+	var _l22: Variant = _l21.get("frames") if _l21 is Dictionary else null
+	if _l22 is Dictionary:
+		for _l11 in FRAME_KEYS:
+			var _l23: Variant = _l22.get(_l11)
+			if _l23 is Dictionary and not _asset(_str(_l23, "url")).is_empty():
+				_l1.frames[_l11] = _l23
 
-	var _l17 := _l1.has_chrome() or not _l1.display_family.is_empty() or not _l1.body_family.is_empty() \
+	var _l24 := _l1.has_chrome() or not _l1.display_family.is_empty() or not _l1.body_family.is_empty() \
+		or not _l1.heading_family.is_empty() or not _l1.button_family.is_empty() or not _l1.bold.is_empty() \
 		or not _l1.pixel_family.is_empty() or _l1.floor_phone != null or _l1.floor_tablet != null or _l1.floor_desktop != null \
 		or _l1.upper_headings != null or _l1.text_shadow != null or not _l1.background_kind.is_empty() or not _l1.palette.is_empty() \
 		or not _l1.saucer.is_empty() or not _l1.badge.is_empty() or not _l1.frames.is_empty()
-	return _l1 if _l17 else null
+	return _l1 if _l24 else null
 
 static func parse_color(_l0: Variant) -> Variant:
 	if not (_l0 is String):

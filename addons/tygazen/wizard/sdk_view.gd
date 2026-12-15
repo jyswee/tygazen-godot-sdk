@@ -180,15 +180,17 @@ func theme_l() -> TygaZenTheme:
 	return _legible
 
 func heading_shadow(_l0: Label) -> void:
-	if themed() and theme_l().text_shadow:
-		_l0.label_settings.shadow_color = Color(0, 0, 0, 0.55)
-		_l0.label_settings.shadow_offset = Vector2(0, 1.5)
+	var _l1: Array = theme_l().shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5)) if themed() else []
+	if not _l1.is_empty():
+		_l0.label_settings.shadow_color = _l1[0]
+		_l0.label_settings.shadow_offset = _l1[1]
 		_l0.label_settings.shadow_size = 2
 
 func pill_ink(_l0: bool) -> Array:
 	return theme_l().pill_label(_l0)
 
 const PILL_LABEL_NAME := "tz-pill-label"
+const ROLE_META := "tz_role"
 const GLOSS_NAME := "tz-gloss"
 
 func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: float, _l6 := false) -> void:
@@ -211,8 +213,9 @@ func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: 
 		_l17.content_margin_bottom = 0
 		_l0.add_theme_stylebox_override(_l16, _l17)
 	_l0.custom_minimum_size.y = _l2
-	var _l18: Font = _l9.display if _l9.display != null else _body_font()
-	var _l19 := font_of(_l18, true, _l3)
+	_l0.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
+	var _l18: Font = _l9.role_font(TygaZenTheme.TypeRole.BUTTON, _l9.display if _l9.display != null else _body_font())
+	var _l19 := font_of(_l18, _l9.role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l3)
 	_l19.spacing_glyph = roundi(_l4)
 	_l0.add_theme_font_override("font", _l19)
 	_l0.add_theme_font_size_override("font_size", _l3)
@@ -295,17 +298,24 @@ static func font_of(_l0: Font, _l1: bool, _l2 := 0) -> FontVariation:
 			_l3.spacing_glyph = roundi(BOLD_SPACING_EM * _l2)
 	return _l3
 
-func text(_l0: String, _l1: float, _l2: Color, _l3 := false, _l4: Font = null, _l5 := false) -> Label:
-	var _l6 := Label.new()
-	_l6.text = _l0
-	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var _l7 := LabelSettings.new()
-	_l7.font_size = roundi(_l1) if _l5 else style.text_size(_l1, tier)
-	_l7.font_color = _l2
-	_l7.font = font_of(_l4 if _l4 != null else _body_font(), _l3, _l7.font_size)
-	_l7.line_spacing = roundf(LINE_PITCH_EM * _l7.font_size) - _l7.font.get_height(_l7.font_size)
-	_l6.label_settings = _l7
-	return _l6
+func role_bold(_l0: int, _l1: bool) -> bool:
+	return (style if style != null else TygaZenTheme.default_theme()).role_bold(_l0, _l1)
+
+func text(_l0: String, _l1: float, _l2: Color, _l3 := false, _l4: Font = null, _l5 := false, _l6 := -1) -> Label:
+	var _l7 := Label.new()
+	_l7.text = _l0
+	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l8 := LabelSettings.new()
+	_l8.font_size = roundi(_l1) if _l5 else style.text_size(_l1, tier)
+	_l8.font_color = _l2
+	if _l6 < 0:
+		_l6 = TygaZenTheme.TypeRole.HEADING if _l4 != null else TygaZenTheme.TypeRole.BODY
+	_l7.set_meta(ROLE_META, _l6)
+	var _l9: Font = (style.role_font(_l6, _l4) if style != null else _l4) if _l4 != null else _body_font()
+	_l8.font = font_of(_l9, role_bold(_l6, _l3), _l8.font_size)
+	_l8.line_spacing = roundf(LINE_PITCH_EM * _l8.font_size) - _l8.font.get_height(_l8.font_size)
+	_l7.label_settings = _l8
+	return _l7
 
 static func wrapped(_l0: Label, _l1 := true) -> Label:
 	_l0.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -336,7 +346,9 @@ func pill(_l0: String, _l1: Color, _l2: Color, _l3: Color, _l4: float, _l5: Call
 	for _l10 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		_l7.add_theme_color_override(_l10, _l2)
 	_l7.add_theme_color_override("font_disabled_color", Color(_l2, _l2.a * 0.5))
-	_l7.add_theme_font_override("font", font_of(_body_font(), true, style.text_size(_l4, tier)))
+	_l7.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
+	_l7.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true),
+		style.text_size(_l4, tier)))
 	_l7.add_theme_font_size_override("font_size", style.text_size(_l4, tier))
 	if _l5.is_valid():
 		_l7.pressed.connect(_l5)

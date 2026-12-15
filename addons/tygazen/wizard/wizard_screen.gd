@@ -1300,7 +1300,7 @@ func _handle_state() -> void:
 		_handle_field.add_theme_stylebox_override(_l7, _l6)
 	_handle_hint.text = w(_l4) if _l5 else w("Don't use your real name.")
 	_handle_hint.label_settings.font_color = theme.field_error if _l5 else theme.muted
-	_handle_hint.label_settings.font = _font(theme.body, _l5, 0.0)
+	_handle_hint.label_settings.font = _font(theme.body, theme.role_bold(TR.BODY, _l5), 0.0)
 	_line_height(_handle_hint, TR.BODY)
 	var _l8 := _l2 and _l3.is_empty()
 	if _handle_primary != null and is_instance_valid(_handle_primary):
@@ -3217,7 +3217,7 @@ func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	_l3.set_meta(ROLE_META, TR.CAPTION)
 	_l3.custom_minimum_size = Vector2(MIN_HIT, MIN_HIT)
 	_l3.add_theme_font_size_override("font_size", _rs(TR.CAPTION))
-	_l3.add_theme_font_override("font", _font(theme.body, true, 0.0 if _compact and _chip_pad < S2 else 0.5))
+	_l3.add_theme_font_override("font", _font(theme.body, theme.role_bold(TR.CAPTION, true), 0.0 if _compact and _chip_pad < S2 else 0.5))
 	for _l4 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
 		_l3.add_theme_color_override(_l4, theme.pill_label(true)[0] if _l1 else theme.ink)
 	if _l1:
@@ -3234,9 +3234,12 @@ func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	_l5.content_margin_bottom = 0
 	for _l7 in ["normal", "hover", "pressed", "focus"]:
 		_l3.add_theme_stylebox_override(_l7, _l5)
-	if theme.text_shadow and _l1:
-		_l3.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-		_l3.add_theme_constant_override("shadow_offset_y", 1)
+	var _l8: Array = theme.shadow(Color(0, 0, 0, 0.5), Vector2(0, 1)) if _l1 else []
+	if not _l8.is_empty():
+		_l3.add_theme_color_override("font_shadow_color", _l8[0])
+		if theme.text_shadow_color.a > 0.0:
+			_l3.add_theme_constant_override("shadow_offset_x", roundi(_l8[1].x))
+		_l3.add_theme_constant_override("shadow_offset_y", roundi(_l8[1].y))
 	_l3.pressed.connect(_l2)
 	return _l3
 
@@ -3401,10 +3404,11 @@ func _button(_l0: String, _l1: Callable, _l2: bool) -> TygaZenCandyButton:
 func _heading(_l0: String, _l1: int, _l2: bool = true) -> Label:
 	var t := w(_l0)
 	var _l3 := _text(t.to_upper() if _l2 and theme.upper_headings else t, _l1, theme.heading, true, false)
-	if theme.text_shadow:
+	var _l4: Array = theme.shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5))
+	if not _l4.is_empty():
 		_l3.label_settings.shadow_size = 2
-		_l3.label_settings.shadow_color = Color(0, 0, 0, 0.55)
-		_l3.label_settings.shadow_offset = Vector2(0, 1.5)
+		_l3.label_settings.shadow_color = _l4[0]
+		_l3.label_settings.shadow_offset = _l4[1]
 	return _l3
 
 func _link(_l0: String, _l1: Callable) -> Button:
@@ -3458,7 +3462,8 @@ func _text(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: bool = tru
 	_l6.font_size = _rs(_l1)
 	_l6.font_color = _l2
 	var _l7 := _l1 in [TR.TITLE, TR.HEADING, TR.BUTTON]
-	_l6.font = _font(theme.display if _l7 and theme.display != null else theme.body, _l3, 0.0)
+	var _l8: Font = theme.role_font(_l1, theme.display if _l7 and theme.display != null else theme.body)
+	_l6.font = _font(_l8, theme.role_bold(_l1, _l3), 0.0)
 	_l5.label_settings = _l6
 	_line_height(_l5, _l1)
 	return _l5

@@ -20,6 +20,8 @@ fails any export that contains one.
 
 1. Copy `addons/tygazen/` into your project and enable **TygaZen** under Project → Plugins. That registers the
    `TygaZen` autoload and the release gate.
+   If nothing has opened the project in the editor yet (a `godot --headless --import` first, a CI checkout), open it in
+   the editor once, or add `TygaZen="*res://addons/tygazen/tygazen.gd"` under `[autoload]` in `project.godot`.
 2. Create a `TygaZenGameCenterConfig` with your `title_slug`.
 
 ```gdscript

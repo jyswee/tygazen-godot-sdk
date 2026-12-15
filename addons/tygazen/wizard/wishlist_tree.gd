@@ -423,7 +423,9 @@ func _heading_font() -> Font:
 	var _l0: Variant = opts.get("displayFont")
 	if _l0 is Font:
 		return _l0
-	return theme_l().display if themed() or served_look() != null else null
+	if not (themed() or served_look() != null):
+		return null
+	return theme_l().role_font(TygaZenTheme.TypeRole.HEADING, theme_l().display)
 
 func _saucer_on() -> bool:
 	var _l0 := _served_field()
@@ -487,7 +489,7 @@ func _build() -> void:
 	_compose_crumbs()
 	_compose_panel()
 	_compose_detail()
-	hint_label = wrapped(text(_os("hint"), 12, C("dim")))
+	hint_label = wrapped(text(_os("hint"), 12, C("dim"), false, null, false, TygaZenTheme.TypeRole.CAPTION))
 	hint_label.name = HINT_NAME
 	hint_label.modulate.a = 0.8
 	hint_label.visible = false
@@ -708,7 +710,7 @@ func _compose_goal() -> void:
 	_l0.content_margin_top = _gap("gate_pad_y")
 	_l0.content_margin_bottom = _gap("gate_pad_y")
 	_goal_gate_box.add_theme_stylebox_override("panel", _l0)
-	goal_gate = text("", 10, C("accent"), true, _display_font())
+	goal_gate = text("", 10, C("accent"), true, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
 	_goal_gate_box.add_child(goal_gate)
 	_goal_gate_box.visible = false
 	_next_col.add_child(_goal_gate_box)
@@ -755,7 +757,7 @@ func _compose_goal() -> void:
 	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		see_all.add_theme_color_override(k, C("accent2"))
 	var _l3 := style.text_size(12, tier)
-	see_all.add_theme_font_override("font", font_of(_body_font(), true, _l3))
+	see_all.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l3))
 	see_all.add_theme_font_size_override("font_size", _l3)
 	see_all.pressed.connect(show_all)
 	if themed():
@@ -805,9 +807,9 @@ func _compose_panel() -> void:
 	capture.add_child(gap(_gap("lead_plant")))
 	var _l3 := HBoxContainer.new()
 	_l3.add_theme_constant_override("separation", 0)
-	plant_on_label = text("", 13, C("dim"))
+	plant_on_label = text("", 13, C("dim"), false, null, false, TygaZenTheme.TypeRole.CAPTION)
 	_l3.add_child(plant_on_label)
-	plant_label = wrapped(text("", 13, C("accent2"), true), false)
+	plant_label = wrapped(text("", 13, C("accent2"), true, null, false, TygaZenTheme.TypeRole.CAPTION), false)
 	plant_label.name = PLANT_NAME
 	plant_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l3.add_child(plant_label)
@@ -851,7 +853,7 @@ func _compose_panel() -> void:
 	message.visible = false
 	_panel_note_gap = gap(_gap("message_note"))
 	capture.add_child(_panel_note_gap)
-	_panel_note = wrapped(text("", 11, C("dim")), false)
+	_panel_note = wrapped(text("", 11, C("dim"), false, null, false, TygaZenTheme.TypeRole.CAPTION), false)
 	capture.add_child(_panel_note)
 
 	dash = VBoxContainer.new()
@@ -903,10 +905,10 @@ func _compose_detail() -> void:
 	var _l0 := _detail_v
 	detail_badge_box = PanelContainer.new()
 	detail_badge_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	detail_badge = text("", 10, C("accent2"), true)
+	detail_badge = text("", 10, C("accent2"), true, null, false, TygaZenTheme.TypeRole.CAPTION)
 	detail_badge_box.add_child(detail_badge)
 	_l0.add_child(detail_badge_box)
-	detail_kind = text("", 11, C("info"), true, _display_font())
+	detail_kind = text("", 11, C("info"), true, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
 	_l0.add_child(gap(_gap("badge_kind")))
 	_l0.add_child(detail_kind)
 	_l0.add_child(gap(_gap("kind_name")))
@@ -934,7 +936,7 @@ func _compose_detail() -> void:
 	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	people_box.add_child(_l2)
 	people_box.add_child(gap(_gap("people_line")))
-	people_head = text("", 12, C("dim"), true)
+	people_head = text("", 12, C("dim"), true, null, false, TygaZenTheme.TypeRole.CAPTION)
 	people_box.add_child(people_head)
 	people_box.add_child(gap(_gap("people_head")))
 	people_list = VBoxContainer.new()
@@ -966,7 +968,7 @@ var _last_kicker: Label
 func _kicker(_l0: String) -> Control:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 0)
-	_last_kicker = text(_l0, 10, C("info"), true, _display_font())
+	_last_kicker = text(_l0, 10, C("info"), true, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
 	v.add_child(_last_kicker)
 	v.add_child(gap(_gap("kicker")))
 	return v
@@ -982,7 +984,7 @@ func _rich(_l0: float, _l1: Color) -> RichTextLabel:
 	var _l3 := style.text_size(_l0, tier)
 	for k in ["normal_font_size", "bold_font_size"]:
 		_l2.add_theme_font_size_override(k, _l3)
-	_l2.add_theme_font_override("normal_font", font_of(_body_font(), false))
+	_l2.add_theme_font_override("normal_font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BODY, false), _l3))
 	_l2.add_theme_font_override("bold_font", font_of(_body_font(), true, _l3))
 	_l2.add_theme_constant_override("line_separation", int(roundf(LINE_PITCH_EM * _l3) - font_of(_body_font(), false).get_height(_l3)))
 	return _l2
@@ -1884,7 +1886,8 @@ func _color_for(n: TreeNode) -> Color:
 func _font(_l0: bool, _l1: int) -> Font:
 	var k := "%s|%d" % [_l0, _l1]
 	if not _fonts.has(k):
-		_fonts[k] = font_of(_body_font(), _l0, _l1 if _l0 else 0)
+		var _l2 := role_bold(TygaZenTheme.TypeRole.BUTTON, _l0)
+		_fonts[k] = font_of(_body_font(), _l2, _l1 if _l2 else 0)
 	return _fonts[k]
 
 func measure(_l0: String, _l1: int) -> float:
@@ -2523,7 +2526,7 @@ func _paint_supporters(t: Variant) -> void:
 		var _l5 := _flag_of(str(p.get("country", "")), 14.0)
 		if _l5 != null:
 			_l4.add_child(_l5)
-		_l4.add_child(text(_handle_of(p), 12, C("text")))
+		_l4.add_child(text(_handle_of(p), 12, C("text"), false, null, false, TygaZenTheme.TypeRole.CAPTION))
 		_l2.add_child(_l4)
 		sup_chips.add_child(_l2)
 	sup_row.visible = n > 0
@@ -2571,7 +2574,7 @@ func _render_people(n: TreeNode) -> void:
 			_l14.content_margin_right = 5
 			_l13.add_theme_stylebox_override("panel", _l14)
 			_l13.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			_l13.add_child(text(words().line("you", opts.get("you")) if _l6 else words().line("founder", opts.get("founder")), 11, C("accent"), true))
+			_l13.add_child(text(words().line("you", opts.get("you")) if _l6 else words().line("founder", opts.get("founder")), 11, C("accent"), true, null, false, TygaZenTheme.TypeRole.CAPTION))
 			_l9.add_child(_l13)
 		_l7.add_child(_l9)
 		people_list.add_child(_l7)

@@ -107,7 +107,8 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	var _l16 := LabelSettings.new()
 	_l16.font_size = _l3
 	_l16.font_color = _l8
-	_l16.font = _font(_l1.display, PILL_LETTER_SPACING)
+	_l16.font = _font(_l1.role_font(TygaZenTheme.TypeRole.BUTTON, _l1.display), PILL_LETTER_SPACING,
+		_l1.role_bold(TygaZenTheme.TypeRole.BUTTON, true))
 	if gloss:
 		_l16.shadow_size = 2
 		_l16.shadow_color = TygaZenTheme.darken(fill, 0.55)
@@ -196,12 +197,13 @@ func _fit_label() -> void:
 		(_l1.font as FontVariation).spacing_glyph = 0
 		_label.set_meta(SHRUNK_META, true)
 
-func _font(_l0: Font, _l1: float) -> FontVariation:
-	var _l2 := FontVariation.new()
-	_l2.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
-	_l2.variation_embolden = 0.6
-	_l2.spacing_glyph = roundi(_l1)
-	return _l2
+func _font(_l0: Font, _l1: float, _l2: bool) -> FontVariation:
+	var _l3 := FontVariation.new()
+	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
+	if _l2:
+		_l3.variation_embolden = 0.6
+	_l3.spacing_glyph = roundi(_l1)
+	return _l3
 
 static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	var _l2 := StyleBoxFlat.new()

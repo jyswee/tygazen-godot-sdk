@@ -473,9 +473,9 @@ func _after(_l0: Control, _l1: String) -> Control:
 	return _l2
 
 func _t(_l0: String, _l1: int, _l2: Color, _l3 := false) -> Label:
-	var _l4: Font = (style.display if style.display != null else style.body) \
+	var _l4: Font = style.role_font(_l1, style.display if style.display != null else style.body) \
 		if _l1 == TygaZenTheme.TypeRole.HEADING or _l1 == TygaZenTheme.TypeRole.TITLE else null
-	return wrapped(text(_l0, style.role_size(_l1, tier), _l2, _l3, _l4, true), false)
+	return wrapped(text(_l0, style.role_size(_l1, tier), _l2, _l3, _l4, true, _l1), false)
 
 func _head() -> void:
 	var _l0 := HBoxContainer.new()
@@ -484,7 +484,8 @@ func _head() -> void:
 	var _l1 := 48.0 if tier == TygaZenTheme.TextTier.PHONE else (56.0 if tier == TygaZenTheme.TextTier.TABLET else 64.0)
 	_l0.add_child(face_well(_l1, target.crest_url if target.is_clan() else target.avatar_url, target.is_clan()))
 	var _l2 := text(who, style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true,
-		style.display if style.display != null else style.body, true)
+		style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body), true,
+		TygaZenTheme.TypeRole.HEADING)
 	_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_l2.clip_text = true
@@ -633,7 +634,8 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 	for _l18 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
 			"font_hover_pressed_color"]:
 		_l6.add_theme_color_override(_l18, _l9)
-	_l6.add_theme_font_override("font", font_of(_body_font(), true, _l11))
+	_l6.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
+	_l6.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l11))
 	_l6.add_theme_font_size_override("font_size", _l11)
 	if _l5:
 		var _l19: Font = _l6.get_theme_font("font")

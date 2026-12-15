@@ -231,9 +231,9 @@ func _layout_table() -> Dictionary:
 	return LAYOUT
 
 func _t(_l0: String, _l1: int, _l2: Color, _l3 := false) -> Label:
-	var _l4: Font = (style.display if style.display != null else style.body) \
+	var _l4: Font = style.role_font(_l1, style.display if style.display != null else style.body) \
 		if _l1 == TygaZenTheme.TypeRole.HEADING or _l1 == TygaZenTheme.TypeRole.TITLE else null
-	return wrapped(text(_l0, style.role_size(_l1, tier), _l2, _l3, _l4, true), false)
+	return wrapped(text(_l0, style.role_size(_l1, tier), _l2, _l3, _l4, true, _l1), false)
 
 func _pill(_l0: String, _l1: bool, _l2: Callable, _l3 := false) -> Button:
 	var _l4 := Button.new()
@@ -250,7 +250,8 @@ func _pill(_l0: String, _l1: bool, _l2: Callable, _l3 := false) -> Button:
 	for _l10 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
 			"font_hover_pressed_color"]:
 		_l4.add_theme_color_override(_l10, style.secondary_ink)
-	_l4.add_theme_font_override("font", font_of(_body_font(), true, _l6))
+	_l4.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
+	_l4.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l6))
 	_l4.add_theme_font_size_override("font_size", _l6)
 	_l4.custom_minimum_size = Vector2(44, _l5)
 	if _l3:

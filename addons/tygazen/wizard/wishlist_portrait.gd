@@ -111,7 +111,7 @@ func _compose_bar() -> void:
 			v.themed_pill(_l0, false, 44.0, 0, 1.0, 18.0)
 		v.close_button = _l0
 		bar.add_child(_l0)
-	var _l1 := TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("info"), true, v._display_font()), false)
+	var _l1 := TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("info"), true, v._display_font(), false, ROLE.CAPTION), false)
 	_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l1.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if v.full_screen else HORIZONTAL_ALIGNMENT_LEFT
@@ -125,12 +125,12 @@ func _compose_header() -> void:
 	header.name = HEADER_NAME
 	header.add_theme_constant_override("separation", 0)
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var _l0 := TygaZenSdkView.wrapped(v.text("", title_size(), v.C("accent"), true, v._heading_font()), false)
+	var _l0 := TygaZenSdkView.wrapped(v.text("", title_size(), v.C("accent"), true, v._heading_font(), false, ROLE.HEADING), false)
 	v.heading_shadow(_l0)
 	v.heading_label = _l0
 	header.add_child(_l0)
 	header.add_child(TygaZenSdkView.gap(4))
-	var _l1 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim")), false)
+	var _l1 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim"), false, null, false, ROLE.BODY), false)
 	v._panel_lead = _l1
 	header.add_child(_l1)
 	v._panel_lead_gap = TygaZenSdkView.gap(12)
@@ -151,7 +151,7 @@ func _goal() -> PanelContainer:
 	var _l3 := HBoxContainer.new()
 	_l3.add_theme_constant_override("separation", 8)
 	v._goal_row = _l3
-	var _l4 := v.text(v._count(0), head_size(), v.C("accent"), true, v._display_font())
+	var _l4 := v.text(v._count(0), head_size(), v.C("accent"), true, v._display_font(), false, ROLE.HEADING)
 	_l4.autowrap_mode = TextServer.AUTOWRAP_OFF
 	v.goal_count = _l4
 	v._count_base = _l4.label_settings.font_size
@@ -163,7 +163,7 @@ func _goal() -> PanelContainer:
 	_l5.add_theme_constant_override("separation", 6)
 	_l5.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v._next_col = _l5
-	var _l6 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim")), false)
+	var _l6 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim"), false, null, false, ROLE.BODY), false)
 	_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	v.goal_next = _l6
 	_l5.add_child(_l6)
@@ -175,7 +175,7 @@ func _goal() -> PanelContainer:
 	_l8.content_margin_top = 2
 	_l8.content_margin_bottom = 2
 	_l7.add_theme_stylebox_override("panel", _l8)
-	v.goal_gate = v.text("", caption_size(), v.C("accent"), true, v._display_font())
+	v.goal_gate = v.text("", caption_size(), v.C("accent"), true, v._display_font(), false, ROLE.CAPTION)
 	_l7.add_child(v.goal_gate)
 	_l7.visible = false
 	v._goal_gate_box = _l7
@@ -224,7 +224,7 @@ func _goal() -> PanelContainer:
 		_l13.add_theme_stylebox_override(_l14, _l15)
 	for _l16 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		_l13.add_theme_color_override(_l16, v.C("accent2"))
-	_l13.add_theme_font_override("font", TygaZenSdkView.font_of(v._body_font(), true, button_size()))
+	_l13.add_theme_font_override("font", TygaZenSdkView.font_of(v._body_font(), v.role_bold(ROLE.BUTTON, true), button_size()))
 	_l13.add_theme_font_size_override("font_size", button_size())
 	_l13.pressed.connect(v.show_all)
 	if v.themed():
@@ -314,9 +314,9 @@ func _compose_panel() -> void:
 	_l2.add_child(_l3)
 	var _l4 := HBoxContainer.new()
 	_l4.add_theme_constant_override("separation", 0)
-	v.plant_on_label = v.text("", caption_size(), v.C("dim"))
+	v.plant_on_label = v.text("", caption_size(), v.C("dim"), false, null, false, ROLE.CAPTION)
 	_l4.add_child(v.plant_on_label)
-	var _l5 := TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("accent2"), true), false)
+	var _l5 := TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("accent2"), true, null, false, ROLE.CAPTION), false)
 	_l5.name = TygaZenWishlistTree.PLANT_NAME
 	_l5.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	v.plant_label = _l5
@@ -360,7 +360,7 @@ func _compose_panel() -> void:
 	_l3.add_child(_l12)
 	v._message_gap = TygaZenSdkView.gap(8)
 	_l3.add_child(v._message_gap)
-	var _l13 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim")), false)
+	var _l13 := TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim"), false, null, false, ROLE.BODY), false)
 	_l13.name = TygaZenWishlistTree.MESSAGE_NAME
 	_l13.visible = false
 	v.message = _l13
@@ -370,7 +370,7 @@ func _compose_panel() -> void:
 	_l13.visibility_changed.connect(func() -> void: _l14.visible = _l13.visible)
 	v._panel_note_gap = TygaZenSdkView.gap(6)
 	_l3.add_child(v._panel_note_gap)
-	v._panel_note = TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("dim")), false)
+	v._panel_note = TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("dim"), false, null, false, ROLE.CAPTION), false)
 	_l3.add_child(v._panel_note)
 
 	var _l15 := VBoxContainer.new()
@@ -379,16 +379,16 @@ func _compose_panel() -> void:
 	_l15.add_theme_constant_override("separation", 0)
 	v.dash = _l15
 	_l2.add_child(_l15)
-	v.dash_kicker = v.text("", caption_size(), v.C("info"), true, v._display_font())
+	v.dash_kicker = v.text("", caption_size(), v.C("info"), true, v._display_font(), false, ROLE.CAPTION)
 	_l15.add_child(v.dash_kicker)
 	_l15.add_child(TygaZenSdkView.gap(6))
-	v.pos_label = v.text("", head_size(), v.C("accent"), true, v._display_font())
+	v.pos_label = v.text("", head_size(), v.C("accent"), true, v._display_font(), false, ROLE.HEADING)
 	v.heading_shadow(v.pos_label)
 	_l15.add_child(v.pos_label)
-	v.pos_sub = TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim")), false)
+	v.pos_sub = TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim"), false, null, false, ROLE.BODY), false)
 	_l15.add_child(v.pos_sub)
 	_l15.add_child(TygaZenSdkView.gap(10))
-	v.grow_label = TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim")), false)
+	v.grow_label = TygaZenSdkView.wrapped(v.text("", body_size(), v.C("dim"), false, null, false, ROLE.BODY), false)
 	_l15.add_child(v.grow_label)
 	_l15.add_child(TygaZenSdkView.gap(10))
 	var _l16 := HBoxContainer.new()
@@ -581,16 +581,16 @@ func _section(_l0: TygaZenWishlistTree.TreeNode, _l1: Array) -> Control:
 	_l7.add_child(_l8)
 	_l7.add_child(_space(12))
 	var _l9 := TygaZenSdkView.wrapped(v.text(_l0.name, head_size(), v.C("accent") if _l0 == v.selected else v.C("text"), true,
-		v._heading_font()), false)
+		v._heading_font(), false, ROLE.HEADING), false)
 	_l9.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l9.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_l7.add_child(_l9)
 	if _l0.upcoming:
 		_l7.add_child(_space(8))
-		_l7.add_child(_mid(v.text(v.words().line("soon", null, true), caption_size(), v.C("dream"), true)))
+		_l7.add_child(_mid(v.text(v.words().line("soon", null, true), caption_size(), v.C("dream"), true, null, false, ROLE.CAPTION)))
 	if _l0.harvesters > 0:
 		_l7.add_child(_space(8))
-		_l7.add_child(_mid(v.text(TygaZenSdkView.n0(_l0.harvesters), head_size(), v.C("harvester"), true)))
+		_l7.add_child(_mid(v.text(TygaZenSdkView.n0(_l0.harvesters), head_size(), v.C("harvester"), true, null, false, ROLE.HEADING)))
 	var _l10 := _l0.loaded and _l0.children.is_empty()
 	if not _l10:
 		_l7.add_child(_space(14))
@@ -634,7 +634,7 @@ func _parts(_l0: VBoxContainer, _l1: TygaZenWishlistTree.TreeNode, _l2: int, _l3
 		_l10.add_theme_constant_override("margin_right", 14)
 		_l10.add_theme_constant_override("margin_top", 4)
 		_l10.add_theme_constant_override("margin_bottom", 6)
-		_l10.add_child(TygaZenSdkView.wrapped(v.text(_l8.name, caption_size(), v.C("dim"), true), false))
+		_l10.add_child(TygaZenSdkView.wrapped(v.text(_l8.name, caption_size(), v.C("dim"), true, null, false, ROLE.CAPTION), false))
 		_l0.add_child(_l10)
 		_parts(_l0, _l8, _l2 + 1, _l3)
 	if _l2 == 0:
@@ -687,17 +687,17 @@ func _pill_for(_l0: TygaZenWishlistTree.TreeNode, _l1: float) -> Button:
 	_l12.add_child(_l16)
 	_l12.add_child(_space(10))
 	var _l18 := button_size()
-	var _l19 := TygaZenSdkView.wrapped(v.text(_l0.name, _l18, v.C("nodeInk") if _l4 else v.C("nodeText"), _l0.kind != "harvester"), false)
+	var _l19 := TygaZenSdkView.wrapped(v.text(_l0.name, _l18, v.C("nodeInk") if _l4 else v.C("nodeText"), _l0.kind != "harvester", null, false, ROLE.BUTTON), false)
 	_l19.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_l12.add_child(_l19)
 	var _l20 := 14.0 + 16.0 + _l15 + 10.0
 	if _l0.harvesters > 0 and _l0.kind != "harvester":
-		var _l21 := v.text(TygaZenSdkView.n0(_l0.harvesters), _l18, v.C("nodeInk") if _l4 else v.C("harvester"), true)
+		var _l21 := v.text(TygaZenSdkView.n0(_l0.harvesters), _l18, v.C("nodeInk") if _l4 else v.C("harvester"), true, null, false, ROLE.BUTTON)
 		_l12.add_child(_space(10))
 		_l12.add_child(_mid(_l21))
 		_l20 += 10.0 + _text_w(_l21)
 	if _l0.upcoming:
-		var _l22 := v.text(v.words().line("soon", null, true), caption_size(), v.C("nodeInk") if _l4 else v.C("dream"), true)
+		var _l22 := v.text(v.words().line("soon", null, true), caption_size(), v.C("nodeInk") if _l4 else v.C("dream"), true, null, false, ROLE.CAPTION)
 		_l12.add_child(_space(10))
 		_l12.add_child(_mid(_l22))
 		_l20 += 10.0 + _text_w(_l22)
@@ -872,5 +872,5 @@ func show_resting() -> void:
 	_l1.add_theme_constant_override("margin_top", 24)
 	_l1.add_theme_constant_override("margin_left", 16)
 	_l1.add_theme_constant_override("margin_right", 16)
-	_l1.add_child(TygaZenSdkView.wrapped(v.text(v.words().line("resting"), body_size(), v.C("dim"))))
+	_l1.add_child(TygaZenSdkView.wrapped(v.text(v.words().line("resting"), body_size(), v.C("dim"), false, null, false, ROLE.BODY)))
 	list_body.add_child(_l1)

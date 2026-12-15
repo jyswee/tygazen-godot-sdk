@@ -50,14 +50,21 @@ func resolve(_l0: TygaZenTheme, _l1: bool) -> TygaZenTheme:
 	if _l1:
 		var _l3 := font_for(_l2.display_family)
 		var _l4 := font_for(_l2.body_family)
-		if (_l3 == null or _l0.display != null) and (_l4 == null or _l0.body != null):
+		var _l5 := font_for(_l2.heading_family)
+		var _l6 := font_for(_l2.button_family)
+		if (_l3 == null or _l0.display != null) and (_l4 == null or _l0.body != null) \
+				and (_l5 == null or _l0.heading_font != null) and (_l6 == null or _l0.button_font != null):
 			return _l0
-		var _l5 := _l0.clone()
-		if _l5.display == null and _l3 != null:
-			_l5.display = _l3
-		if _l5.body == null and _l4 != null:
-			_l5.body = _l4
-		return _l5
+		var _l7 := _l0.clone()
+		if _l7.display == null and _l3 != null:
+			_l7.display = _l3
+		if _l7.body == null and _l4 != null:
+			_l7.body = _l4
+		if _l7.heading_font == null and _l5 != null:
+			_l7.heading_font = _l5
+		if _l7.button_font == null and _l6 != null:
+			_l7.button_font = _l6
+		return _l7
 	return over(_l2, _l0.clone())
 
 func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
@@ -124,10 +131,23 @@ func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 		_l2.upper_headings = _l0.upper_headings
 	if _l0.text_shadow != null:
 		_l2.text_shadow = _l0.text_shadow
-	var _l4 := font_for(_l0.display_family)
-	if _l4 != null:
-		_l2.display = _l4
-	var _l5 := font_for(_l0.body_family)
-	if _l5 != null:
-		_l2.body = _l5
+		_l2.text_shadow_color = _l0.text_shadow_color if _l0.text_shadow_color != null else Color(0, 0, 0, 0)
+		if _l0.text_shadow_offset != null:
+			_l2.text_shadow_offset = _l0.text_shadow_offset
+	for _l4 in TygaZenTitleTheme.BOLD_KEYS.size():
+		var _l5: String = TygaZenTitleTheme.BOLD_KEYS[_l4]
+		if _l0.bold.has(_l5):
+			_l2.set("bold_" + _l5, _l0.bold[_l5])
+	var _l6 := font_for(_l0.display_family)
+	if _l6 != null:
+		_l2.display = _l6
+	var _l7 := font_for(_l0.body_family)
+	if _l7 != null:
+		_l2.body = _l7
+	var _l8 := font_for(_l0.heading_family)
+	if _l8 != null:
+		_l2.heading_font = _l8
+	var _l9 := font_for(_l0.button_family)
+	if _l9 != null:
+		_l2.button_font = _l9
 	return _l2

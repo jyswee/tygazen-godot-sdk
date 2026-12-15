@@ -326,7 +326,7 @@ func _compose() -> void:
 	_l3.alignment = BoxContainer.ALIGNMENT_CENTER
 	_l3.add_theme_constant_override("separation", 0)
 	_col.add_child(_l3)
-	var _l4 := text("", 11, _l1, true)
+	var _l4 := text("", 11, _l1, true, null, false, TygaZenTheme.TypeRole.CAPTION)
 	_kicker = _l4
 	var _l5 := PanelContainer.new()
 	var _l6 := box(Color(0, 0, 0, 0), _l1, 1, 12)
@@ -339,7 +339,7 @@ func _compose() -> void:
 	_l5.add_child(_l4)
 	_l3.add_child(_l5)
 	_l3.add_child(gap(_gap("kicker_title")))
-	var _l7 := wrapped(text("", 34, _l0, true, _display_font()))
+	var _l7 := wrapped(text("", 34, _l0, true, _display_font(), false, TygaZenTheme.TypeRole.TITLE))
 	_title = _l7
 	heading_shadow(_l7)
 	_l4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -357,7 +357,7 @@ func _compose() -> void:
 	heading_shadow(count_label)
 	_col.add_child(count_label)
 	_col.add_child(gap(_gap("count_noun")))
-	count_noun = text(words().line("many", null, true), 11, _l2)
+	count_noun = text(words().line("many", null, true), 11, _l2, false, null, false, TygaZenTheme.TypeRole.CAPTION)
 	count_noun.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_col.add_child(count_noun)
 	_col.add_child(gap(_gap("noun_panel")))
@@ -697,7 +697,7 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	_l4.set_meta("handle", _l14)
 	_l6.add_child(_l14)
 	_l6.add_child(gap(_gap("handle_when")))
-	var when := text(since_text(_l0.get("since"), words().line("since")), 11, _l3)
+	var when := text(since_text(_l0.get("since"), words().line("since")), 11, _l3, false, null, false, TygaZenTheme.TypeRole.CAPTION)
 	when.add_to_group(SINCE_CLASS)
 	when.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l4.set_meta("since", when)
@@ -707,12 +707,12 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	_l15.alignment = BoxContainer.ALIGNMENT_CENTER
 	_l15.add_theme_constant_override("separation", 4)
 	_l15.add_child(_badge_for(_l0.get("tier")))
-	var _l16 := text(words().line("recruiter") if _l0.get("tier") == "recruiter" else words().line("one"), 12, _l2, true)
+	var _l16 := text(words().line("recruiter") if _l0.get("tier") == "recruiter" else words().line("one"), 12, _l2, true, null, false, TygaZenTheme.TypeRole.CAPTION)
 	_l16.add_to_group(TIER_CLASS)
 	_l4.set_meta("tier", _l16)
 	_l15.add_child(_l16)
 	_l6.add_child(_l15)
-	var _l17 := text("#" + str(_l1 + 1), 9, _l3, false, _display_font())
+	var _l17 := text("#" + str(_l1 + 1), 9, _l3, false, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
 	_l17.position = Vector2(_gap("number_left") - _gap("card_pad"), _gap("number_top") - _gap("card_top"))
 	_l4.set_meta("number", _l17)
 	var _l18 := Control.new()

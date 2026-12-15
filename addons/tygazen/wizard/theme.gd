@@ -20,8 +20,19 @@ extends Resource
 @export var muted := Color("666666")
 @export var upper_headings := false
 @export var text_shadow := false
+@export var text_shadow_color := Color(0, 0, 0, 0)
+@export var text_shadow_offset := Vector2(0, 1)
 @export var display: Font
 @export var body: Font
+@export var heading_font: Font
+@export var button_font: Font
+
+@export_group("Bold")
+@export var bold_title := true
+@export var bold_heading := true
+@export var bold_body := false
+@export var bold_caption := false
+@export var bold_button := true
 
 @export_group("Text floor")
 @export var min_text_phone := 14.0
@@ -118,6 +129,38 @@ static func _default_floor(_l0: int) -> float:
 func role_size(_l0: int, _l1: int) -> int:
 	var _l2 := maxf(1.0, min_text(_l1) / _default_floor(_l1))
 	return maxi(roundi(ROLE_SIZES[_l1][_l0] * _l2), ceili(min_text(_l1)))
+
+const ROLE_BOLD_DEFAULT := [true, true, false, false, true]
+
+func role_bold_flag(_l0: int) -> bool:
+	match _l0:
+		TypeRole.TITLE:
+			return bold_title
+		TypeRole.HEADING:
+			return bold_heading
+		TypeRole.BODY:
+			return bold_body
+		TypeRole.CAPTION:
+			return bold_caption
+	return bold_button
+
+func role_bold(_l0: int, _l1: bool) -> bool:
+	var _l2 := role_bold_flag(_l0)
+	return _l1 if _l2 == ROLE_BOLD_DEFAULT[_l0] else _l2
+
+func role_font(_l0: int, _l1: Font) -> Font:
+	if _l0 == TypeRole.HEADING and heading_font != null:
+		return heading_font
+	if _l0 == TypeRole.BUTTON and button_font != null:
+		return button_font
+	return _l1
+
+func shadow(_l0: Color, _l1: Vector2) -> Array:
+	if not text_shadow:
+		return []
+	if text_shadow_color.a > 0.0:
+		return [text_shadow_color, text_shadow_offset]
+	return [_l0, _l1]
 
 static func line_height(_l0: int) -> float:
 	return 1.15 if _l0 in [TypeRole.TITLE, TypeRole.HEADING, TypeRole.BUTTON] else 1.3
