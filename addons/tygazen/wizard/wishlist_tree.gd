@@ -353,38 +353,55 @@ var _from_theme: Dictionary = {}
 func _palette_defaults() -> Dictionary:
 	return PALETTE
 
-static func from_theme(t: TygaZenTheme) -> Dictionary:
-	return {
+static func from_theme(t: TygaZenTheme, _l0 := false) -> Dictionary:
+	var _l1 := {
 		"panel": t.panel, "line": t.panel_stroke, "field": t.field, "text": t.ink, "dim": t.muted, "accent": t.heading,
 		"info": t.heading, "accent2": TygaZenTheme.readable(t.accent, 4.5, [t.panel, t.field]), "error": t.field_error,
 	}
-
-static func served_field(_l0: TygaZenTitleTheme) -> Dictionary:
-	var _l1 := {}
-	if _l0 == null:
-		return _l1
-	if _l0.colors.has("page"):
-		_l1["background"] = _l0.colors["page"]
-	if _l0.colors.has("info"):
-		_l1["info"] = _l0.colors["info"]
-	if not _l0.background_kind.is_empty():
-		_l1["saucer"] = _l0.background_kind == "saucer"
-	for _l2 in [["root", "root"], ["branch", "branch"], ["content", "content"], ["supporter", "harvester"],
-			["dream", "dream"], ["link", "link"], ["node", "nodeBase"], ["nodeInk", "nodeInk"], ["nodeText", "nodeText"]]:
-		if _l0.palette.has(_l2[0]):
-			_l1[_l2[1]] = _l0.palette[_l2[0]]
-	if _l0.saucer.has("plate"):
-		_l1["plate"] = _l0.saucer["plate"]
-	if _l0.saucer.has("glow"):
-		_l1["plateGlow"] = _l0.saucer["glow"]
+	if _l0 and not t.dim_over_game:
+		_l1["background"] = Color(t.background, 1.0)
+		_l1["link"] = link_on(_l1["background"])
 	return _l1
+
+static func link_on(_l0: Color) -> Color:
+	return Color(0, 0, 0, 0.22) if TygaZenTheme.luminance(_l0) > 0.4 else Color(1, 1, 1, 0.16)
+
+static func served_field(_l0: TygaZenTitleTheme, _l1 := false) -> Dictionary:
+	var _l2 := {}
+	if _l0 == null:
+		return _l2
+	if _l0.colors.has("page"):
+		_l2["background"] = _l0.colors["page"]
+		if _l1:
+			_l2["link"] = link_on(_l0.colors["page"])
+	if _l0.colors.has("info") and not _l1:
+		_l2["info"] = _l0.colors["info"]
+	if not _l0.background_kind.is_empty():
+		_l2["saucer"] = _l0.background_kind == "saucer"
+	for _l3 in [["root", "root"], ["branch", "branch"], ["content", "content"], ["supporter", "harvester"],
+			["dream", "dream"], ["link", "link"], ["node", "nodeBase"], ["nodeInk", "nodeInk"], ["nodeText", "nodeText"]]:
+		if _l0.palette.has(_l3[0]):
+			_l2[_l3[1]] = _l0.palette[_l3[0]]
+	if _l0.saucer.has("plate"):
+		_l2["plate"] = _l0.saucer["plate"]
+	if _l0.saucer.has("glow"):
+		_l2["plateGlow"] = _l0.saucer["glow"]
+	return _l2
 
 var _served_field_now: Variant = null
 
 func _served_field() -> Dictionary:
 	if _served_field_now == null:
-		_served_field_now = served_field(served_look())
+		var _l0 := _title_look()
+		if _game_theme():
+			_served_field_now = served_field(_l0.served() if _l0 != null else null, true)
+		else:
+			_served_field_now = served_field(served_look())
 	return _served_field_now
+
+func _game_theme() -> bool:
+	var _l0 := _facade()
+	return _l0 != null and _l0.get("ThemeSet") == true and themed()
 
 func C(k: String) -> Color:
 	var _l0 := _served_field()
@@ -392,7 +409,7 @@ func C(k: String) -> Color:
 		return _l0[k]
 	if themed():
 		if _from_theme.is_empty():
-			_from_theme = from_theme(theme_l())
+			_from_theme = from_theme(theme_l(), _game_theme())
 		if _from_theme.has(k):
 			return _from_theme[k]
 	match k:
@@ -1255,7 +1272,7 @@ func _boot() -> void:
 			_say(words().line("resting"), C("dim"))
 		return
 	var _l2: Dictionary = _l1["data"]
-	if _take_look(_l2):
+	if _take_look(_l2) or (_game_theme() and _title_look() != null and _title_look().key() != look_key):
 		_redraw()
 	_take_words(_l2)
 	_show_words()

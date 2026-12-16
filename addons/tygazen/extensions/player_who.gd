@@ -12,6 +12,8 @@ var verified := false
 var error := ""
 var http_status := 0
 
+const UNPARSEABLE := "unparseable response"
+
 func failed() -> bool:
 	return not error.is_empty()
 
@@ -36,14 +38,19 @@ static func from_envelope(_l0: Dictionary) -> TygaZenPlayerWho:
 		_l1.handle = _s(_l2, "handle")
 		_l1.guest = _l2.get("guest") == true
 		_l1.verified = _l2.get("verified") == true
-	if _l0.get("ok") == true:
-		if not (_l2 is Dictionary):
-			_l1.error = "malformed: no object in the answer"
-		return _l1
 	var _l3 := str(_l0.get("error", ""))
+	if _l3 == TygaZenGameCenterClient.TRANSPORT:
+		var _l4 := str(_l0.get("detail", ""))
+		_l1.http_status = 0
+		_l1.error = "http 0" + (": " + _l4 if not _l4.is_empty() else "")
+		return _l1
+	if _l0.get("ok") == true or (_l1.http_status >= 200 and _l1.http_status < 300):
+		if not (_l2 is Dictionary):
+			_l1.error = UNPARSEABLE
+		return _l1
 	if _l3 == TygaZenGameCenterClient.NOT_LIVE:
-		_l3 = "http %d" % _l1.http_status if _l1.http_status != 200 else "malformed: the answer was not JSON"
-	elif _l3 == TygaZenGameCenterClient.TRANSPORT or _l3 == TygaZenGameCenterClient.CANCELLED:
+		_l3 = "http %d" % _l1.http_status
+	elif _l3 == TygaZenGameCenterClient.CANCELLED:
 		var _l4 := str(_l0.get("detail", ""))
 		_l3 = _l3 + (": " + _l4 if not _l4.is_empty() else "")
 	_l1.error = _l3 if not _l3.is_empty() else "http %d" % _l1.http_status
