@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.33.3"
+const VERSION := "0.34.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -22,6 +22,7 @@ var News: NewsApi
 var Wishlist: WishlistApi
 var Care: CareApi
 var Founders: FoundersApi
+var Players: PlayersApi
 var Title: TitleApi
 var Rooms: RoomsApi
 var Safety: SafetyApi
@@ -56,6 +57,7 @@ func _init() -> void:
 	Wishlist = WishlistApi.new(self)
 	Care = CareApi.new(self)
 	Founders = FoundersApi.new(self)
+	Players = PlayersApi.new(self)
 	Title = TitleApi.new(self)
 	Rooms = RoomsApi.new(self)
 	Safety = SafetyApi.new(self)
@@ -1248,6 +1250,24 @@ class FoundersApi:
 			var p = _z._session.current()
 			_l2 = "" if p == null else str(p.persona_key)
 		return await TygaZenFoundersClient.new(_z.Client).set_wall_visible(_l2, _l0)
+
+class PlayersApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func Verified(_l0: String, _l1: Callable = Callable(), _l2: Variant = null) -> TygaZenPlayerWho:
+		var _l3: TygaZenPlayerWho = await TygaZenPlayersClient.new(_z.Client).verified(_l0, _key(_l2))
+		return _hand(_l3, _l1)
+	func Resolve(_l0: Callable = Callable(), _l1: Variant = null, _l2: Variant = null,
+			game_key: Variant = null) -> TygaZenPlayerWho:
+		var _l3: TygaZenPlayerWho = await TygaZenPlayersClient.new(_z.Client).resolve(_l1, _l2, _key(game_key))
+		return _hand(_l3, _l0)
+	static func _key(_l0: Variant) -> String:
+		return "" if _l0 == null else str(_l0)
+	static func _hand(_l0: TygaZenPlayerWho, _l1: Callable) -> TygaZenPlayerWho:
+		if _l1.is_valid():
+			_l1.call(not _l0.failed(), _l0)
+		return _l0
 
 class TitleApi:
 	var _z

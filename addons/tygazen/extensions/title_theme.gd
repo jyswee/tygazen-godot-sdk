@@ -96,9 +96,9 @@ static func parse(_l0: Variant) -> TygaZenTitleTheme:
 	_l1.text_shadow = _bool(_l4, "textShadow")
 	var _l12: Variant = _l4.get("textShadow") if _l4 is Dictionary else null
 	if _l12 is Dictionary:
-		var _l13: Variant = parse_color(_l12.get("color")) if _l12.has("color") else Color.BLACK
-		var _l14: Variant = _num(_l12, "x", -16, 16) if _l12.has("x") else 0.0
-		var _l15: Variant = _num(_l12, "y", -16, 16) if _l12.has("y") else 1.0
+		var _l13: Variant = parse_color(_l12.get("color"))
+		var _l14: Variant = _num(_l12, "x", -16, 16)
+		var _l15: Variant = _num(_l12, "y", -16, 16)
 		if _l13 != null and _l14 != null and _l15 != null:
 			_l1.text_shadow = (_l13 as Color).a > 0.0
 			if _l1.text_shadow:

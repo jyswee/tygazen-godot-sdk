@@ -13,38 +13,42 @@ static func esc(_l0: String) -> String:
 	return _l0.uri_encode()
 
 static func fetch(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: String,
-		path: String, body: String = "", method: int = -1) -> Dictionary:
+		path: String, body: String = "", method: int = -1, game_key := "") -> Dictionary:
 	if _l0 == null or _l0.config == null:
 		return TygaZenGameCenterClient.fail(_l1 + "-not-configured", "TygaZen.Init was not called")
 	var _l4 := _l0.config
 	var _l5 := ""
 	var _l6 := PackedStringArray()
 	var _l7 := _l2.strip_edges()
-	if not _l7.is_empty():
+	var _l8 := game_key.strip_edges() if TygaZenClipsRuntime.tooling_allowed() else ""
+	if not _l8.is_empty():
+		_l5 = _l4.base_url() + _l3 + path
+		_l6.append("Authorization: Bearer " + _l8)
+	elif not _l7.is_empty():
 		_l5 = _l7.trim_suffix("/") + path
-		var _l8 := str(_l4.player_token.call()) if _l4.player_token.is_valid() else ""
-		if not _l8.is_empty():
-			_l6.append("Authorization: Bearer " + _l8)
+		var _l9 := str(_l4.player_token.call()) if _l4.player_token.is_valid() else ""
+		if not _l9.is_empty():
+			_l6.append("Authorization: Bearer " + _l9)
 	else:
-		var _l9 := TygaZenClipsRuntime.tooling_game_key()
-		if _l9.is_empty():
+		var _l10 := TygaZenClipsRuntime.tooling_game_key()
+		if _l10.is_empty():
 			return not_configured(_l1)
 		_l5 = _l4.base_url() + _l3 + path
-		_l6.append("Authorization: Bearer " + _l9)
+		_l6.append("Authorization: Bearer " + _l10)
 	if method < 0:
 		method = HTTPClient.METHOD_POST if not body.is_empty() else HTTPClient.METHOD_GET
-	var _l10: Dictionary = await _l0.send(method, _l5, body, _l6)
-	if _l10["status"] == 202 and _l10["data"] != null:
-		_l10["ok"] = true
-		_l10["error"] = ""
-	if not _l10["ok"] and _l10["error"] == "http":
-		var _l11 := ""
-		if _l10["data"] is Dictionary and _l10["data"].get("error") is String:
-			_l11 = _l10["data"]["error"]
-		_l10["error"] = "http " + str(_l10["status"]) + (": " + _l11 if not _l11.is_empty() else "")
-	if _l10["ok"]:
-		_l10["data"] = integral(_l10["data"])
-	return _l10
+	var _l11: Dictionary = await _l0.send(method, _l5, body, _l6)
+	if _l11["status"] == 202 and _l11["data"] != null:
+		_l11["ok"] = true
+		_l11["error"] = ""
+	if not _l11["ok"] and _l11["error"] == "http":
+		var _l12 := ""
+		if _l11["data"] is Dictionary and _l11["data"].get("error") is String:
+			_l12 = _l11["data"]["error"]
+		_l11["error"] = "http " + str(_l11["status"]) + (": " + _l12 if not _l12.is_empty() else "")
+	if _l11["ok"]:
+		_l11["data"] = integral(_l11["data"])
+	return _l11
 
 static func read(_l0: TygaZenGameCenterClient, _l1: String, _l2: String, _l3: String,
 		proxy_suffix: String, public_path: String, query: String, not_configured_detail := "", keyless := false) -> Dictionary:
