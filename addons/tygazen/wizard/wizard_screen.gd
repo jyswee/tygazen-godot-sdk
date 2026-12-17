@@ -45,6 +45,8 @@ const SCROLL_NAME := "tz-scroll"
 const PILLS_NAME := "tz-pills"
 const PANEL_NAME := "tz-panel"
 const GRID_NAME := "tz-grid"
+const GRID_FRAME_NAME := "tz-grid-frame"
+const CARD_SCROLL_NAME := "tz-card-scroll"
 const PREVIEW_NAME := "tz-preview"
 const BODY_TILE_NAME := "tz-body"
 const CHECK_ROW_NAME := "tz-check"
@@ -85,6 +87,7 @@ var _backdrop: ColorRect
 var _frame: Control
 var _card: PanelContainer
 var _card_col: TygaZenFlexBox
+var _card_scroll: ScrollContainer
 var _left: TygaZenFlexBox
 var _right: TygaZenFlexBox
 var _pills: TygaZenFlexBox
@@ -226,6 +229,7 @@ func _process(_l0: float) -> void:
 	if _settle_frames > 0:
 		_settle_frames -= 1
 		_settle()
+	_fit_card()
 	keyboard.tick()
 	_apply_keyboard(false)
 	if _keep_frames > 0:
@@ -512,6 +516,7 @@ func _rebuild() -> void:
 	_folds.clear()
 	_grid = null
 	_grid_cells = null
+	_card_scroll = null
 	_chip_pad = S2
 	if _body_preview != null and _body_preview.get_parent() != null:
 		_body_preview.get_parent().remove_child(_body_preview)
@@ -1056,6 +1061,68 @@ func _apply_keyboard(_l0: bool) -> void:
 	_size_kb_scroll()
 	_settle_frames = maxi(_settle_frames, 4)
 	_keep_frames = 4
+
+func _card_room() -> Vector2:
+	return Vector2(_panel_w() - _insets.x - _insets.z - 2.0 * GUTTER, _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER)
+
+func _fit_card() -> void:
+	if _closed or _card == null or not is_instance_valid(_card) or _card_box == null or not is_instance_valid(_card_box) \
+			or _card_col == null or not is_instance_valid(_card_col) or _kb_inset > 0.0 or press_in_flight():
+		return
+	var _l0 := theme.shadow_offset
+	var _l1 := _card_room()
+	var _l2 := maxf(0.0, _l1.y - _l0)
+	var _l3 := _card.get_combined_minimum_size().y
+	var _l4 := _card_box.get_parent() as Control
+	if _card_scroll == null and _l3 > _l2 + 0.5:
+		_wrap_card_scroll(_l2)
+	elif _card_scroll == null and _box_fixed >= 0.0 and _l3 + _l0 > _box_fixed + 0.5:
+		_box_fixed = _l3 + _l0
+		FX.fixed(_card_box, _box_fixed)
+		if _l4 != null:
+			_l4.update_minimum_size()
+			_l4.queue_sort()
+	var _l5 := _card_box.get_combined_minimum_size()
+	var _l6 := 1.0
+	if _l5.x > _l1.x + 0.5:
+		_l6 = minf(_l1.x / _l5.x, _l1.y / maxf(_l5.y, 1.0))
+	if absf(_l6 - _card_box.scale.x) > 0.0005:
+		_card_box.scale = Vector2(_l6, _l6)
+	if _l6 < 1.0 and _l4 != null:
+		var _l7 := _card_box.position
+		var _l8: Node = _l4
+		while _l8 != null and _l8 != _frame and _l8 is Control:
+			_l7 += (_l8 as Control).position
+			_l8 = _l8.get_parent()
+		var _l9 := Vector2(_insets.x + GUTTER, _insets.y + GUTTER) + (_l1 - _card_box.size * _l6) * 0.5
+		_card_box.pivot_offset = (_l9 - _l7) / (1.0 - _l6)
+	elif _l6 >= 1.0 and _card_box.pivot_offset != Vector2.ZERO:
+		_card_box.pivot_offset = Vector2.ZERO
+
+func _wrap_card_scroll(_l0: float) -> void:
+	var _l1 := _card.get_theme_stylebox("panel")
+	var _l2 := _l1.get_margin(SIDE_TOP) + _l1.get_margin(SIDE_BOTTOM)
+	var _l3 := _scroller()
+	_l3.name = CARD_SCROLL_NAME
+	_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_l3.custom_minimum_size.y = maxf(0.0, _l0 - _l2)
+	_card.remove_child(_card_col)
+	_card_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_card_col.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_l3.add_child(_card_col)
+	_card.add_child(_l3)
+	_card_scroll = _l3
+	_card_min_y = _l0
+	_card.custom_minimum_size.y = _l0
+	if _box_fixed >= 0.0:
+		_box_fixed = _l0 + theme.shadow_offset
+		FX.fixed(_card_box, _box_fixed)
+	var _l4 := _card_box.get_parent() as Control
+	if _l4 != null:
+		_l4.update_minimum_size()
+		_l4.queue_sort()
+	_settle_frames = maxi(_settle_frames, 2)
 
 func _kb_wrap(_l0: Control) -> Control:
 	var _l1 := TygaZenWizardController.Step
@@ -3103,35 +3170,43 @@ func _grid_box(_l0: int, _l1: int) -> Dictionary:
 	var _l2 := S2
 	var _l3 := S2
 	var _l4 := floorf((_right_w() - 2.0 * _l2 - _l0 * _l3) / _l0)
-	var _l5 := ScrollContainer.new()
-	_l5.name = GRID_NAME
-	_l5.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_l5.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var _l5 := PanelContainer.new()
+	_l5.name = GRID_FRAME_NAME
 	var _l6 := _flat(theme.field, S2 if theme.panel_radius > 0 else 0.0)
 	_l6.content_margin_left = _l2
 	_l6.content_margin_right = _l2
 	_l6.content_margin_top = _l2
 	_l6.content_margin_bottom = _l2
 	_l5.add_theme_stylebox_override("panel", _l6)
-	_grid = _l5
-	var _l7 := ceili(_l1 / float(maxi(1, _l0)))
+	var _l7 := ScrollContainer.new()
+	_l7.name = GRID_NAME
+	_l7.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_l7.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	var _l8 := StyleBoxEmpty.new()
+	_l8.set_content_margin_all(0.0)
+	_l7.add_theme_stylebox_override("panel", _l8)
+	_l7.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l7.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_l5.add_child(_l7)
+	_grid = _l7
+	var _l9 := ceili(_l1 / float(maxi(1, _l0)))
 	FX.grow(_l5, 1.0)
-	FX.max_main(_l5, _l7 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
-	FX.pref_main(_l5, _l7 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
-	var _l8 := CenterContainer.new()
-	_l8.name = "Centre"
-	_l8.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l5.add_child(_l8)
-	var _l9 := GridContainer.new()
-	_l9.name = "Cells"
-	_l9.columns = _l0
-	_l9.add_theme_constant_override("h_separation", roundi(_l3))
-	_l9.add_theme_constant_override("v_separation", roundi(_l3))
-	_l8.add_child(_l9)
-	_grid_cells = _l9
-	_l5.set_meta(GRID_FILL_META, {"cols": _l0, "count": _l1, "cell": _l4, "pad": _l2, "gap": _l3})
-	_l5.resized.connect(_refill.bind(_l5))
-	return {"view": _l5, "content": _l9, "cell": _l4}
+	FX.max_main(_l5, _l9 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
+	FX.pref_main(_l5, _l9 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
+	var _l10 := CenterContainer.new()
+	_l10.name = "Centre"
+	_l10.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l7.add_child(_l10)
+	var _l11 := GridContainer.new()
+	_l11.name = "Cells"
+	_l11.columns = _l0
+	_l11.add_theme_constant_override("h_separation", roundi(_l3))
+	_l11.add_theme_constant_override("v_separation", roundi(_l3))
+	_l10.add_child(_l11)
+	_grid_cells = _l11
+	_l7.set_meta(GRID_FILL_META, {"cols": _l0, "count": _l1, "cell": _l4, "pad": _l2, "gap": _l3})
+	_l7.resized.connect(_refill.bind(_l7))
+	return {"view": _l5, "scroller": _l7, "content": _l11, "cell": _l4}
 
 const GRID_FILL_META := "tz_grid_fill"
 const CELL_FIT_META := "tz_cell_fit"
@@ -3140,7 +3215,7 @@ func _refill(_l0: ScrollContainer) -> void:
 	if not is_instance_valid(_l0) or not _l0.has_meta(GRID_FILL_META):
 		return
 	var _l1: Dictionary = _l0.get_meta(GRID_FILL_META)
-	var _l2 := _l0.size.x - 2.0 * float(_l1.pad)
+	var _l2 := _l0.size.x
 	if _l2 <= 0.0:
 		return
 	var _l3: int = _l1.cols
@@ -3159,8 +3234,9 @@ func _refill(_l0: ScrollContainer) -> void:
 		else:
 			(_l7 as Control).custom_minimum_size = Vector2(_l4, _l4)
 	var _l8 := ceili(int(_l1.count) / float(maxi(1, _l3)))
-	FX.max_main(_l0, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
-	FX.pref_main(_l0, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
+	var _l9 := _l0.get_parent() as Control
+	FX.max_main(_l9, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
+	FX.pref_main(_l9, _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0)
 
 func _cell_radius() -> float:
 	return S2 if theme.panel_radius > 0 else 0.0

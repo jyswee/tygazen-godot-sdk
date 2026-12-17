@@ -51,8 +51,9 @@ static func from_envelope(_l0: Dictionary) -> TygaZenPlayerWho:
 	if _l3 == TygaZenGameCenterClient.NOT_LIVE:
 		_l3 = "http %d" % _l1.http_status
 	elif _l3 == TygaZenGameCenterClient.CANCELLED:
-		var _l4 := str(_l0.get("detail", ""))
-		_l3 = _l3 + (": " + _l4 if not _l4.is_empty() else "")
+		_l1.http_status = 0
+		_l1.error = _l3
+		return _l1
 	_l1.error = _l3 if not _l3.is_empty() else "http %d" % _l1.http_status
 	return _l1
 

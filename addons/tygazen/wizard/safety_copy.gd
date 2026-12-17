@@ -40,6 +40,8 @@ const FAILED := {
 	"unknown_clan": "That clan could not be found.",
 	"cannot_report_self": "You cannot report yourself.",
 	"cannot_block_self": "You cannot block yourself.",
+	"guest_unverified": "Confirm your email first: open the link we sent you.",
+	"gamecenter_unavailable": "Tygazen is busy right now. Try again in a minute.",
 }
 
 static func urgent(_l0: String) -> bool:

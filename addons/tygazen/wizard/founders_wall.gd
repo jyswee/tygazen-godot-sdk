@@ -130,8 +130,9 @@ func _pc(_l0: String) -> Color:
 
 static func from_theme(_l0: TygaZenTheme) -> Dictionary:
 	var _l1 := TygaZenTheme.readable(_l0.heading, 4.5, [_l0.panel, _l0.cell_bg])
+	var _l2: Variant = _l0.try_opaque_page()
 	return {
-		"background": PALETTE["background"] if _l0.dim_over_game else _l0.background,
+		"background": PALETTE["background"] if _l2 == null else _l2,
 		"panel": _l0.field, "line": _l0.field_stroke, "card": _l0.cell_bg, "cardLine": _l0.cell_stroke,
 		"text": TygaZenTheme.readable(_l0.ink, 4.5, [_l0.cell_bg, _l0.panel]),
 		"dim": TygaZenTheme.readable(_l0.muted, 4.5, [_l0.panel, _l0.field, _l0.cell_bg]),

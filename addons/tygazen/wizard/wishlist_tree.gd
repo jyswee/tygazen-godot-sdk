@@ -358,9 +358,10 @@ static func from_theme(t: TygaZenTheme, _l0 := false) -> Dictionary:
 		"panel": t.panel, "line": t.panel_stroke, "field": t.field, "text": t.ink, "dim": t.muted, "accent": t.heading,
 		"info": t.heading, "accent2": TygaZenTheme.readable(t.accent, 4.5, [t.panel, t.field]), "error": t.field_error,
 	}
-	if _l0 and not t.dim_over_game:
-		_l1["background"] = Color(t.background, 1.0)
-		_l1["link"] = link_on(_l1["background"])
+	var _l2: Variant = t.try_opaque_page() if _l0 else null
+	if _l2 != null:
+		_l1["background"] = _l2
+		_l1["link"] = link_on(_l2)
 	return _l1
 
 static func link_on(_l0: Color) -> Color:

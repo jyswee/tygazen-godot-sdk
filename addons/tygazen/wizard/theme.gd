@@ -4,7 +4,7 @@ extends Resource
 @export_group("Backdrop")
 @export var dim_over_game := false
 @export_range(0.0, 1.0) var dim_alpha := 0.55
-@export var background := Color("e30f2e")
+@export var background := Color(DEFAULT_BACKGROUND)
 
 @export_group("Card")
 @export var panel := Color.WHITE
@@ -102,6 +102,14 @@ const ROLE_SIZES := [
 
 static func default_theme() -> TygaZenTheme:
 	return TygaZenTheme.new()
+
+const DEFAULT_BACKGROUND := "e30f2e"
+
+func try_opaque_page() -> Variant:
+	var _l0 := Color(DEFAULT_BACKGROUND)
+	if dim_over_game and absf(background.r - _l0.r) + absf(background.g - _l0.g) + absf(background.b - _l0.b) <= 0.004:
+		return null
+	return Color(background, 1.0)
 
 func clone() -> TygaZenTheme:
 	var _l0: TygaZenTheme = duplicate(false)

@@ -215,6 +215,8 @@ static func http_date(_l0: String) -> float:
 	var _l7 := {"year": _l3, "month": _l2, "day": _l1, "hour": int(_l4[0]), "minute": int(_l4[1]), "second": int(_l4[2])}
 	return float(Time.get_unix_time_from_datetime_dict(_l7))
 
+const BUSY := "Tygazen is busy right now. Try again in a minute."
+
 static func save_message(_l0: TygaZenProfileResult) -> String:
 	if _l0 == null:
 		return ""
@@ -230,6 +232,8 @@ static func save_message(_l0: TygaZenProfileResult) -> String:
 			return "This kind of face is not offered here."
 		"guest_unverified":
 			return "Confirm your email to save your face."
+		"gamecenter_unavailable":
+			return BUSY
 		"not_a_member_of_this_title":
 			return "Sign in to this game to save your face."
 		"not found":
