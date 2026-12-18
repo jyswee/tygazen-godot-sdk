@@ -6,6 +6,11 @@ extends Resource
 @export_range(0.0, 1.0) var dim_alpha := 0.55
 @export var background := Color(DEFAULT_BACKGROUND)
 
+@export_group("Page")
+@export var page := Color(0, 0, 0, 0)
+@export var page_image: Texture2D
+@export var page_scrim := Color(0, 0, 0, 0)
+
 @export_group("Card")
 @export var panel := Color.WHITE
 @export var panel_stroke := Color("121212")
@@ -48,6 +53,7 @@ extends Resource
 @export var button_radius := 0.0
 @export var button_height := 40.0
 @export var gloss := false
+@export var focus_ring := Color(0, 0, 0, 0)
 
 @export_group("Fields and cells")
 @export var field := Color("f2f2f2")

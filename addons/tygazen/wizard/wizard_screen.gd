@@ -158,6 +158,9 @@ var _send_again: Control
 var _code_focused := false
 var _code_req := false
 var _code_cancel := false
+var nav: TygaZenNav
+var nav_device: Variant = null
+var _nav_country := false
 
 static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable, edit: TygaZenPixelConfig = null) -> TygaZenWizardScreen:
@@ -175,6 +178,41 @@ static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3
 		_l4.ctl.start_edit(edit)
 	_l0.add_child(_l4)
 	return _l4
+
+static var _layout_theme: Theme
+
+static func layout_theme() -> Theme:
+	if _layout_theme != null:
+		return _layout_theme
+	var _l0 := Theme.new()
+	_l0.default_base_scale = 1.0
+	_l0.default_font_size = 16
+	for _l1 in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		_l0.set_constant(_l1, "MarginContainer", 0)
+	for _l2 in ["BoxContainer", "HBoxContainer", "VBoxContainer"]:
+		_l0.set_constant("separation", _l2, 4)
+	for _l2 in ["GridContainer", "FlowContainer", "HFlowContainer", "VFlowContainer"]:
+		_l0.set_constant("h_separation", _l2, 4)
+		_l0.set_constant("v_separation", _l2, 4)
+	for _l3 in [["line_spacing", 3], ["outline_size", 0], ["shadow_offset_x", 1], ["shadow_offset_y", 1], ["shadow_outline_size", 1]]:
+		_l0.set_constant(_l3[0], "Label", _l3[1])
+	for _l3 in [["h_separation", 4], ["icon_max_width", 0], ["outline_size", 0], ["align_to_largest_stylebox", 0]]:
+		_l0.set_constant(_l3[0], "Button", _l3[1])
+	for _l3 in [["minimum_character_width", 4], ["caret_width", 1], ["outline_size", 0]]:
+		_l0.set_constant(_l3[0], "LineEdit", _l3[1])
+	for _l3 in [["line_separation", 0], ["paragraph_separation", 0], ["table_h_separation", 3], ["table_v_separation", 3]]:
+		_l0.set_constant(_l3[0], "RichTextLabel", _l3[1])
+	for _l2 in ["Label", "Button", "LineEdit"]:
+		_l0.set_font_size("font_size", _l2, 16)
+	for _l4 in ["normal_font_size", "bold_font_size", "italics_font_size", "bold_italics_font_size", "mono_font_size"]:
+		_l0.set_font_size(_l4, "RichTextLabel", 16)
+	_l0.set_stylebox("normal", "Label", StyleBoxEmpty.new())
+	_l0.set_stylebox("panel", "ScrollContainer", StyleBoxEmpty.new())
+	var _l5 := StyleBoxEmpty.new()
+	_l5.set_content_margin_all(0.0)
+	_l0.set_stylebox("normal", "RichTextLabel", _l5)
+	_layout_theme = _l0
+	return _l0
 
 static func open_login(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable) -> TygaZenWizardScreen:
@@ -201,11 +239,15 @@ func _ready() -> void:
 	add_child(_backdrop)
 	_frame = Control.new()
 	_frame.name = "tz-panel-root"
+	_frame.theme = layout_theme()
 	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_frame)
 	get_viewport().size_changed.connect(_on_viewport_changed)
 	_fit_scale()
 	_rebuild()
+	nav = TygaZenNav.attach(self, null, _nav_back, nav_device, {
+		"theme": theme, "surfaces": [theme.panel], "on_number": _answer_by_number,
+		"step_key": func() -> Variant: return ctl.step})
 
 func _exit_tree() -> void:
 	keyboard.dismiss()
@@ -213,6 +255,7 @@ func _exit_tree() -> void:
 		_body_preview.morph.set_process(false)
 
 func _on_viewport_changed() -> void:
+	_down.clear()
 	_fit_scale()
 	_rebuild()
 
@@ -224,6 +267,7 @@ func _process(_l0: float) -> void:
 		if _rebuild_held:
 			_rebuild()
 	if safe_area() != _last_safe or get_viewport().get_visible_rect().size != _last_viewport:
+		_down.clear()
 		_fit_scale()
 		_rebuild()
 	if _settle_frames > 0:
@@ -245,11 +289,25 @@ func _input(_l0: InputEvent) -> void:
 	elif _l0 is InputEventScreenTouch:
 		_press_keyboard(_l0)
 		_pointer(_l0.index, _l0.pressed or (_l0 as InputEventScreenTouch).canceled == false and _l0.pressed)
-	elif _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE):
-		get_viewport().set_input_as_handled()
-		system_back()
-	elif _l0 is InputEventJoypadButton and _l0.pressed and _l0.button_index == JOY_BUTTON_B:
-		system_back()
+	elif nav != null and _l0 is InputEventKey and _l0.pressed and (_l0.keycode == KEY_ESCAPE or _l0.is_action_pressed("ui_cancel")):
+		nav._input(_l0)
+
+func _nav_back() -> void:
+	if not TygaZenSoftKeyboard.touch():
+		keyboard.dismiss()
+	system_back()
+
+func _answer_by_number(_l0: int) -> bool:
+	if nav == null:
+		return false
+	var _l1: Array = []
+	for _l2 in nav.order():
+		if _l2 is Control and String((_l2 as Control).name).begins_with("Check_"):
+			_l1.append(_l2)
+	if _l0 > _l1.size():
+		return false
+	nav.activate(_l1[_l0 - 1], "key")
+	return true
 
 func _pointer(_l0: int, _l1: bool) -> void:
 	if _l1:
@@ -792,6 +850,13 @@ func _rebuild() -> void:
 		_l37.add_child(_l43)
 	_settle_frames = 4
 	_apply_keyboard(true)
+	if nav != null and _nav_country != _country_open:
+		if nav.mode != "" and nav.activated_within():
+			var _l44 := COUNTRY_SEARCH_NAME if _country_open else "tz-country-field"
+			nav.focus_first_laid_out(func() -> Variant: return _frame.find_child(_l44, true, false) if _frame != null else null)
+		else:
+			nav.drop_focus()
+	_nav_country = _country_open
 
 func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
 	_pills.row = _l2
@@ -1069,23 +1134,23 @@ func _fit_card() -> void:
 	if _closed or _card == null or not is_instance_valid(_card) or _card_box == null or not is_instance_valid(_card_box) \
 			or _card_col == null or not is_instance_valid(_card_col) or _kb_inset > 0.0 or press_in_flight():
 		return
-	var _l0 := theme.shadow_offset
-	var _l1 := _card_room()
-	var _l2 := maxf(0.0, _l1.y - _l0)
+	var _l0 := _card_room()
+	var _l1 := _box_pad()
+	var _l2 := maxf(0.0, _l0.y - _l1.y)
 	var _l3 := _card.get_combined_minimum_size().y
 	var _l4 := _card_box.get_parent() as Control
 	if _card_scroll == null and _l3 > _l2 + 0.5:
 		_wrap_card_scroll(_l2)
-	elif _card_scroll == null and _box_fixed >= 0.0 and _l3 + _l0 > _box_fixed + 0.5:
-		_box_fixed = _l3 + _l0
+	elif _card_scroll == null and _box_fixed >= 0.0 and _l3 + _l1.y > _box_fixed + 0.5:
+		_box_fixed = _l3 + _l1.y
 		FX.fixed(_card_box, _box_fixed)
 		if _l4 != null:
 			_l4.update_minimum_size()
 			_l4.queue_sort()
-	var _l5 := _card_box.get_combined_minimum_size()
+	var _l5 := _card_box.get_combined_minimum_size().max(_card_box.size)
 	var _l6 := 1.0
-	if _l5.x > _l1.x + 0.5:
-		_l6 = minf(_l1.x / _l5.x, _l1.y / maxf(_l5.y, 1.0))
+	if _l5.x > _l0.x + 0.5 or _l5.y > _l0.y + 0.5:
+		_l6 = minf(1.0, minf(_l0.x / _l5.x, _l0.y / maxf(_l5.y, 1.0)))
 	if absf(_l6 - _card_box.scale.x) > 0.0005:
 		_card_box.scale = Vector2(_l6, _l6)
 	if _l6 < 1.0 and _l4 != null:
@@ -1094,10 +1159,17 @@ func _fit_card() -> void:
 		while _l8 != null and _l8 != _frame and _l8 is Control:
 			_l7 += (_l8 as Control).position
 			_l8 = _l8.get_parent()
-		var _l9 := Vector2(_insets.x + GUTTER, _insets.y + GUTTER) + (_l1 - _card_box.size * _l6) * 0.5
+		var _l9 := Vector2(_insets.x + GUTTER, _insets.y + GUTTER) + (_l0 - _card_box.size * _l6) * 0.5
 		_card_box.pivot_offset = (_l9 - _l7) / (1.0 - _l6)
 	elif _l6 >= 1.0 and _card_box.pivot_offset != Vector2.ZERO:
 		_card_box.pivot_offset = Vector2.ZERO
+
+func _box_pad() -> Vector2:
+	var _l0 := _card_box as MarginContainer
+	if _l0 == null:
+		return Vector2(theme.shadow_offset, theme.shadow_offset)
+	return Vector2(_l0.get_theme_constant("margin_left") + _l0.get_theme_constant("margin_right"),
+		_l0.get_theme_constant("margin_top") + _l0.get_theme_constant("margin_bottom"))
 
 func _wrap_card_scroll(_l0: float) -> void:
 	var _l1 := _card.get_theme_stylebox("panel")
@@ -1116,7 +1188,7 @@ func _wrap_card_scroll(_l0: float) -> void:
 	_card_min_y = _l0
 	_card.custom_minimum_size.y = _l0
 	if _box_fixed >= 0.0:
-		_box_fixed = _l0 + theme.shadow_offset
+		_box_fixed = _l0 + _box_pad().y
 		FX.fixed(_card_box, _box_fixed)
 	var _l4 := _card_box.get_parent() as Control
 	if _l4 != null:
@@ -1312,6 +1384,7 @@ func _build_handle(_l0: Array) -> void:
 	_left.add_child(_label("Your handle"))
 	var _l1 := _field(ctl.handle, 14)
 	_l1.name = "HandleField"
+	TygaZenNav.mark_first(_l1)
 	keyboard.field(_l1, _handle_done)
 	_handle_field = _l1
 	_handle_hint = _hint("Don't use your real name.")
@@ -1926,6 +1999,7 @@ func _build_claim(_l0: Array) -> void:
 		_left.add_child(_hint("Keep this player in " + theme.every_game + "."))
 	var _l1 := _field(ctl.email, 0)
 	_l1.name = "EmailField"
+	TygaZenNav.mark_first(_l1)
 	_l1.text_changed.connect(func(v: String) -> void: ctl.email = v)
 	keyboard.field(_l1, _claim_done)
 	var _l2 := FX.make(true, "tz-dob")
@@ -2025,6 +2099,7 @@ func _build_login(_l0: Array) -> void:
 		_left.add_child(_label(LOGIN_ID_LABEL))
 	var _l5 := _field(ctl.email, 0)
 	_l5.name = "EmailField"
+	TygaZenNav.mark_first(_l5)
 	_l5.text_changed.connect(func(v: String) -> void: ctl.email = v)
 	keyboard.field(_l5, send_login_link)
 	_left.add_child(_l5)
@@ -2235,6 +2310,10 @@ func _code_row() -> Control:
 			"selection_color", "font_outline_color", "clear_button_color"]:
 		_l7.add_theme_color_override(_l10, _l8)
 	_l7.text_changed.connect(_on_code_typed)
+	TygaZenNav.mark_first(_l7)
+	TygaZenNav.mark_ring_parent(_l7)
+	_l7.set_meta(TygaZenNav.KIND_META, "numeric")
+	_l7.set_meta(TygaZenNav.MAX_META, TygaZenWizardController.CODE_LENGTH)
 	_l7.focus_entered.connect(func() -> void:
 		_code_focused = true
 		_code_state())
@@ -2253,7 +2332,7 @@ func _on_code_typed(_l0: String) -> void:
 	if ctl.code_sending() or not ctl.code_boxes_enabled():
 		_l1 = false
 	else:
-		_l1 = ctl.type_code(_l0)
+		_l1 = ctl.type_code(TygaZenWizardController.code_edit(ctl.typed_code, _l0))
 	if _code_field.text != ctl.typed_code:
 		_code_field.text = ctl.typed_code
 	_code_field.caret_column = _code_field.text.length()
@@ -2410,6 +2489,7 @@ func _build_code(_l0: Array) -> void:
 	_left.add_child(_label("Your sign-in code"))
 	var _l1 := _field(ctl.code, 64)
 	_l1.placeholder_text = w("Type or paste it here")
+	TygaZenNav.mark_first(_l1)
 	_l1.text_changed.connect(func(v: String) -> void: ctl.set_code(v))
 	keyboard.field(_l1, submit_code)
 	_left.add_child(_l1)
@@ -3474,6 +3554,8 @@ func _even_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int = 99) 
 func _button(_l0: String, _l1: Callable, _l2: bool) -> TygaZenCandyButton:
 	var _l3 := TygaZenCandyButton.make(w(_l0), theme, _l2, _rs(TR.BUTTON), _pill_h(), ceili(min_text()), reduced_motion)
 	_l3.name = "tz-pill"
+	if _l2:
+		TygaZenNav.mark_primary(_l3)
 	_l3.pressed.connect(_l1)
 	return _l3
 

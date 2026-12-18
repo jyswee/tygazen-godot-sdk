@@ -76,6 +76,9 @@ func _ready() -> void:
 	resized.connect(_place)
 	redraw()
 	reload()
+	attach_nav(func() -> void:
+		if full_screen:
+			close(), {"autofocus": false, "surfaces": [style.panel]})
 
 func _place() -> void:
 	if _scroll == null:

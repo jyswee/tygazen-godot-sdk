@@ -394,6 +394,18 @@ static func code_digits(_l0: String) -> String:
 				break
 	return _l1
 
+static func code_edit(_l0: String, _l1: String) -> String:
+	if _l1.length() - _l0.length() < 2:
+		return _l1
+	var _l2 := 0
+	while _l2 < _l0.length() and _l0[_l2] == _l1[_l2]:
+		_l2 += 1
+	var _l3 := 0
+	while _l3 < _l0.length() - _l2 and _l0[_l0.length() - 1 - _l3] == _l1[_l1.length() - 1 - _l3]:
+		_l3 += 1
+	var _l4 := _l1.substr(_l2, _l1.length() - _l2 - _l3)
+	return _l4 if code_digits(_l4).length() == CODE_LENGTH else _l1
+
 func type_code(_l0: String) -> bool:
 	var _l1 := typed_code
 	typed_code = code_digits(_l0)

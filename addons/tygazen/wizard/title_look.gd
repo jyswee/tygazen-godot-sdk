@@ -111,6 +111,10 @@ func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 		_l2.you_row = _l3["youRow"]
 	if _l3.has("youRowInk"):
 		_l2.you_row_ink = _l3["youRowInk"]
+	if _l3.has("focusRing"):
+		_l2.focus_ring = _l3["focusRing"]
+	if _l3.has("pageScrim"):
+		_l2.page_scrim = _l3["pageScrim"]
 	if _l0.radius != null:
 		_l2.panel_radius = _l0.radius
 	if _l0.button_radius != null:

@@ -460,16 +460,22 @@ func _ready() -> void:
 func _build() -> void:
 	name = ROOT_NAME
 	clip_contents = true
+	var _l0 := Color(C("background"), 1.0)
+	attach_nav(func() -> void:
+		if full_screen or keyboard.up():
+			if not TygaZenSoftKeyboard.touch():
+				keyboard.dismiss()
+			system_back(), {"autofocus": full_screen, "surfaces": [_l0], "items": _nav_pills})
 	reduced = opts.get("reducedMotion") == true
 	milestones = opts.get("milestones") != false
 	pill_font = pill_floor()
-	var _l0 := _facade()
-	client = TygaZenWishlistClient.new(_l0.Client if _l0 != null and _l0.get("Client") != null else null)
-	var _l1 := ColorRect.new()
-	_l1.color = C("background")
-	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(_l1)
+	var _l1 := _facade()
+	client = TygaZenWishlistClient.new(_l1.Client if _l1 != null and _l1.get("Client") != null else null)
+	var _l2 := ColorRect.new()
+	_l2.color = C("background")
+	_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_l2)
 	portrait = full_screen and _tall_screen()
 	if portrait:
 		narrow = true
@@ -488,11 +494,11 @@ func _build() -> void:
 	field.clip_contents = true
 	_base_layer = _field_layer(field, _paint_base)
 	_plate_layer = _field_layer(field, Callable())
-	for _l2 in range(1, 7):
-		var _l3 := Node2D.new()
-		_l3.draw.connect(_paint_ring.bind(_l3, _l2))
-		_plate_layer.add_child(_l3)
-		_rings.append(_l3)
+	for _l3 in range(1, 7):
+		var _l4 := Node2D.new()
+		_l4.draw.connect(_paint_ring.bind(_l4, _l3))
+		_plate_layer.add_child(_l4)
+		_rings.append(_l4)
 	_link_layer = _field_layer(field, _paint_links)
 	_pill_layer = _field_layer(field, Callable())
 	_fx_layer = _field_layer(field, _paint_fx)
@@ -533,10 +539,10 @@ func _build() -> void:
 	for c: Control in [goal, panel, detail, crumbs, hint_label]:
 		c.minimum_size_changed.connect(wake)
 		c.visibility_changed.connect(wake)
-	var _l4 := _body_font()
-	if _l4 != null:
-		if not _l4.changed.is_connected(_font_changed):
-			_l4.changed.connect(_font_changed)
+	var _l5 := _body_font()
+	if _l5 != null:
+		if not _l5.changed.is_connected(_font_changed):
+			_l5.changed.connect(_font_changed)
 	_put_words()
 	capture.modulate.a = 0.0
 	dash.modulate.a = 0.0
@@ -856,6 +862,7 @@ func _compose_panel() -> void:
 			email_field.free())
 	submit_button = pill(words().line("submit", opts.get("submit")), C("accent2"), C("nodeInk"), C("accent2"), 14, _submit_pressed, action_pill_h(), 10.0, 0.0)
 	submit_button.name = SUBMIT_NAME
+	TygaZenNav.mark_primary(submit_button)
 	if themed():
 		themed_pill(submit_button, true, action_pill_h(), 0, 1.0, -1.0)
 	var _l7 := MarginContainer.new()
@@ -2616,6 +2623,8 @@ func _submit_pressed() -> void:
 	if _compact() and collapsed:
 		_set_collapsed(false)
 		email_field.grab_focus()
+		if nav != null and nav.mode != "":
+			nav.focus(email_field)
 		return
 	_submit()
 
@@ -2774,10 +2783,23 @@ func _input(_l0: InputEvent) -> void:
 			_kb_swallow = false
 			get_viewport().set_input_as_handled()
 		return
-	var _l1: bool = _l0.is_action_pressed("ui_cancel") or (_l0 is InputEventKey and _l0.pressed and not _l0.echo and _l0.keycode == KEY_ESCAPE) \
-		or (_l0 is InputEventJoypadButton and _l0.pressed and _l0.button_index == JOY_BUTTON_B)
-	if _l1 and (full_screen or keyboard.up()) and system_back():
-		get_viewport().set_input_as_handled()
+
+func _nav_pills() -> Array:
+	var _l0: Array = []
+	if field == null or portrait or not field.is_visible_in_tree():
+		return _l0
+	var _l1 := field.get_global_transform()
+	var _l2 := Rect2(Vector2.ZERO, field.size)
+	for n: TreeNode in visible_nodes:
+		if is_nan(n.vx) or hidden_nodes.has(n) or n.sw <= 0.0:
+			continue
+		var _l3 := _to_screen(n.vx + n.dx, n.vy + n.dy)
+		var _l4 := Rect2(_l3 - Vector2(n.sw, n.sh) / 2.0, Vector2(n.sw, n.sh))
+		if not _l2.encloses(_l4):
+			continue
+		var _l5 := n
+		_l0.append({"key": "pill:" + n.key, "rect": _l1 * _l4, "activate": func() -> void: tap(_l5)})
+	return _l0
 
 func system_back() -> bool:
 	var _l0 := Engine.get_process_frames()

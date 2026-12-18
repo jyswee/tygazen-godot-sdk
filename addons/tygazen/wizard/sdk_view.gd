@@ -9,6 +9,8 @@ var style: TygaZenTheme
 var tier := TygaZenTheme.TextTier.DESKTOP
 var full_screen := false
 var on_close: Callable = Callable()
+var nav: TygaZenNav
+var nav_device: Variant = null
 var _layer: CanvasLayer
 var _fit_size := Vector2.ZERO
 
@@ -70,6 +72,12 @@ func _fit() -> void:
 	scale = Vector2(_l1, _l1)
 	size = _l0 / _l1
 	_fit_size = _l0
+
+func attach_nav(_l0: Callable, _l1: Dictionary = {}) -> TygaZenNav:
+	var _l2 := {"theme": style, "modal": full_screen}
+	_l2.merge(_l1, true)
+	nav = TygaZenNav.attach(self, null, _l0, opts.get("device", nav_device), _l2)
+	return nav
 
 func close() -> void:
 	var _l0 := on_close
@@ -150,7 +158,7 @@ func _restart() -> void:
 		remove_child(_l3)
 		_l3.queue_free()
 	var _l4: Object = get_script().new()
-	var _l5 := ["z", "opts", "full_screen", "on_close", "_layer", "_fit_size", "tier"]
+	var _l5 := ["z", "opts", "full_screen", "on_close", "_layer", "_fit_size", "tier", "nav_device"]
 	for _l6 in get_property_list():
 		var _l7: String = _l6["name"]
 		if int(_l6["usage"]) & PROPERTY_USAGE_SCRIPT_VARIABLE and _l7 not in _l5:

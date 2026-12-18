@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.34.3"
+const VERSION := "0.35.1"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -30,6 +30,7 @@ var Reviews: ReviewsApi
 var Profile: ProfileApi
 var Capture: CaptureApi
 var Speech: SpeechApi
+var Seat: SeatApi
 
 signal face_changed(handle: String)
 signal signed_in(player)
@@ -65,6 +66,7 @@ func _init() -> void:
 	Profile = ProfileApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
+	Seat = SeatApi.new(self)
 
 func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
 	if not _session.signed_out.is_connected(_forget_member_on_device):
@@ -333,6 +335,42 @@ class EventsApi:
 					h.call(_l1, str(_l2))
 				else:
 					h.call(_l1)
+
+class SeatApi:
+	const SEAT_HOST_UNKNOWN := TygaZenSeat.SEAT_HOST_UNKNOWN
+	const SEAT_SELF := TygaZenSeat.SEAT_SELF
+	const WRONG_CODE := TygaZenSeat.WRONG_CODE
+	const TOO_MANY_TRIES := TygaZenSeat.TOO_MANY_TRIES
+	const CODE_EXPIRED := TygaZenSeat.CODE_EXPIRED
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func email_code(_l0: String, _l1: String, _l2 := "", _l3 := "",
+			check_token := "", check_answer := "") -> Dictionary:
+		_z._require()
+		if _z.Client == null:
+			var _l4 := TygaZenGameCenterClient.fail(TygaZenGameCenterClient.TRANSPORT, "TygaZen.Init(config) has not been called")
+			_l4["seat"] = null
+			return _l4
+		return await TygaZenSeat.email_code(_z.Client, _l0, _l1, _l2, _l3,
+			check_token, check_answer)
+	func guest(_l0: String, _l1 := "") -> TygaZenSeat:
+		return TygaZenSeat.guest(_l0, _l1)
+	func show(_l0: String, _l1: int = 2, _l2: Variant = null, _l3: TygaZenTheme = null,
+			on_done: Callable = Callable(), session_id := "", return_url := "") -> TygaZenSeatScreen:
+		if _l0.strip_edges().is_empty():
+			push_error("[Tygazen] Seat.show needs host_persona_key: Player 1's personaKey")
+			return null
+		_z._require()
+		return TygaZenSeatScreen.open(_z, _l0, _l1, _l2, _l3, on_done, session_id, return_url)
+	func EmailCode(_l0: String, _l1: String, _l2 := "", _l3 := "",
+			check_token := "", check_answer := "") -> Dictionary:
+		return await email_code(_l0, _l1, _l2, _l3, check_token, check_answer)
+	func Guest(_l0: String, _l1 := "") -> TygaZenSeat:
+		return guest(_l0, _l1)
+	func Show(_l0: String, _l1: int = 2, _l2: Variant = null, _l3: TygaZenTheme = null,
+			on_done: Callable = Callable(), session_id := "", return_url := "") -> TygaZenSeatScreen:
+		return show(_l0, _l1, _l2, _l3, on_done, session_id, return_url)
 
 class SignupApi:
 	const PASTE_CODE_DEPRECATED := "[Tygazen] Signup.PasteCode is deprecated"

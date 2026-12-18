@@ -134,9 +134,10 @@ func resend(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:
 	return await _http_post("/auth/join/resend",
 		"{\"email\":\"" + _esc(_l0) + "\"" + _extras("", _l1, _l2, false) + _l4 + "}")
 
-func login(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:
+func login(_l0: String, _l1 := "", _l2 := "", _l3 := "", _l4: Variant = null) -> Dictionary:
+	var _l5 := "" if _l4 == null else ",\"seat\":{\"host\":\"" + _esc(str(_l4).strip_edges().to_lower()) + "\"}"
 	return await _http_post("/auth/join/login",
-		"{\"email\":\"" + _esc(_l0) + "\"" + _extras(_l1, _l2, _l3) + "}")
+		"{\"email\":\"" + _esc(_l0) + "\"" + _extras(_l1, _l2, _l3) + _l5 + "}")
 
 static func refusal(_l0: Dictionary) -> Dictionary:
 	var _l1: Variant = _l0.get("data")

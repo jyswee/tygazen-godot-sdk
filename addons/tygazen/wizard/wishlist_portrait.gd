@@ -357,6 +357,7 @@ func _compose_panel() -> void:
 	if v.themed():
 		v.themed_pill(_l12, true, _l11, 0, 1.0, -1.0)
 	v.submit_button = _l12
+	TygaZenNav.mark_primary(_l12)
 	_l3.add_child(_l12)
 	v._message_gap = TygaZenSdkView.gap(8)
 	_l3.add_child(v._message_gap)

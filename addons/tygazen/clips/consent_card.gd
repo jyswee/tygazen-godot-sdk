@@ -12,6 +12,8 @@ signal answered(yes: bool)
 
 var yes_button: Button
 var no_button: Button
+var nav: TygaZenNav
+var nav_device: Variant = null
 
 static func open(_l0: Node) -> TygaZenClipsConsentCard:
 	var _l1 := TygaZenClipsConsentCard.new()
@@ -62,6 +64,8 @@ func _ready() -> void:
 	_l5.add_child(no_button)
 	yes_button.pressed.connect(_answer.bind(true))
 	no_button.pressed.connect(_answer.bind(false))
+	TygaZenNav.mark_primary(yes_button)
+	nav = TygaZenNav.attach(self, null, _answer.bind(false), nav_device, {"ring": Color.WHITE})
 
 func _button(_l0: String, _l1: Color, _l2: Color, _l3: Color) -> Button:
 	var _l4 := Button.new()

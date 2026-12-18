@@ -267,6 +267,10 @@ func _build() -> void:
 	resized.connect(_safe_bar)
 	_compose()
 	_width_changed()
+	var _l4 := Color(_pc("background"), 1.0)
+	attach_nav(func() -> void:
+		if full_screen:
+			close(), {"autofocus": full_screen, "surfaces": [_l4, theme_l().panel] if themed() else [_l4]})
 
 func _redraw() -> void:
 	_restart()
@@ -401,6 +405,7 @@ func _compose() -> void:
 		return
 	cta_button = _pill(words().line("cta", opts.get("cta")), _l0, _pc("background"), _l0, 16,
 		func() -> void: OS.shell_open(_l11), true)
+	TygaZenNav.mark_primary(cta_button)
 	cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_box.add_child(cta_button)
 	cta_note = wrapped(text("", 14, _l2))

@@ -174,6 +174,11 @@ func _ready() -> void:
 	add_child(_fade)
 	redraw()
 	_relayout()
+	attach_nav(func() -> void:
+		if full_screen or keyboard.up():
+			if not TygaZenSoftKeyboard.touch():
+				keyboard.dismiss()
+			system_back(), {"autofocus": false, "surfaces": [style.panel]})
 	var _l5 := _facade()
 	if not target.is_clan() and _l5 != null and _l5.Config != null and not _l5.Config.safety_proxy_url.is_empty() \
 			and not _me_of(_l5).is_empty():
@@ -205,11 +210,6 @@ func _input(e: InputEvent) -> void:
 			_typing_at_tap = keyboard.up()
 			keyboard.press(e.position)
 		return
-	var _l0: bool = e.is_action_pressed("ui_cancel") or (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
-		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_B)
-	if _l0 and (full_screen or keyboard.up()):
-		get_viewport().set_input_as_handled()
-		system_back()
 
 func _notification(_l0: int) -> void:
 	if _l0 == NOTIFICATION_WM_GO_BACK_REQUEST and full_screen and is_visible_in_tree():
@@ -549,6 +549,7 @@ func _reason_cell(_l0: String, _l1: String) -> Control:
 	var _l10: bool = not busy.is_empty() or offline()
 	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE if _l10 else Control.MOUSE_FILTER_STOP
 	if not _l10:
+		TygaZenNav.mark_item(_l2, func() -> void: pick_reason(_l0))
 		_l2.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed:
 				pick_reason(_l0))
@@ -611,6 +612,8 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 	var _l6 := Button.new()
 	_l6.name = "tz-safety-" + _l0
 	_l6.text = _l1
+	if _l2 == "pri":
+		TygaZenNav.mark_primary(_l6)
 	_l6.add_to_group(PILL_CLASS)
 	_l6.focus_mode = Control.FOCUS_NONE
 	_l6.clip_text = true

@@ -2,7 +2,8 @@ class_name TygaZenTitleTheme
 extends RefCounted
 
 const COLOR_KEYS := ["page", "card", "cardLine", "ink", "heading", "muted", "accent", "accentInk", "secondary",
-	"secondaryInk", "field", "fieldInk", "fieldLine", "error", "danger", "dangerInk", "info", "shadow", "youRow", "youRowInk"]
+	"secondaryInk", "field", "fieldInk", "fieldLine", "error", "danger", "dangerInk", "info", "shadow", "youRow", "youRowInk",
+	"focusRing", "pageScrim"]
 const PALETTE_KEYS := ["root", "branch", "content", "supporter", "dream", "link", "node", "nodeInk", "nodeText"]
 const FRAME_KEYS := ["avatarFrame", "profileCard", "panelFrame"]
 const BOLD_KEYS := ["title", "heading", "body", "caption", "button"]
