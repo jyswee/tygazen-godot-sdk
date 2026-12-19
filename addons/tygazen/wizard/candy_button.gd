@@ -181,6 +181,8 @@ func measured_need() -> float:
 
 func _fit_label() -> void:
 	var _l0 := _label.size.x
+	if size.x > 0.0:
+		_l0 = minf(_l0, size.x - (2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off))
 	if _l0 <= 0.0 or _label.text.is_empty():
 		return
 	var _l1 := _label.label_settings

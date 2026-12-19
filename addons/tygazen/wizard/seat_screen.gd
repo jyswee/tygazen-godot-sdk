@@ -21,6 +21,7 @@ const PAGE_NAME := "tz-seat-page"
 const PAGE_IMAGE_NAME := "tz-seat-page-image"
 const SCRIM_NAME := "tz-seat-scrim"
 const SCROLL_NAME := "tz-seat-scroll"
+const COL_SCROLL_NAME := "tz-seat-col-scroll"
 const ACTS_NAME := "tz-seat-acts"
 const CHECK_NAME := "tz-seat-check"
 const BAD_NAME := "tz-seat-error"
@@ -55,6 +56,10 @@ var _scroll: ScrollContainer
 var _pad: MarginContainer
 var _card: PanelContainer
 var _col: TygaZenFlexBox
+var _col_scroll: ScrollContainer
+var _kb_open := false
+var _card_vpad := 0.0
+var _page_vpad := 0.0
 var _shadow: Panel
 var _tier: int = TT.DESKTOP
 var _land := false
@@ -155,13 +160,20 @@ func _ready() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l1.add_child(_card)
 	_card.sort_children.connect(_place_shadow)
+	_col_scroll = ScrollContainer.new()
+	_col_scroll.name = COL_SCROLL_NAME
+	_col_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_col_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_col_scroll.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_col_scroll.set_meta(TygaZenNav.OWN_SCROLL_META, true)
+	_card.add_child(_col_scroll)
 	get_viewport().size_changed.connect(_relayout)
 	if not reduced_motion:
 		_root.modulate.a = 0.0
 		create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
 	_relayout()
 	var _l2 := {"theme": theme, "surfaces": [theme.panel], "on_number": _answer_by_number, "on_enter": _on_enter,
-		"step_key": func() -> Variant: return flow.screen}
+		"step_key": func() -> Variant: return flow.screen, "pad_key_h": _pad_key_h}
 	nav = TygaZenNav.attach(self, primary, back, device, _l2)
 
 func _exit_tree() -> void:
@@ -183,7 +195,7 @@ func _relayout() -> void:
 	_last_safe = _l2
 	_scroll.position = _l2.position / _l1
 	_scroll.size = _l2.size / _l1
-	var _l3 := S4 if _tier == TT.PHONE else S6
+	var _l3 := _kb_page_vpad() if _kb_open else _page_vpad_normal()
 	_pad.add_theme_constant_override("margin_left", roundi(S4))
 	_pad.add_theme_constant_override("margin_top", roundi(_l3))
 	_pad.add_theme_constant_override("margin_right", roundi(S4))
@@ -196,9 +208,11 @@ func _relayout() -> void:
 	_l5.border_color = theme.panel_stroke
 	_l5.content_margin_left = _card_pad_h()
 	_l5.content_margin_right = _card_pad_h()
-	_l5.content_margin_top = S4 + S1 if _tier == TT.PHONE else S6
+	_l5.content_margin_top = _card_vpad_normal() if not _kb_open or _land else S4
 	_l5.content_margin_bottom = _l5.content_margin_top
 	_card.add_theme_stylebox_override("panel", _l5)
+	_card_vpad = _l5.content_margin_top + float(_l5.border_width_top)
+	_page_vpad = _l3
 	if _shadow != null:
 		_shadow.queue_free()
 		_shadow = null
@@ -211,6 +225,44 @@ func _relayout() -> void:
 		_card.add_child(_shadow)
 	_layout = ""
 	_paint()
+
+func _page_vpad_normal() -> float:
+	return S4 if _tier == TT.PHONE else S6
+
+func _card_vpad_normal() -> float:
+	return S2 if _land else (S4 + S1 if _tier == TT.PHONE else S6)
+
+func _kb_page_vpad() -> float:
+	return 0.0 if _land else S4
+
+func _col_room(_l0: bool) -> float:
+	var _l1 := 0.0
+	var _l2 := _card.get_theme_stylebox("panel") as StyleBoxFlat if _card != null else null
+	if _l2 != null:
+		_l1 = float(_l2.border_width_top)
+	var page := _kb_page_vpad() if _l0 else _page_vpad_normal()
+	var card := (_card_vpad_normal() if _land else S4) if _l0 else _card_vpad_normal()
+	return floorf(_scroll.size.y - 2.0 * page - 2.0 * (card + _l1))
+
+func _col_over() -> bool:
+	return _col != null and _col_scroll != null and _col.get_combined_minimum_size().y > _col_room(false) + 0.5
+
+func _pad_key_h(_l0: String, _l1: float) -> float:
+	if _col == null or _scroll == null:
+		return 0.0
+	var _l2 := TygaZenDevice.viewport_pt(get_viewport().get_visible_rect().size).y < 480.0
+	var _l3 := TygaZenNav.pad_measures(_l0, _l1, 52.0, _l2)
+	if _col.get_combined_minimum_size().y + 8.0 + float(_l3.height) > _col_room(true) + 0.5:
+		return TygaZenNav.MIN_HIT
+	return 0.0
+
+func _fit_column() -> void:
+	if _col == null or _col_scroll == null:
+		return
+	var _l0 := floorf(_scroll.size.y - 2.0 * _page_vpad - 2.0 * _card_vpad)
+	var _l1 := maxf(0.0, minf(ceilf(_col.get_combined_minimum_size().y), _l0))
+	if absf(_col_scroll.custom_minimum_size.y - _l1) >= 0.5:
+		_col_scroll.custom_minimum_size.y = _l1
 
 func _place_shadow() -> void:
 	if _shadow != null and is_instance_valid(_shadow):
@@ -239,6 +291,18 @@ func _process(_l0: float) -> void:
 	if safe_area() != _last_safe or get_viewport().get_visible_rect().size != _last_vp:
 		_relayout()
 	keyboard.tick()
+	var _l1 := nav != null and nav.pad_keyboard() != null and (_land or _col_over())
+	if _l1 != _kb_open:
+		_kb_open = _l1
+		_page_vpad = _kb_page_vpad() if _kb_open else _page_vpad_normal()
+		_pad.add_theme_constant_override("margin_top", roundi(_page_vpad))
+		_pad.add_theme_constant_override("margin_bottom", roundi(_page_vpad))
+		var _l2 := _card.get_theme_stylebox("panel") as StyleBoxFlat
+		if _l2 != null and not _land:
+			_l2.content_margin_top = S4 if _kb_open else _card_vpad_normal()
+			_l2.content_margin_bottom = _l2.content_margin_top
+			_card_vpad = _l2.content_margin_top + float(_l2.border_width_top)
+	_fit_column()
 	if flow.ticking() and Time.get_ticks_msec() >= _tick_at:
 		_tick_at = Time.get_ticks_msec() + 1000
 		_paint()
@@ -409,10 +473,13 @@ func _paint() -> void:
 
 func _rebuild() -> void:
 	if _col != null:
-		_card.remove_child(_col)
+		_col_scroll.remove_child(_col)
 		_col.queue_free()
 	_col = FX.make(false, "tz-seat-col")
-	_card.add_child(_col)
+	_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	TygaZenNav.mark_pad_column(_col)
+	_col_scroll.add_child(_col)
+	_col_scroll.scroll_vertical = 0
 	if _shadow != null:
 		_card.move_child(_shadow, 0)
 	_boxes.clear()
@@ -442,6 +509,7 @@ func _add(_l0: Control, _l1: float = S3) -> void:
 	if _col.get_child_count() > 0:
 		FX.margin_top(_l0, _l1)
 	_col.add_child(_l0)
+	_fit_column()
 
 func _kick() -> Label:
 	var _l0 := _text(w(F.player(flow.seat_index)).to_upper(), TR.CAPTION, theme.muted, true, true, -1, false)

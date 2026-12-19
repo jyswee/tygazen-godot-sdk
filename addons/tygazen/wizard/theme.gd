@@ -131,8 +131,8 @@ func word(_l0: String) -> String:
 	return _l0 if _l1 == null or str(_l1).is_empty() else str(_l1)
 
 func min_text(_l0: int) -> float:
-	var _l1 := min_text_phone if _l0 == TextTier.PHONE else (min_text_tablet if _l0 == TextTier.TABLET else min_text_desktop)
-	return maxf(1.0, _l1)
+	var v := min_text_phone if _l0 == TextTier.PHONE else (min_text_tablet if _l0 == TextTier.TABLET else min_text_desktop)
+	return maxf(1.0, v)
 
 func text_size(_l0: float, _l1: int) -> int:
 	return maxi(roundi(_l0), ceili(min_text(_l1)))
@@ -182,8 +182,8 @@ static func line_height(_l0: int) -> float:
 static func luminance(_l0: Color) -> float:
 	return 0.2126 * _lin(_l0.r) + 0.7152 * _lin(_l0.g) + 0.0722 * _lin(_l0.b)
 
-static func _lin(_l0: float) -> float:
-	return _l0 / 12.92 if _l0 <= 0.03928 else pow((_l0 + 0.055) / 1.055, 2.4)
+static func _lin(v: float) -> float:
+	return v / 12.92 if v <= 0.03928 else pow((v + 0.055) / 1.055, 2.4)
 
 static func contrast(_l0: Color, _l1: Color) -> float:
 	var _l2 := luminance(_l0)
@@ -255,7 +255,7 @@ static func pill_ink(_l0: Color, _l1: Color) -> Array:
 	if contrast(_l0, _l1) >= 4.5:
 		return [_l0, Color(0, 0, 0, 0)]
 	if luminance(_l0) > luminance(_l1):
-		var _l2 := darken(_l1, 0.30)
+		var _l2 := color32_even(darken(_l1, 0.30))
 		_l2.a = 1.0
 		if contrast(_l0, _l2) < 4.5:
 			_l2 = NEAR_BLACK
@@ -289,6 +289,14 @@ static func text_tier_for(_l0: int, _l1: int, _l2: float, _l3: bool) -> int:
 	if _l4 < 800.0 or _l3:
 		return TextTier.TABLET
 	return TextTier.DESKTOP
+
+static func color32_even(_l0: Color) -> Color:
+	var _l1 := func(v: float) -> float:
+		var _l2 := v * 255.0
+		var _l3 := floorf(_l2)
+		var _l4 := (_l3 if int(_l3) % 2 == 0 else _l3 + 1.0) if absf(_l2 - _l3 - 0.5) < 1e-4 else roundf(_l2)
+		return clampf(_l4, 0.0, 255.0) / 255.0
+	return Color(_l1.call(_l0.r), _l1.call(_l0.g), _l1.call(_l0.b), _l0.a)
 
 static func darken(_l0: Color, _l1: float) -> Color:
 	return Color(_l0.r * (1.0 - _l1), _l0.g * (1.0 - _l1), _l0.b * (1.0 - _l1), _l0.a)
