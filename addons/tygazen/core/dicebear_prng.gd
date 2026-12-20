@@ -52,5 +52,6 @@ func pick(_l0: Array, _l1: Variant = null) -> Variant:
 	if _l0.is_empty():
 		next()
 		return _l1
-	var _l2: Variant = _l0[integer(0, _l0.size() - 1)]
-	return _l1 if _l2 == null else _l2
+	var _l2 := integer(0, _l0.size() - 1)
+	var _l3: Variant = _l0[_l2] if _l2 < _l0.size() else null
+	return _l1 if _l3 == null else _l3

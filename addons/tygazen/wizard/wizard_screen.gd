@@ -40,6 +40,7 @@ const RIGHT_COL_NAME := "tz-right-col"
 const FOOT_NAME := "tz-foot"
 const FADE_NAME := "tz-fade"
 const FOLD_COVER_NAME := "tz-fold-cover"
+const FOLD_CLIP_NAME := "tz-fold-clip"
 const ERROR_NAME := "tz-error"
 const SCROLL_NAME := "tz-scroll"
 const PILLS_NAME := "tz-pills"
@@ -66,6 +67,12 @@ const ROLE_META := "tz_role"
 const FIELD_LABEL_META := "tz_field_label"
 const CAPTION_META := "tz_flag_caption"
 const PLAYER_META := "tz_player"
+const STACK_ROOM := 96.0
+const GIVE_META := "tz_gives"
+const GIVE_DECORATION := 1
+const GIVE_PARAGRAPH := 2
+const GIVE_HELPER := 3
+const LEGAL_META := "tz_legal"
 const LINK_META := "tz_link"
 const LOGIN_ID_LABEL := "Email or handle"
 
@@ -155,6 +162,7 @@ var _pill_pair: Array = [null, null]
 var _pill_row := false
 var _pill_host_w := 0.0
 var _pad_open := false
+var _legal_undo := Callable()
 var _built_frame := -1
 var handoff: Callable
 var claimed_by := ""
@@ -259,10 +267,14 @@ func _ready() -> void:
 		"step_key": func() -> Variant: return ctl.step, "pad_aside": _pad_aside})
 	nav.pad_keyboard_changed.connect(func(up: bool) -> void:
 		_pad_open = up
+		if not up and _legal_undo.is_valid():
+			var _l0 := _legal_undo
+			_legal_undo = Callable()
+			_l0.call()
 		if not up and _kb_inset <= 0.0:
-			for _l0 in _made_way:
-				if is_instance_valid(_l0):
-					(_l0 as Control).visible = true
+			for _l1 in _made_way:
+				if is_instance_valid(_l1):
+					(_l1 as Control).visible = true
 			_made_way.clear()
 		_settle_frames = maxi(_settle_frames, 4))
 
@@ -976,39 +988,45 @@ func _fold(_l0: bool) -> Dictionary:
 	_l1.name = "tz-fold"
 	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l1.clip_contents = true
-	var _l2 := _scroller()
+	var _l2 := Control.new()
+	_l2.name = FOLD_CLIP_NAME
+	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l2.clip_contents = true
 	_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_l1.add_child(_l2)
-	var _l3 := FX.make(false, "tz-fold-content")
-	_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var _l3 := _scroller()
+	_l3.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_l2.add_child(_l3)
-	var _l4 := ColorRect.new()
-	_l4.name = FOLD_COVER_NAME
-	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l4.color = theme.panel
-	_l4.visible = false
-	_l4.anchor_right = 1.0
-	_l4.anchor_bottom = 1.0
-	_l1.add_child(_l4)
-	var _l5 := TextureRect.new()
-	_l5.name = FADE_NAME
+	var _l4 := FX.make(false, "tz-fold-content")
+	_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l3.add_child(_l4)
+	var _l5 := ColorRect.new()
+	_l5.name = FOLD_COVER_NAME
 	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l5.texture = _fade_texture()
-	_l5.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_l5.stretch_mode = TextureRect.STRETCH_SCALE
+	_l5.color = theme.panel
 	_l5.visible = false
 	_l5.anchor_right = 1.0
+	_l5.anchor_bottom = 1.0
 	_l1.add_child(_l5)
-	var _l6 := {"view": _l2, "wrap": _l1, "fade": _l5, "cover": _l4, "content": _l3, "pin": _l0}
-	_l2.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
-		_update_fold(_l6)
+	var _l6 := TextureRect.new()
+	_l6.name = FADE_NAME
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l6.texture = _fade_texture()
+	_l6.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l6.stretch_mode = TextureRect.STRETCH_SCALE
+	_l6.visible = false
+	_l6.anchor_right = 1.0
+	_l1.add_child(_l6)
+	var _l7 := {"view": _l3, "wrap": _l1, "fade": _l6, "cover": _l5, "content": _l4, "pin": _l0, "clip": _l2}
+	_l3.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
+		_update_fold(_l7)
 		_settle_frames = maxi(_settle_frames, 1))
-	_l2.resized.connect(func() -> void:
+	_l3.resized.connect(func() -> void:
 		if _l0:
-			_l3.custom_minimum_size.y = _l2.size.y
+			_l4.custom_minimum_size.y = _l1.size.y
 		_settle_frames = maxi(_settle_frames, 2))
-	_folds.append(_l6)
-	return _l6
+	_folds.append(_l7)
+	return _l7
 
 static func fold_atom(v: Node) -> bool:
 	if v is LineEdit or v is BaseButton or v is TextureRect:
@@ -1032,64 +1050,69 @@ func _update_fold(_l0: Dictionary) -> void:
 	var _l4: ColorRect = _l0.cover
 	if not is_instance_valid(_l1) or not _l1.is_inside_tree():
 		return
-	var _l5 := _l1.get_v_scroll_bar()
-	var _l6 := maxf(0.0, _l5.max_value - _l5.page)
-	var _l7 := _l6 > 0.5 and _l1.scroll_vertical < _l6 - 0.5
-	if not _l7 or _l1.size.y < 1.0:
-		_l3.visible = false
-		_l4.visible = false
-		return
-	var _l8 := _unit_rect(_l1)
-	var _l9 := _l8.end.y
-	var _l10 := _l9
-	var _l11 := _l8.position.y
-	var _l12: Array[Rect2] = []
-	var _l13: Array[Rect2] = []
-	var _l14: Array[Rect2] = []
-	for v in (_l0.content as Node).find_children("*", "Control", true, false):
-		if not (v as Control).is_visible_in_tree():
-			continue
-		var _l15 := _unit_rect(v)
-		if fold_atom(v):
-			_l12.append(_l15)
-			if v.has_meta(FIELD_LABEL_META):
-				_l13.append(_l15)
-		elif v.name == PANEL_NAME and _l15.position.y >= _l8.position.y - 0.5:
-			_l14.append(_l15)
-	for _l15 in _l12:
-		if _l15.end.y > _l8.position.y + 0.5 and _l15.position.y < _l9 - 0.5 and _l15.end.y > _l9 + 0.5:
-			_l10 = minf(_l10, _l15.position.y)
-	var _l16 := true
-	while _l16:
-		_l16 = false
-		for _l15 in _l12:
-			if _l15.position.y < _l10 - 0.5 and _l15.end.y > _l10 + 0.5:
-				_l10 = _l15.position.y
-				_l16 = true
-		for _l15 in _l13:
-			if _l15.position.y < _l10 - 0.5 and _l15.end.y <= _l10 + 0.5 and _l10 - _l15.end.y <= S2 + 0.5:
-				_l10 = _l15.position.y
-				_l16 = true
-		for _l15 in _l14:
-			if _l15.position.y < _l10 - 0.5 and _l15.end.y > _l10 + 0.5 and _l10 - _l15.position.y <= S6:
-				_l10 = _l15.position.y
-				_l16 = true
-	for _l15 in _l12:
-		if _l15.end.y <= _l10 + 0.5 and _l15.end.y > _l8.position.y:
-			_l11 = maxf(_l11, _l15.end.y)
-	var _l17 := _unit_rect(_l2).position.y
-	var _l18 := _unit_rect(_l2).size.y
-	var _l19 := clampf(_l10 - _l17, 0.0, _l18)
-	var _l20 := clampf(maxf(_l11, _l10 - S6) - _l17, 0.0, _l19)
-	_l4.visible = true
-	_l4.offset_top = _l19
-	_l4.offset_bottom = 0.0
-	_l4.anchor_top = 0.0
-	_l3.visible = _l19 - _l20 >= 2.0
-	_l3.offset_top = _l20
-	_l3.offset_bottom = _l19
+	_l4.visible = false
+	var _l5 := _l0.content as Control
+	var _l6 := _unit_rect(_l2)
+	var _l7 := _l6.size.y
+	var _l8 := _unit_rect(_l5)
+	var _l9 := _l7 >= 1.0 and _l8.end.y > _l6.end.y + 0.5
+	var _l10 := _l6.end.y
+	var _l11 := _l6.position.y
+	if _l9:
+		var _l12 := _l6.end.y
+		var _l13: Array[Rect2] = []
+		var _l14: Array[Rect2] = []
+		var _l15: Array[Rect2] = []
+		for v in _l5.find_children("*", "Control", true, false):
+			if not (v as Control).is_visible_in_tree():
+				continue
+			var _l16 := _unit_rect(v)
+			if fold_atom(v):
+				_l13.append(_l16)
+				if v.has_meta(FIELD_LABEL_META):
+					_l14.append(_l16)
+			elif _fold_box(v) and _l16.position.y > _l6.position.y + 0.5:
+				_l15.append(_l16)
+		for _l16 in _l13:
+			if _l16.end.y > _l6.position.y + 0.5 and _l16.position.y < _l12 - 0.5 and _l16.end.y > _l12 + 0.5:
+				_l10 = minf(_l10, _l16.position.y)
+		for _l16 in _l15:
+			if _l16.position.y < _l12 - 0.5 and _l16.end.y > _l12 + 0.5:
+				_l10 = minf(_l10, _l16.position.y)
+		var _l17 := true
+		while _l17:
+			_l17 = false
+			for _l16 in _l13:
+				if _l16.position.y < _l10 - 0.5 and _l16.end.y > _l10 + 0.5:
+					_l10 = _l16.position.y
+					_l17 = true
+			for _l16 in _l14:
+				if _l16.position.y < _l10 - 0.5 and _l16.end.y <= _l10 + 0.5 and _l10 - _l16.end.y <= S2 + 0.5:
+					_l10 = _l16.position.y
+					_l17 = true
+			for _l16 in _l15:
+				if _l16.position.y < _l10 - 0.5 and _l16.end.y > _l10 + 0.5:
+					_l10 = _l16.position.y
+					_l17 = true
+		for _l16 in _l13:
+			if _l16.end.y <= _l10 + 0.5 and _l16.end.y > _l6.position.y:
+				_l11 = maxf(_l11, _l16.end.y)
+	var _l18 := clampf(_l10 - _l6.position.y, 0.0, _l7)
+	var _l19 := -(_l7 - _l18) if _l9 else 0.0
+	var _l20: Control = _l0.clip
+	if absf(_l20.offset_bottom - _l19) >= 0.5:
+		_l20.offset_bottom = _l19
+		_l1.offset_bottom = -_l19
+	var _l21 := clampf(maxf(_l11, _l10 - S6) - _l6.position.y, 0.0, _l18)
+	_l3.visible = _l9 and _l18 - _l21 >= 2.0
+	_l3.offset_top = _l21
+	_l3.offset_bottom = _l18
 	_l3.anchor_top = 0.0
 	_l3.anchor_bottom = 0.0
+
+static func _fold_box(v: Node) -> bool:
+	return v.name == PANEL_NAME or (v is PanelContainer and (v as Control).has_theme_stylebox_override("panel") \
+		and not _has_ancestor_of(v, "BaseButton"))
 
 var _fade_tex: ImageTexture
 func _fade_texture() -> ImageTexture:
@@ -1130,10 +1153,13 @@ func _settle() -> void:
 							(_l8 as Control).visible = false
 							_made_way.append(_l8)
 							_settle_frames = maxi(_settle_frames, 2)
+		if _l6 != null and _portrait_scroll.is_ancestor_of(_l6) and _l1 > _l5 + 0.5:
+			_give_way(_l0, _l5)
 		if absf(_l5 - _l3) > 0.5:
 			_portrait_scroll.custom_minimum_size.y = _l5
 			_settle_frames = maxi(_settle_frames, 2)
 	_trim_to_fold()
+	_title_gives()
 	for _l9 in _folds:
 		_update_fold(_l9)
 	_size_kb_scroll()
@@ -1352,6 +1378,8 @@ func _keep_field_in_view() -> void:
 
 func _pad_aside(_l0: Control, _l1: String) -> Dictionary:
 	var _l2 := TygaZenWizardController.Step
+	_pin_legal()
+	_pills_side_by_side()
 	if not _land or _closed or _cols == null or not is_instance_valid(_cols) or not _cols.is_ancestor_of(_l0) \
 			or ctl.step == _l2.REVEAL or _kb_inset > 0.0 or _grid_step():
 		return {}
@@ -1426,31 +1454,44 @@ func _pad_aside(_l0: Control, _l1: String) -> Dictionary:
 		_layout_pills(_l22, _l23, false, _l24)
 	elif _pills != null and is_instance_valid(_pills) and _pill_row and _l3.is_ancestor_of(_pills) and _l24 != _pill_host_w:
 		_layout_pills(_l22, _l23, true, _l24)
-	var _l26: Array = []
-	for _l27 in _l3.find_children("*", "Label", true, false):
-		var _l28 := _l27 as Label
-		if _l28.is_visible_in_tree() and _l28.autowrap_mode == TextServer.AUTOWRAP_OFF and _l28.get_combined_minimum_size().x > _l13 \
-				and not _has_ancestor_of(_l28, "BaseButton"):
-			_l26.append([_l28, _l28.custom_minimum_size.x])
-			_l28.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			if _l28.get_parent() is HFlowContainer:
-				_l28.custom_minimum_size.x = _l13
+	if _compact:
+		for _l5 in _below_actions:
+			if is_instance_valid(_l5) and _l5.has_meta(KB_ASIDE_META) and (_l5 as Control).visible:
+				(_l5 as Control).visible = false
+				_made_way.append(_l5)
+		var _l26 := _l3.find_child("tz-title-line", true, false) as HFlowContainer
+		if _l26 != null and _l26.get_child_count() == 2:
+			var _l27 := _l26.get_child(0) as Control
+			var _l28 := _l26.get_child(1) as Control
+			if _l28.visible and _l27.get_combined_minimum_size().x + float(_l26.get_theme_constant("h_separation")) \
+					+ _l28.get_combined_minimum_size().x > _l13 + 0.5:
+				_l28.visible = false
+				_made_way.append(_l28)
 	var _l29: Array = []
+	for _l30 in _l3.find_children("*", "Label", true, false):
+		var _l31 := _l30 as Label
+		if _l31.is_visible_in_tree() and _l31.autowrap_mode == TextServer.AUTOWRAP_OFF and _l31.get_combined_minimum_size().x > _l13 \
+				and not _has_ancestor_of(_l31, "BaseButton"):
+			_l29.append([_l31, _l31.custom_minimum_size.x])
+			_l31.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if _l31.get_parent() is HFlowContainer:
+				_l31.custom_minimum_size.x = _l13
+	var _l32: Array = []
 	if _compact or not _l9:
-		for _l30 in _l3.find_children("*", "TygaZenFlexBox", true, false):
-			var _l31 := _l30 as TygaZenFlexBox
-			if _l31.row and _l31.has_meta(STACK_META) and _l31.size.x > _l13 + 0.5:
-				_l29.append(_stack_row(_l31, null))
+		for _l33 in _l3.find_children("*", "TygaZenFlexBox", true, false):
+			var _l34 := _l33 as TygaZenFlexBox
+			if _l34.row and _l34.has_meta(STACK_META) and _l34.get_combined_minimum_size().x + STACK_ROOM > _l13 + 0.5:
+				_l32.append(_stack_row(_l34, null))
 	_relay(_cols)
 	_settle_frames = maxi(_settle_frames, 4)
-	var _l32 := func() -> void:
-		for _l33 in _l26:
-			if is_instance_valid(_l33[0]):
-				(_l33[0] as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
-				(_l33[0] as Label).custom_minimum_size.x = _l33[1]
-		for _l34 in _l29:
-			if is_instance_valid(_l34[0]):
-				_stack_row(_l34[0], _l34)
+	var _l35 := func() -> void:
+		for _l36 in _l29:
+			if is_instance_valid(_l36[0]):
+				(_l36[0] as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+				(_l36[0] as Label).custom_minimum_size.x = _l36[1]
+		for _l37 in _l32:
+			if is_instance_valid(_l37[0]):
+				_stack_row(_l37[0], _l37)
 		if is_instance_valid(_l18):
 			if _l18.get_parent() != null:
 				_l18.get_parent().remove_child(_l18)
@@ -1468,7 +1509,162 @@ func _pad_aside(_l0: Control, _l1: String) -> Dictionary:
 			_layout_pills(_l22, _l23, _pill_row, _pill_host_w)
 			_relay(_pills)
 		_settle_frames = maxi(_settle_frames, 4)
-	return {"slot": _l18, "width": _l10, "undo": _l32, "wide": _compact}
+	return {"slot": _l18, "width": _l10, "undo": _l35, "wide": _compact}
+
+func _fields_span(_l0: Node) -> float:
+	var _l1 := INF
+	var _l2 := -INF
+	for _l3 in _l0.find_children("*", "LineEdit", true, false):
+		var _l4 := _l3 as Control
+		if not _l4.is_visible_in_tree():
+			continue
+		var _l5 := _unit_rect(_l4)
+		var t := _l5.position.y
+		var _l6 := _l4.get_parent()
+		if _l6 is Container and _l4.get_index() > 0 and _l6.get_child(_l4.get_index() - 1) is Label:
+			t = _unit_rect(_l6.get_child(_l4.get_index() - 1) as Control).position.y
+		elif _l6 != null and _l6.get_parent() is Container and _l6.get_index() > 0 \
+				and _l6.get_parent().get_child(_l6.get_index() - 1) is Label:
+			t = _unit_rect(_l6.get_parent().get_child(_l6.get_index() - 1) as Control).position.y
+		_l1 = minf(_l1, t)
+		_l2 = maxf(_l2, _l5.end.y)
+	return _l2 - _l1 if _l2 > _l1 else 0.0
+
+func _gives(_l0: Control, _l1: int) -> Control:
+	_l0.set_meta(GIVE_META, _l1)
+	return _l0
+
+func _give_way(_l0: Node, _l1 := -1.0) -> bool:
+	var _l2: Control = null
+	var _l3 := 1 << 20
+	for _l4 in _l0.find_children("*", "Control", true, false):
+		var _l5 := _l4 as Control
+		if _l5.has_meta(GIVE_META) and _l5.is_visible_in_tree() and int(_l5.get_meta(GIVE_META)) < _l3:
+			_l2 = _l5
+			_l3 = int(_l5.get_meta(GIVE_META))
+	if (_l2 == null or _l3 >= GIVE_HELPER) and _card_col != null and is_instance_valid(_card_col) \
+			and _card_col.get_child_count() > 0:
+		var _l6 := _card_col.get_child(0) as Control
+		if _l6 is Label and _l6.visible and not _l6.is_ancestor_of(_l0) and _l1 >= 0.0 \
+				and (_l2 != null or _fields_span(_l0) > _l1 + 0.5):
+			_l2 = _l6
+	if _l2 == null:
+		return false
+	_l2.visible = false
+	_made_way.append(_l2)
+	_settle_frames = maxi(_settle_frames, 3)
+	if nav != null:
+		nav.reveal_pad_again()
+	return true
+
+func _title_gives() -> void:
+	if not _compact or not _pad_open or nav == null or _cols == null or not is_instance_valid(_cols) \
+			or _cols.find_child(PAD_ASIDE_NAME, false, false) == null:
+		return
+	var _l0 := nav.pad_keyboard_field()
+	if _l0 == null or not is_instance_valid(_l0):
+		return
+	for _l1 in _folds:
+		var _l2 := _l1.content as Control
+		var _l3 := _l1.wrap as Control
+		if not _l2.is_ancestor_of(_l0) or _l3.get_parent() == null:
+			continue
+		var _l4: Control = _l0.get_parent() as Control if _l0.has_meta(TygaZenNav.RING_PARENT_META) else _l0
+		var _l5 := _l4.size.y + 2.0 * (TygaZenNav.RING_GAP + TygaZenNav.RING_WIDTH + 1.0)
+		var _l6 := _l4.get_parent()
+		if _l6 is Container and _l4.get_index() > 0:
+			var _l7 := _l6.get_child(_l4.get_index() - 1) as Control
+			if _l7 is Label and _l7.visible:
+				_l5 += _l7.size.y + 4.0
+		var _l8 := _unit_rect(_l4)
+		var _l9 := _l8.position.y
+		if _l6 is Container and _l4.get_index() > 0 and _l6.get_child(_l4.get_index() - 1) is Label:
+			_l9 = _unit_rect(_l6.get_child(_l4.get_index() - 1) as Control).position.y
+		elif _l6 != null and _l6.get_parent() is Container and _l6.get_index() > 0 \
+				and _l6.get_parent().get_child(_l6.get_index() - 1) is Label:
+			_l9 = _unit_rect(_l6.get_parent().get_child(_l6.get_index() - 1) as Control).position.y
+		for _l10 in _l2.find_children("*", "Label", true, false):
+			var _l11 := _l10 as Control
+			if _l11.is_visible_in_tree() and int(_l11.get_meta(GIVE_META, 0)) == GIVE_HELPER:
+				var _l12 := _unit_rect(_l11)
+				if _l12.position.y >= _l8.end.y - 0.5:
+					_l5 = maxf(_l5, _l12.end.y - _l9 + TygaZenNav.RING_GAP + TygaZenNav.RING_WIDTH + 1.0)
+		if _l3.size.y + 0.5 >= _l5:
+			return
+		var _l13 := (_l3.get_parent() as Control).get_child(0) as Control
+		if _l13 != null and _l13 != _l3 and _l13.visible and not _l13.is_ancestor_of(_l0):
+			_l13.visible = false
+			_made_way.append(_l13)
+			_settle_frames = maxi(_settle_frames, 3)
+		return
+
+func _pills_side_by_side() -> void:
+	if _land or _tier != TT.PHONE or _pill_row or _pills == null or not is_instance_valid(_pills) or _pill_pair.size() < 2:
+		return
+	var _l0: TygaZenCandyButton = _pill_pair[0]
+	var _l1: TygaZenCandyButton = _pill_pair[1]
+	if _l0 == null or _l1 == null or not is_instance_valid(_l0) or not is_instance_valid(_l1) or _pills.row:
+		return
+	if _l0.floor_need() + _l1.floor_need() + S2 > _pill_host_w:
+		return
+	_layout_pills(_l0, _l1, true, _pill_host_w)
+	_relay(_pills)
+	_settle_frames = maxi(_settle_frames, 4)
+	var _l2 := _legal_undo
+	_legal_undo = func() -> void:
+		if _l2.is_valid():
+			_l2.call()
+		if is_instance_valid(_pills) and is_instance_valid(_l0) and is_instance_valid(_l1):
+			_layout_pills(_l0, _l1, false, _pill_host_w)
+			_relay(_pills)
+		_settle_frames = maxi(_settle_frames, 4)
+
+func _pin_legal() -> void:
+	if _legal_undo.is_valid() or _pills == null or not is_instance_valid(_pills) or _pills.get_parent() == null:
+		return
+	var _l0: TygaZenCandyButton = _pill_pair[1] if _pill_pair.size() > 1 else null
+	if _l0 == null or not is_instance_valid(_l0) or not _l0.visible:
+		return
+	var _l1: Label = null
+	for _l2 in _card.find_children("*", "Label", true, false):
+		if _l2.has_meta(LEGAL_META):
+			_l1 = _l2
+			break
+	if _l1 == null or not _l1.visible:
+		return
+	var _l3 := _pills.get_parent() as Control
+	if _l1.get_parent() == _l3:
+		return
+	var _l4 := _compact and _left != null and is_instance_valid(_left) and _left.is_ancestor_of(_l1)
+	var _l5 := not _l4 and _l1.is_visible_in_tree() and _scroll_ancestor(_l1) == null \
+		and _scroll_ancestor(_pills) == null
+	if _l5:
+		return
+	var _l6 := _l1.get_parent()
+	var _l7 := _l1.get_index()
+	var _l8: Vector4 = _l1.get_meta("fx_m", Vector4.ZERO)
+	var _l9 := _l1.horizontal_alignment
+	_l6.remove_child(_l1)
+	_l3.add_child(_l1)
+	_l3.move_child(_l1, _pills.get_index())
+	FX.margins(_l1, 0, 0, 0, 0)
+	_relay(_l1)
+	_relay(_l6 as Control)
+	_settle_frames = maxi(_settle_frames, 4)
+	_legal_undo = func() -> void:
+		if not is_instance_valid(_l1):
+			return
+		if _l1.get_parent() != null:
+			_l1.get_parent().remove_child(_l1)
+		if is_instance_valid(_l6):
+			_l6.add_child(_l1)
+			_l6.move_child(_l1, mini(_l7, _l6.get_child_count() - 1))
+			FX.margins(_l1, _l8.x, _l8.y, _l8.z, _l8.w)
+			_l1.horizontal_alignment = _l9
+			_relay(_l1)
+		else:
+			_l1.queue_free()
+		_settle_frames = maxi(_settle_frames, 4)
 
 func _stack_row(_l0: TygaZenFlexBox, _l1: Variant) -> Array:
 	if _l1 == null:
@@ -1633,7 +1829,7 @@ func _build_handle(_l0: Array) -> void:
 		_filter_countries()
 	else:
 		_board_around = _ask_board()
-		_right.add_child(_label("You're on the board. Keep it?"))
+		_right.add_child(_gives(_label("You're on the board. Keep it?"), GIVE_DECORATION))
 		var _l2 := _panel()
 		_board_host = FX.make(false, BOARD_NAME)
 		_l2.add_child(_board_host)
@@ -1643,7 +1839,7 @@ func _build_handle(_l0: Array) -> void:
 		_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		FX.margin_top(_l3, S3)
 		_l2.add_child(_l3)
-		_right.add_child(_boxed(_l2))
+		_right.add_child(_gives(_boxed(_l2), GIVE_DECORATION))
 	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("That's me", handle_next, true)
 	_l0[1].name = "ThatsMe"
@@ -2222,9 +2418,9 @@ func _shown_handle() -> String:
 func _build_claim(_l0: Array) -> void:
 	_left.add_child(_preview(_preview_h(CLAIM_PREVIEW_SHARE, 96.0)))
 	if not _compact:
-		_left.add_child(_handle_line())
+		_left.add_child(_gives(_handle_line(), GIVE_DECORATION))
 	if not _land:
-		_left.add_child(_hint("Keep this player in " + theme.every_game + "."))
+		_left.add_child(_gives(_hint("Keep this player in " + theme.every_game + "."), GIVE_PARAGRAPH))
 	var _l1 := _field(ctl.email, 0)
 	_l1.name = "EmailField"
 	TygaZenNav.mark_first(_l1)
@@ -2266,12 +2462,13 @@ func _build_claim(_l0: Array) -> void:
 		_right.add_child(_l1)
 		_right.add_child(_label("Date of birth"))
 		_right.add_child(_l2)
-	var _l11 := _hint("You must be 18 or over. We won't show it.")
+	var _l11 := _gives(_hint("You must be 18 or over. We won't show it."), GIVE_HELPER)
 	_l11.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_right.add_child(_l11)
 	var _l12 := _panel()
 	_l12.name = "Perks"
 	FX.margin_top(_boxed(_l12), S3)
+	_gives(_boxed(_l12), GIVE_DECORATION)
 	var _l13 := _label("Your email makes you a " + theme.brand)
 	FX.margin_top(_l13, 0)
 	_l12.add_child(_l13)
@@ -2294,6 +2491,7 @@ func _build_claim(_l0: Array) -> void:
 	if not _compact:
 		_add_check(_right, _right_w())
 	var _l19 := _hint("No password. Ever. We email you a link that keeps this player. By tapping Send, you agree to the Terms and Privacy Policy.")
+	_l19.set_meta(LEGAL_META, true)
 	_l19.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	FX.margin_top(_l19, S3)
 	if _compact:
@@ -2310,7 +2508,8 @@ func _build_login(_l0: Array) -> void:
 	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l1.set_meta(PLAYER_META, true)
 	_left.add_child(_l1)
-	var _l2 := _hint("Sign in with your email or your handle. Your player, handle and clan come back with you, in this game and every other.")
+	var _l2 := _gives(_hint("Sign in with your email or your handle. Your player, handle and clan come back with you, in this game and every other."),
+		GIVE_PARAGRAPH)
 	FX.margin_top(_l2, S2)
 	if not _compact:
 		_l2.set_meta(PLAYER_META, true)
@@ -2333,6 +2532,7 @@ func _build_login(_l0: Array) -> void:
 	keyboard.field(_l5, send_login_link)
 	_left.add_child(_l5)
 	var _l6 := _hint("No password. We email you a link that signs you in.")
+	_l6.set_meta(LEGAL_META, true)
 	_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	if _compact:
 		_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2428,7 +2628,7 @@ func _build_inbox_code(_l0: Array) -> void:
 	_l4.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	FX.margin_top(_l4, S1 if _compact else S3)
 	_left.add_child(_l4)
-	_left.add_child(_hint("Open the link on any device, or type the code here."))
+	_left.add_child(_gives(_hint("Open the link on any device, or type the code here."), GIVE_PARAGRAPH))
 	_left.add_child(_label("Code", true))
 	_left.add_child(_code_row())
 	_code_line = _text("", TR.BODY, theme.muted)

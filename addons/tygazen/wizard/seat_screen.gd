@@ -22,6 +22,8 @@ const PAGE_IMAGE_NAME := "tz-seat-page-image"
 const SCRIM_NAME := "tz-seat-scrim"
 const SCROLL_NAME := "tz-seat-scroll"
 const COL_SCROLL_NAME := "tz-seat-col-scroll"
+const COLS_NAME := "tz-seat-cols"
+const PAD_ASIDE_NAME := "tz-seat-pad-aside"
 const ACTS_NAME := "tz-seat-acts"
 const CHECK_NAME := "tz-seat-check"
 const BAD_NAME := "tz-seat-error"
@@ -64,6 +66,7 @@ var _shadow: Panel
 var _tier: int = TT.DESKTOP
 var _land := false
 var _col_w := 0.0
+var _aside_w := 0.0
 var _win := Vector2.ZERO
 var _last_vp := Vector2.ZERO
 var _last_safe := Rect2()
@@ -173,7 +176,7 @@ func _ready() -> void:
 		create_tween().tween_property(_root, "modulate:a", 1.0, 0.2)
 	_relayout()
 	var _l2 := {"theme": theme, "surfaces": [theme.panel], "on_number": _answer_by_number, "on_enter": _on_enter,
-		"step_key": func() -> Variant: return flow.screen, "pad_key_h": _pad_key_h}
+		"step_key": func() -> Variant: return flow.screen, "pad_key_h": _pad_key_h, "pad_aside": _pad_aside}
 	nav = TygaZenNav.attach(self, primary, back, device, _l2)
 
 func _exit_tree() -> void:
@@ -202,7 +205,7 @@ func _relayout() -> void:
 	_pad.add_theme_constant_override("margin_bottom", roundi(_l3))
 	var _l4 := _scroll.size.x - 2.0 * S4
 	_col_w = minf(TygaZenPage.column_width(_win.x, _win.y), floorf(_l4))
-	_card.custom_minimum_size.x = _col_w
+	_card.custom_minimum_size.x = _col_w if _aside_w <= 0.0 else minf(_aside_w, floorf(_l4))
 	var _l5 := _flat(theme.panel, theme.panel_radius)
 	_l5.set_border_width_all(roundi(theme.panel_stroke_width))
 	_l5.border_color = theme.panel_stroke
@@ -255,6 +258,56 @@ func _pad_key_h(_l0: String, _l1: float) -> float:
 	if _col.get_combined_minimum_size().y + 8.0 + float(_l3.height) > _col_room(true) + 0.5:
 		return TygaZenNav.MIN_HIT
 	return 0.0
+
+func _pad_aside(_l0: Control, _l1: String) -> Dictionary:
+	if not _land or _closed or _col_scroll == null or not _col_scroll.is_ancestor_of(_l0) or _card == null:
+		return {}
+	var _l2 := get_viewport().get_visible_rect().size
+	var _l3 := TygaZenDevice.viewport_pt(_l2).y < 480.0
+	var _l4 := floorf(_scroll.size.x - 2.0 * S4)
+	var _l5 := _l4 - 2.0 * _card_pad_h()
+	var _l6 := ceilf(TygaZenNav.pad_need_wide()) if _l1 != "numeric" \
+		else float(TygaZenNav.pad_measures(_l1, inner_width(), TygaZenNav.MIN_HIT, _l3).width)
+	var _l7 := S3
+	var _l8 := floorf(_l5 - _l6 - _l7)
+	if _l8 < 160.0:
+		return {}
+	var _l9 := FX.make(true, COLS_NAME)
+	_l9.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l9.align_items = FX.Align.CENTER
+	var _l10 := _col_scroll.get_index()
+	_card.remove_child(_col_scroll)
+	_l9.add_child(_col_scroll)
+	FX.fixed(_col_scroll, _l8)
+	var _l11 := FX.make(false, PAD_ASIDE_NAME)
+	_l11.justify = FX.Justify.CENTER
+	FX.fixed(_l11, _l6)
+	FX.margins(_l11, 0, 0, _l7, 0)
+	TygaZenNav.mark_pad_column(_l11)
+	_l9.add_child(_l11)
+	_card.add_child(_l9)
+	_card.move_child(_l9, _l10)
+	_aside_w = _l4
+	_card.custom_minimum_size.x = _l4
+	_fit_column()
+	var _l12 := func() -> void:
+		_aside_w = 0.0
+		if not is_instance_valid(_l9):
+			return
+		if is_instance_valid(_col_scroll) and _col_scroll.get_parent() == _l9:
+			_l9.remove_child(_col_scroll)
+			if _col_scroll.has_meta("fx_fixed"):
+				_col_scroll.remove_meta("fx_fixed")
+			if is_instance_valid(_card):
+				_card.add_child(_col_scroll)
+				_card.move_child(_col_scroll, mini(_l9.get_index(), _card.get_child_count() - 1))
+		if _l9.get_parent() != null:
+			_l9.get_parent().remove_child(_l9)
+		_l9.queue_free()
+		if is_instance_valid(_card):
+			_card.custom_minimum_size.x = _col_w
+		_fit_column()
+	return {"slot": _l11, "width": _l6, "undo": _l12, "wide": _l1 != "numeric"}
 
 func _fit_column() -> void:
 	if _col == null or _col_scroll == null:

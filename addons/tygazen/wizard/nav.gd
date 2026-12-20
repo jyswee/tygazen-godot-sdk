@@ -944,8 +944,15 @@ func _place_ring() -> void:
 	_l6.set_corner_radius_all(roundi(_l1 + _l5) if _l1 > 0.0 else 0)
 	_l6.border_color = ring_color_now
 	_ring_on_top()
-	ring.position = _l0.position - Vector2(_l5, _l5)
-	ring.size = _l0.size + Vector2(_l5, _l5) * 2.0
+	var _l7 := Rect2(_l0.position - Vector2(_l5, _l5), _l0.size + Vector2(_l5, _l5) * 2.0)
+	if a is Control and (a as Control).has_meta(&"tz_nav_key") and _pad_kb != null and is_instance_valid(_pad_kb) \
+			and _pad_kb.is_ancestor_of(a):
+		var _l8 := _rect(_pad_kb).grow(-2.0 * _l2)
+		var _l9 := _l7.intersection(_l8)
+		if _l9.has_area():
+			_l7 = _l9
+	ring.position = _l7.position
+	ring.size = _l7.size
 	ring.visible = true
 
 static func _radius(_l0: Control) -> float:
@@ -1333,7 +1340,10 @@ func _veil_cut() -> void:
 								or _l7.is_ancestor_of(_pad_kb) or (_pad_field != null and (_l7 == _pad_field or _l7.is_ancestor_of(_pad_field))):
 							continue
 						var _l8 := _rect(_l7)
-						if _l8.position.y < _l6.position.y - 0.5 and _l8.end.y > _l6.position.y + 0.5 and _l8.size.y < _l6.size.y * 0.5:
+						if _l8.size.y > _l6.size.y - 1.0 or _in_button(_l7, _l5):
+							continue
+						if (_l8.position.y < _l6.position.y - 0.5 and _l8.end.y > _l6.position.y + 0.5) \
+								or (_l8.position.y < _l6.end.y - 0.5 and _l8.end.y > _l6.end.y + 0.5):
 							_l0[_l7] = true
 				_l4 = _l4.get_parent()
 	for _l3 in _pad_veiled.keys():
@@ -1345,6 +1355,14 @@ func _veil_cut() -> void:
 			_pad_veiled[_l3] = [(_l3 as Control).modulate.a, (_l3 as Control).mouse_filter]
 			(_l3 as Control).modulate.a = 0.0
 			(_l3 as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+static func _in_button(_l0: Node, _l1: Node) -> bool:
+	var _l2 := _l0.get_parent()
+	while _l2 != null and _l2 != _l1:
+		if _l2 is BaseButton or _l2 is LineEdit:
+			return true
+		_l2 = _l2.get_parent()
+	return false
 
 func _unveil(_l0: Variant) -> void:
 	if is_instance_valid(_l0) and _pad_veiled.has(_l0):
@@ -1489,6 +1507,10 @@ func close_pad_keyboard() -> void:
 
 func pad_keyboard() -> Control:
 	return _pad_kb if _pad_kb != null and is_instance_valid(_pad_kb) else null
+
+func reveal_pad_again() -> void:
+	if _pad_kb != null and is_instance_valid(_pad_kb):
+		_pad_reveal = maxi(_pad_reveal, 6)
 
 func pad_keyboard_field() -> Control:
 	return _pad_field if pad_keyboard() != null and _pad_field != null and is_instance_valid(_pad_field) else null

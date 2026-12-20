@@ -179,6 +179,11 @@ func label_width() -> float:
 func measured_need() -> float:
 	return ceilf(label_width()) + 2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off
 
+func floor_need() -> float:
+	var _l0 := _label.label_settings
+	var _l1 := _l0.font.get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, mini(_min_font, _l0.font_size)).x
+	return ceilf(_l1) + 2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off
+
 func _fit_label() -> void:
 	var _l0 := _label.size.x
 	if size.x > 0.0:
