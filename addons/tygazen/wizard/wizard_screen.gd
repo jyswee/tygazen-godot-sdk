@@ -69,9 +69,11 @@ const CAPTION_META := "tz_flag_caption"
 const PLAYER_META := "tz_player"
 const STACK_ROOM := 96.0
 const GIVE_META := "tz_gives"
-const GIVE_DECORATION := 1
-const GIVE_PARAGRAPH := 2
-const GIVE_HELPER := 3
+const GIVE_PERKS := 1
+const GIVE_BOARD := 2
+const GIVE_HANDLE := 3
+const GIVE_PARAGRAPH := 4
+const GIVE_HELPER := 5
 const LEGAL_META := "tz_legal"
 const LINK_META := "tz_link"
 const LOGIN_ID_LABEL := "Email or handle"
@@ -125,6 +127,7 @@ var _check_loading := false
 var _poll_running := false
 var _poll_until := 0
 var _ticking := false
+var _rebuild_on_enter := false
 var _closed := false
 var _sfx: AudioStreamPlayer
 var _handle_field: LineEdit
@@ -278,7 +281,13 @@ func _ready() -> void:
 			_made_way.clear()
 		_settle_frames = maxi(_settle_frames, 4))
 
+func _enter_tree() -> void:
+	if _rebuild_on_enter and _frame != null and not _closed:
+		_rebuild_on_enter = false
+		_rebuild.call_deferred()
+
 func _exit_tree() -> void:
+	_rebuild_on_enter = _frame != null
 	keyboard.dismiss()
 	if _body_preview != null and is_instance_valid(_body_preview) and _body_preview.morph != null:
 		_body_preview.morph.set_process(false)
@@ -596,6 +605,9 @@ func refresh() -> void:
 
 func _rebuild() -> void:
 	if _closed or _frame == null:
+		return
+	if not is_inside_tree():
+		_rebuild_on_enter = true
 		return
 	if not _down.is_empty():
 		_rebuild_held = true
@@ -1647,7 +1659,7 @@ func _pin_legal() -> void:
 	_l6.remove_child(_l1)
 	_l3.add_child(_l1)
 	_l3.move_child(_l1, _pills.get_index())
-	FX.margins(_l1, 0, 0, 0, 0)
+	FX.margins(_l1, S2, 0, 0, 0)
 	_relay(_l1)
 	_relay(_l6 as Control)
 	_settle_frames = maxi(_settle_frames, 4)
@@ -1829,7 +1841,7 @@ func _build_handle(_l0: Array) -> void:
 		_filter_countries()
 	else:
 		_board_around = _ask_board()
-		_right.add_child(_gives(_label("You're on the board. Keep it?"), GIVE_DECORATION))
+		_right.add_child(_gives(_label("You're on the board. Keep it?"), GIVE_BOARD))
 		var _l2 := _panel()
 		_board_host = FX.make(false, BOARD_NAME)
 		_l2.add_child(_board_host)
@@ -1839,7 +1851,7 @@ func _build_handle(_l0: Array) -> void:
 		_l3.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		FX.margin_top(_l3, S3)
 		_l2.add_child(_l3)
-		_right.add_child(_gives(_boxed(_l2), GIVE_DECORATION))
+		_right.add_child(_gives(_boxed(_l2), GIVE_BOARD))
 	_l0[0] = _button("Back", on_screen_back, false)
 	_l0[1] = _button("That's me", handle_next, true)
 	_l0[1].name = "ThatsMe"
@@ -2418,7 +2430,7 @@ func _shown_handle() -> String:
 func _build_claim(_l0: Array) -> void:
 	_left.add_child(_preview(_preview_h(CLAIM_PREVIEW_SHARE, 96.0)))
 	if not _compact:
-		_left.add_child(_gives(_handle_line(), GIVE_DECORATION))
+		_left.add_child(_gives(_handle_line(), GIVE_HANDLE))
 	if not _land:
 		_left.add_child(_gives(_hint("Keep this player in " + theme.every_game + "."), GIVE_PARAGRAPH))
 	var _l1 := _field(ctl.email, 0)
@@ -2450,9 +2462,10 @@ func _build_claim(_l0: Array) -> void:
 		for _l8 in _l2.get_children():
 			for _l9 in ["normal", "focus", "read_only"]:
 				var _l10 := (_l8 as LineEdit).get_theme_stylebox(_l9).duplicate() as StyleBoxFlat
-				_l10.content_margin_left = S2
-				_l10.content_margin_right = S2
+				_l10.content_margin_left = S1
+				_l10.content_margin_right = S1
 				(_l8 as LineEdit).add_theme_stylebox_override(_l9, _l10)
+			(_l8 as LineEdit).custom_minimum_size.x = maxf(MIN_HIT, _small_min_w(_l8 as LineEdit, str(_l8.get_meta("tz_placeholder"))))
 		_l3.add_child(_l4)
 		_l3.add_child(_l5)
 		_right.add_child(_l3)
@@ -2468,7 +2481,7 @@ func _build_claim(_l0: Array) -> void:
 	var _l12 := _panel()
 	_l12.name = "Perks"
 	FX.margin_top(_boxed(_l12), S3)
-	_gives(_boxed(_l12), GIVE_DECORATION)
+	_gives(_boxed(_l12), GIVE_PERKS)
 	var _l13 := _label("Your email makes you a " + theme.brand)
 	FX.margin_top(_l13, 0)
 	_l12.add_child(_l13)
@@ -3024,16 +3037,16 @@ func _build_done(_l0: Array) -> void:
 
 func _tick() -> void:
 	_ticking = true
-	while not _closed and ctl.step == TygaZenWizardController.Step.INBOX and (not ctl.can_resend() or ctl.code_wait_seconds() > 0):
+	while not _closed and is_inside_tree() and ctl.step == TygaZenWizardController.Step.INBOX and (not ctl.can_resend() or ctl.code_wait_seconds() > 0):
 		await get_tree().create_timer(1.0).timeout
-		if _closed or ctl.step != TygaZenWizardController.Step.INBOX:
+		if _closed or not is_inside_tree() or ctl.step != TygaZenWizardController.Step.INBOX:
 			break
 		if code_field() != null and _code_field.is_inside_tree():
 			_code_state()
 		elif not ctl.can_resend():
 			_rebuild()
 	_ticking = false
-	if not _closed and ctl.step == TygaZenWizardController.Step.INBOX and code_field() != null:
+	if not _closed and is_inside_tree() and ctl.step == TygaZenWizardController.Step.INBOX and code_field() != null:
 		_code_state()
 
 func _save_edit() -> void:
@@ -3497,9 +3510,9 @@ func _poll_claim() -> void:
 	var _l1: float = config.claim_poll_seconds if config != null else 2.0
 	_poll_until = Time.get_ticks_msec() + TygaZenPendingLink.seconds_left(15 * 60) * 1000
 	var _l2 := false
-	while not _closed and _l0 == _poll_gen and Time.get_ticks_msec() < _poll_until and ctl.step == TygaZenWizardController.Step.INBOX:
+	while not _closed and is_inside_tree() and _l0 == _poll_gen and Time.get_ticks_msec() < _poll_until and ctl.step == TygaZenWizardController.Step.INBOX:
 		await get_tree().create_timer(_l1).timeout
-		if _closed or _l0 != _poll_gen or ctl.step != TygaZenWizardController.Step.INBOX:
+		if _closed or not is_inside_tree() or _l0 != _poll_gen or ctl.step != TygaZenWizardController.Step.INBOX:
 			break
 		var _l3: Dictionary = await client.claim_status(ctl.claim_poll)
 		if _closed or _l0 != _poll_gen or not claimed_by.is_empty():
@@ -4112,15 +4125,26 @@ func _field(_l0: String, _l1: int) -> LineEdit:
 func _small(_l0: String, _l1: String, _l2: Callable, _l3: float, _l4: bool = false) -> LineEdit:
 	var _l5 := _field(_l1, _l0.length())
 	_l5.placeholder_text = w(_l0)
+	_l5.set_meta("tz_placeholder", _l0)
 	_l5.text_changed.connect(_l2)
 	keyboard.field(_l5, _claim_done)
 	_l5.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
 	_l5.set_meta(TygaZenNav.KIND_META, "numeric")
-	_l5.custom_minimum_size.x = MIN_HIT
+	_l5.custom_minimum_size.x = maxf(MIN_HIT, _small_min_w(_l5, _l0))
 	FX.grow(_l5, _l3)
 	if not _l4:
 		FX.margin_right(_l5, S2)
 	return _l5
+
+func _small_min_w(_l0: LineEdit, _l1: String) -> float:
+	var _l2 := _l0.get_theme_font("font")
+	var _l3 := _l0.get_theme_font_size("font_size")
+	var _l4 := 0.0
+	for _l5 in "0123456789":
+		_l4 = maxf(_l4, _l2.get_string_size(_l5, HORIZONTAL_ALIGNMENT_LEFT, -1, _l3).x)
+	var _l6 := maxf(_l2.get_string_size(w(_l1), HORIZONTAL_ALIGNMENT_LEFT, -1, _l3).x, _l4 * _l1.length())
+	var _l7 := _l0.get_theme_stylebox("normal")
+	return ceilf(_l6 + _l7.get_margin(SIDE_LEFT) + _l7.get_margin(SIDE_RIGHT) + 2.0)
 
 static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	var _l2 := StyleBoxFlat.new()

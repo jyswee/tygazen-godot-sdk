@@ -951,9 +951,33 @@ func _place_ring() -> void:
 		var _l9 := _l7.intersection(_l8)
 		if _l9.has_area():
 			_l7 = _l9
+		_l7 = _ring_between_keys(a as Control, _l0, _l7)
 	ring.position = _l7.position
 	ring.size = _l7.size
 	ring.visible = true
+
+func _ring_between_keys(key: Control, _l0: Rect2, _l1: Rect2) -> Rect2:
+	var _l2: Array = _pad_kb.find_children("tz-nav-key-*", "Control", true, false)
+	var _l3 := _pad_kb.find_child("tz-nav-pad-echo-box", true, false)
+	if _l3 != null:
+		_l2.append(_l3)
+	var _l4 := _l1.position
+	var _l5 := _l1.end
+	for _l6 in _l2:
+		if _l6 == key or not (_l6 as Control).is_visible_in_tree():
+			continue
+		var _l7 := _rect(_l6 as Control)
+		if _l7.position.y < _l0.end.y and _l7.end.y > _l0.position.y:
+			if _l7.end.x <= _l0.position.x + 0.5:
+				_l4.x = maxf(_l4.x, (_l7.end.x + _l0.position.x) / 2.0)
+			elif _l7.position.x >= _l0.end.x - 0.5:
+				_l5.x = minf(_l5.x, (_l7.position.x + _l0.end.x) / 2.0)
+		if _l7.position.x < _l0.end.x and _l7.end.x > _l0.position.x:
+			if _l7.end.y <= _l0.position.y + 0.5:
+				_l4.y = maxf(_l4.y, (_l7.end.y + _l0.position.y) / 2.0)
+			elif _l7.position.y >= _l0.end.y - 0.5:
+				_l5.y = minf(_l5.y, (_l7.position.y + _l0.end.y) / 2.0)
+	return Rect2(_l4, _l5 - _l4)
 
 static func _radius(_l0: Control) -> float:
 	var _l1: StyleBox = null
