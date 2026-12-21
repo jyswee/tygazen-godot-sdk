@@ -736,7 +736,7 @@ func _patch() -> void:
 					_who_field.text = flow.who
 					_who_field.caret_column = flow.who.length()
 				_who_field.editable = not flow.busy
-				_who_field.modulate.a = 0.7 if flow.busy else 1.0
+				_alpha(_who_field, 0.7 if flow.busy else 1.0)
 				_field_border(_who_field, theme.field_error if not flow.error.is_empty() else theme.field_stroke)
 			if _who_line != null:
 				_set_line(_who_line, flow.error if not flow.error.is_empty() else F.WHO_HELPER, not flow.error.is_empty())
@@ -767,7 +767,7 @@ func _patch() -> void:
 					_l9.set_border_width_all(3 if _l3 or _l8 else 2)
 					_l9.border_color = theme.field_error if _l3 else (theme.accent if _l8 else theme.field_stroke)
 					_l6.add_theme_stylebox_override("panel", _l9)
-					_l6.modulate.a = 1.0 if _l1 else TygaZenCandyButton.DISABLED_OPACITY
+					_alpha(_l6, 1.0 if _l1 else TygaZenCandyButton.DISABLED_OPACITY)
 				if _code_line != null:
 					_set_line(_code_line, _l0.code_line(), _l3)
 				_set_pill("signIn", F.SIGNING_IN if _l2 else F.SIGN_IN, not _l0.can_submit_code() or _l2)
@@ -776,7 +776,7 @@ func _patch() -> void:
 				var _l10 := flow.can_resend() and not flow.resending
 				_set_link_text(_send_link, _send_again_text())
 				_send_link.disabled = not _l10
-				_send_link.modulate.a = 1.0 if _l10 else TygaZenCandyButton.DISABLED_OPACITY
+				_alpha(_send_link, 1.0 if _l10 else TygaZenCandyButton.DISABLED_OPACITY)
 		F.Screen.GUEST:
 			if _callsign_field != null and is_instance_valid(_callsign_field) and _callsign_field.text != flow.callsign.to_upper():
 				_callsign_field.text = flow.callsign.to_upper()
@@ -825,6 +825,8 @@ func _text(_l0: String, _l1: int, _l2: Color, _l3 := false, _l4 := false, _l5 :=
 	_l8.font = _font(_l10, theme.role_bold(_l1, _l3), 0.0)
 	_l8.line_spacing = TygaZenTheme.line_height(_l1) * _l8.font_size - _l8.font.get_height(_l8.font_size)
 	_l7.label_settings = _l8
+	TygaZenTheme.hold_reference(_l7, _l0, _l1, _tier, _l3, _l4,
+		2.0 * (theme.panel_stroke_width - TygaZenTheme.reference_look().panel_stroke_width))
 	return _l7
 
 func _pill(_l0: String, _l1: String, primary: bool, _l2: Callable) -> TygaZenCandyButton:
@@ -901,6 +903,12 @@ func _size_link(_l0: Button, _l1: Label) -> void:
 	var _l2 := _l1.label_settings
 	var _l3 := _l2.font.get_string_size(_l1.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2.font_size).x
 	_l0.custom_minimum_size = Vector2(maxf(MIN_HIT, ceilf(_l3) + 2.0 * S1), MIN_HIT)
+
+func _alpha(_l0: Control, _l1: float) -> void:
+	if nav != null and is_instance_valid(nav):
+		nav.set_alpha(_l0, _l1)
+	elif _l0 != null and is_instance_valid(_l0):
+		_l0.modulate.a = _l1
 
 func _set_link_text(_l0: Button, _l1: String) -> void:
 	for _l2 in _l0.get_children():

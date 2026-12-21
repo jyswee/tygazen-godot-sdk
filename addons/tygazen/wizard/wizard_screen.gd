@@ -4066,6 +4066,8 @@ func _text(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: bool = tru
 	_l6.font = _font(_l8, theme.role_bold(_l1, _l3), 0.0)
 	_l5.label_settings = _l6
 	_line_height(_l5, _l1)
+	TygaZenTheme.hold_reference(_l5, _l0, _l1, _tier, _l3, _l7,
+		theme.card_chrome_x() - TygaZenTheme.reference_look().card_chrome_x())
 	return _l5
 
 func _line_height(_l0: Label, _l1: int) -> void:

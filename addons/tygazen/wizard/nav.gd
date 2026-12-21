@@ -1322,26 +1322,34 @@ static func _reveal_field(_l0: ScrollContainer, _l1: Control) -> void:
 	var _l5 := Rect2(_l4.origin, _l1.size * _l4.get_scale())
 	var _l6 := _l5.end.y + pad - _l3.end.y
 	var _l7 := _l5.position.y - pad - _l3.position.y
-	if _l5.position.y - pad >= _l3.position.y - 0.5 and _l5.end.y + pad <= _l3.end.y + 0.5:
-		var _l8 := _between_items(_l0, 0.0, _l6, _l7)
-		if absf(_l8) >= 0.5:
-			_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l8 / _l2.y))
+	var _l8 := _l5.position.y - pad
+	var _l9 := false
+	var _l10 := _l1.get_parent()
+	if _l10 is Container and _l1.get_index() > 0:
+		var _l11 := _l10.get_child(_l1.get_index() - 1) as Control
+		if _l11 is Label and _l11.visible:
+			var _l12 := Rect2(_l11.get_global_transform().origin, _l11.size * _l11.get_global_transform().get_scale())
+			if _l5.position.y - _l12.end.y <= 16.0 * _l2.y and _l5.end.y - _l12.position.y <= _l3.size.y:
+				_l8 = _l12.position.y
+				_l9 = true
+	if _l5.position.y - pad >= _l3.position.y - 0.5 and _l5.end.y + pad <= _l3.end.y + 0.5 \
+			or (_l9 and _l5.position.y >= _l3.position.y - 0.5 and _l5.end.y <= _l3.end.y + 0.5):
+		var _l13 := (_l5.end.y - _l3.end.y) if _l9 else _l6
+		var _l14 := 0.0
+		if _l8 < _l3.position.y - 0.5:
+			_l14 = maxf(_l8 - _l3.position.y, _l13)
+		_l14 = _between_items(_l0, _l14, _l13, minf(_l7, maxf(_l14, _l8 - _l3.position.y)))
+		if absf(_l14) >= 0.5:
+			_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l14 / _l2.y))
 		return
 	if _l5.size.y + 2.0 * pad > _l3.size.y:
-		var _l9 := _l5.position.y - pad - _l3.position.y
-		_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l9 / _l2.y))
+		var _l15 := _l5.position.y - pad - _l3.position.y
+		_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l15 / _l2.y))
 		return
-	var _l10 := _l5.position.y - pad
-	var _l11 := _l1.get_parent()
-	if _l11 is Container and _l1.get_index() > 0:
-		var _l12 := _l11.get_child(_l1.get_index() - 1) as Control
-		if _l12 is Label and _l12.visible:
-			var _l13 := Rect2(_l12.get_global_transform().origin, _l12.size * _l12.get_global_transform().get_scale())
-			if _l5.position.y - _l13.end.y <= 16.0 * _l2.y and _l5.end.y + pad - _l13.position.y <= _l3.size.y:
-				_l10 = _l13.position.y
-	var _l14 := _l10 - _l3.position.y
-	_l14 = _between_items(_l0, clampf(_l14, _l6, _l7), _l6, _l7)
-	_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l14 / _l2.y))
+	var _l16 := _l8 - _l3.position.y
+	var _l17 := (_l5.end.y - _l3.end.y) if _l9 else _l6
+	_l16 = _between_items(_l0, clampf(_l16, _l17, _l7), _l17, _l7)
+	_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l16 / _l2.y))
 
 func _veil_cut() -> void:
 	var _l0: Dictionary = {}
@@ -1387,6 +1395,14 @@ static func _in_button(_l0: Node, _l1: Node) -> bool:
 			return true
 		_l2 = _l2.get_parent()
 	return false
+
+func set_alpha(_l0: Control, a: float) -> void:
+	if _l0 == null or not is_instance_valid(_l0):
+		return
+	if _pad_veiled.has(_l0):
+		_pad_veiled[_l0][0] = a
+	else:
+		_l0.modulate.a = a
 
 func _unveil(_l0: Variant) -> void:
 	if is_instance_valid(_l0) and _pad_veiled.has(_l0):

@@ -126,7 +126,10 @@ func claim(_l0: String, _l1: String, _l2: String, _l3: String, _l4: String,
 	_l5 += "\"country\":\"" + _esc(_l1) + "\","
 	_l5 += "\"pixel\":" + ("null" if _l4.is_empty() else _l4) + ","
 	_l5 += "\"spine\":null"
-	_l5 += _extras(return_url, check_token, check_answer) + "}"
+	_l5 += _extras(return_url, check_token, check_answer)
+	if config != null and not config.guest_token.is_empty():
+		_l5 += ",\"guest\":\"" + _esc(config.guest_token) + "\""
+	_l5 += "}"
 	return await _http_post("/auth/join/claim", _l5)
 
 func resend(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:

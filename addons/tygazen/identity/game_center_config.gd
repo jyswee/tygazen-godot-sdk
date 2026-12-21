@@ -5,6 +5,7 @@ extends Resource
 @export var public_client_id := ""
 @export var title_slug := ""
 @export var return_url := ""
+var guest_token := ""
 @export var deep_link_scheme := ""
 @export_range(1.0, 10.0) var claim_poll_seconds := 2.0
 @export var face_sizes: Array[int] = [64, 128, 256]

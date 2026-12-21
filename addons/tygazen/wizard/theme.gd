@@ -179,6 +179,57 @@ func shadow(_l0: Color, _l1: Vector2) -> Array:
 static func line_height(_l0: int) -> float:
 	return 1.15 if _l0 in [TypeRole.TITLE, TypeRole.HEADING, TypeRole.BUTTON] else 1.3
 
+static var _reference: TygaZenTheme = null
+
+static func reference_look() -> TygaZenTheme:
+	if _reference == null:
+		_reference = default_theme()
+	return _reference
+
+func card_chrome_x() -> float:
+	var _l0 := panel_frame
+	if TygaZenThemeSlot.is_set(_l0):
+		return shadow_offset + float(_l0.border_left + _l0.border_right)
+	return shadow_offset + 2.0 * panel_stroke_width
+
+static func reference_text_height(_l0: String, _l1: int, _l2: int, _l3: bool, _l4: bool, _l5: float) -> float:
+	if (_l5 >= 0.0 and _l5 < 1.0) or _l0.strip_edges().is_empty():
+		return 0.0
+	var _l6 := reference_look()
+	var _l7 := _l6.role_size(_l1, _l2)
+	var _l8: Font = _l6.display if _l4 and _l6.display != null else _l6.body
+	var _l9 := _l6.role_font(_l1, _l8)
+	var _l10 := FontVariation.new()
+	_l10.base_font = _l9 if _l9 != null else ThemeDB.fallback_font
+	if _l6.role_bold(_l1, _l3):
+		_l10.variation_embolden = 0.6
+	var _l11 := TextParagraph.new()
+	_l11.add_string(_l6.word(_l0), _l10, _l7)
+	_l11.width = _l5
+	_l11.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var _l12 := _l11.get_line_count()
+	if _l12 == 0:
+		return 0.0
+	var _l13 := _l11.get_line_size(0).y
+	var _l14 := line_height(_l1) * _l7 - _l10.get_height(_l7)
+	return ceilf(_l13) + float(_l12 - 1) * ceilf(_l13 + _l14)
+
+static func hold_reference(_l0: Label, _l1: String, _l2: int, _l3: int, _l4: bool, _l5: bool, _l6 := 0.0) -> void:
+	var _l7 := _l0.text
+	_l0.resized.connect(func() -> void:
+		var _l8 := _l0.autowrap_mode == TextServer.AUTOWRAP_OFF
+		if _l8 and (_l0.clip_text or _l0.get_parent() is BaseButton):
+			return
+		var _l9 := float(_l0.get_meta(&"tz_ref_y", 0.0))
+		if absf(_l0.custom_minimum_size.y - _l9) > 0.5:
+			_l0.set_meta(&"tz_ref_base", _l0.custom_minimum_size.y)
+		var words := _l1 if _l0.text == _l7 else _l0.text
+		var _l10 := maxf(float(_l0.get_meta(&"tz_ref_base", 0.0)),
+			reference_text_height(words, _l2, _l3, _l4, _l5, -1.0 if _l8 else _l0.size.x + _l6))
+		_l0.set_meta(&"tz_ref_y", _l10)
+		if absf(_l0.custom_minimum_size.y - _l10) > 0.5:
+			_l0.custom_minimum_size.y = _l10)
+
 static func luminance(_l0: Color) -> float:
 	return 0.2126 * _lin(_l0.r) + 0.7152 * _lin(_l0.g) + 0.0722 * _lin(_l0.b)
 

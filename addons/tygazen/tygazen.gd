@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.35.6"
+const VERSION := "0.35.7"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
