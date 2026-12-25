@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.35.7"
+const VERSION := "0.35.13"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -24,6 +24,7 @@ var Care: CareApi
 var Founders: FoundersApi
 var Players: PlayersApi
 var Title: TitleApi
+var Account: AccountApi
 var Rooms: RoomsApi
 var Safety: SafetyApi
 var Reviews: ReviewsApi
@@ -60,6 +61,7 @@ func _init() -> void:
 	Founders = FoundersApi.new(self)
 	Players = PlayersApi.new(self)
 	Title = TitleApi.new(self)
+	Account = AccountApi.new(self)
 	Rooms = RoomsApi.new(self)
 	Safety = SafetyApi.new(self)
 	Reviews = ReviewsApi.new(self)
@@ -69,6 +71,7 @@ func _init() -> void:
 	Seat = SeatApi.new(self)
 
 func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
+	TygaZenFoundersWall.forget_last_walls()
 	if not _session.signed_out.is_connected(_forget_member_on_device):
 		_session.signed_out.connect(_forget_member_on_device)
 	if not _session.renew_retired.is_connected(_retire_renew):
@@ -151,6 +154,20 @@ class SessionApi:
 		return _z._session.current()
 	func IsGuest() -> bool:
 		return _z._session.is_guest()
+	func AdoptGuest(_l0: Variant) -> Error:
+		return TygaZenSession.adopt_guest(_l0)
+	func Guest() -> Variant:
+		return TygaZenSession.adopted_guest()
+	var GuestRefresh: Callable:
+		get:
+			return TygaZenSession.guest_refresh
+		set(v):
+			TygaZenSession.guest_refresh = v
+	func SetGuestRefresh(_l0: Callable) -> void:
+		TygaZenSession.guest_refresh = _l0
+	func NotYou() -> void:
+		ForgetLastPlayer()
+		SignOut()
 	func LastPlayer() -> TygaZenSession.PlayerRef:
 		return _z._session.last_player()
 	func ForgetLastPlayer() -> void:
@@ -454,16 +471,16 @@ class SignupApi:
 				+ "drop the option or wait for the hub release that honours it"
 			push_error("[Tygazen] " + _l2)
 			return {"ok": false, "error": "return-to-unsupported", "detail": _l2}
-		var _l3: String = _z.Config.base_url() + "/auth/join"
-		var _l4: PackedStringArray = []
+		var url: String = _z.Config.base_url() + "/auth/join"
+		var _l3: PackedStringArray = []
 		if not _z.Config.title_slug.is_empty():
-			_l4.append("title=" + _z.Config.title_slug.uri_encode())
+			_l3.append("title=" + _z.Config.title_slug.uri_encode())
 		if not _l1.is_empty():
-			_l4.append("returnTo=" + _l1.uri_encode())
-		if _l4.size() > 0:
-			_l3 += "?" + "&".join(_l4)
-		OS.shell_open(_l3)
-		return {"ok": true, "error": "", "detail": _l3}
+			_l3.append("returnTo=" + _l1.uri_encode())
+		if _l3.size() > 0:
+			url += "?" + "&".join(_l3)
+		OS.shell_open(url)
+		return {"ok": true, "error": "", "detail": url}
 	func NewConfig() -> TygaZenPixelConfig:
 		return TygaZenPixelConfig.make(TygaZenWizardController.new_seed())
 	func Claim(_l0: Dictionary) -> Dictionary:
@@ -710,27 +727,27 @@ class AvatarApi:
 			if not _textures.has(_l2):
 				_textures[_l2] = TygaZenPixelArtRenderer.texture(_l4)
 			return _textures[_l2]
-		var _l5 := _url_for(_l0, _l1)
-		if _l5.is_empty():
+		var url := _url_for(_l0, _l1)
+		if url.is_empty():
 			return null
-		_l2 = _l5
+		_l2 = url
 		if _textures.has(_l2):
 			return _textures[_l2]
-		var _l6 := HTTPRequest.new()
-		_l6.timeout = 20.0
-		_z.add_child(_l6)
-		if _l6.request(_l5) != OK:
-			_l6.queue_free()
+		var _l5 := HTTPRequest.new()
+		_l5.timeout = 20.0
+		_z.add_child(_l5)
+		if _l5.request(url) != OK:
+			_l5.queue_free()
 			return null
-		var _l7: Array = await _l6.request_completed
-		_l6.queue_free()
-		if _l7[0] != HTTPRequest.RESULT_SUCCESS or _l7[1] != 200:
-			push_warning("[Tygazen] face fetch failed " + _l5 + ": " + str(_l7[1]))
+		var _l6: Array = await _l5.request_completed
+		_l5.queue_free()
+		if _l6[0] != HTTPRequest.RESULT_SUCCESS or _l6[1] != 200:
+			push_warning("[Tygazen] face fetch failed " + url + ": " + str(_l6[1]))
 			return null
-		var _l8 := Image.new()
-		if _l8.load_png_from_buffer(_l7[3]) != OK:
+		var _l7 := Image.new()
+		if _l7.load_png_from_buffer(_l6[3]) != OK:
 			return null
-		_textures[_l2] = ImageTexture.create_from_image(_l8)
+		_textures[_l2] = ImageTexture.create_from_image(_l7)
 		return _textures[_l2]
 
 class ClipsApi:
@@ -1306,6 +1323,17 @@ class PlayersApi:
 		if _l1.is_valid():
 			_l1.call(not _l0.failed(), _l0)
 		return _l0
+
+class AccountApi:
+	var _z
+	var opener := func(url: String) -> void: OS.shell_open(url)
+	func _init(_l0) -> void:
+		_z = _l0
+	func OpenDelete() -> String:
+		_z._require()
+		var url: String = _z.Config.base_url() + "/account/delete"
+		opener.call(url)
+		return url
 
 class TitleApi:
 	var _z

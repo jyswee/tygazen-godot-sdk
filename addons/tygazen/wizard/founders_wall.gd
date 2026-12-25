@@ -9,9 +9,14 @@ const CTA_NAME := "tz-founders-cta"
 const CLOSE_NAME := "tz-founders-close"
 const SCROLL_NAME := "tz-founders-scroll"
 const CARD_CLASS := "tz-founders-card"
+const COUNT_SKELETON_NAME := "tz-count-skeleton"
+const SKELETON_CARD_GROUP := "tz-founders-skeleton"
 const HANDLE_CLASS := "tz-founders-handle"
 const SINCE_CLASS := "tz-founders-since"
 const TIER_CLASS := "tz-founders-tier"
+const STALE_NAME := "tz-founders-stale"
+const INITIAL_NAME := "tz-founders-initial"
+const PHONE_GUTTER := 16.0
 const WORDS := ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
 	"thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty"]
 const MONTHS := ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -85,6 +90,8 @@ var _served_copy: Variant = null
 var _kicker: Label
 var _title: Label
 var _cta_closed := false
+var _back_frame := -1
+static var _last_walls := {}
 
 func words() -> TygaZenTitleCopy:
 	if _words == null:
@@ -121,6 +128,15 @@ var _from_theme: Dictionary = {}
 func _palette_defaults() -> Dictionary:
 	return PALETTE
 
+func _reduced() -> bool:
+	return opts.get("reducedMotion") == true or theme_l().reduced_motion
+
+func one_glass() -> bool:
+	return themed()
+
+func _card_fill() -> Color:
+	return Color(0, 0, 0, 0) if one_glass() else _pc("card")
+
 func _pc(_l0: String) -> Color:
 	if themed():
 		if _from_theme.is_empty():
@@ -149,7 +165,7 @@ func _frame_inset() -> float:
 	var _l4 := float(_l0.panel_frame.border_left + _l0.panel_frame.border_right) if _l2 else 0.0
 	var _l5 := 2.0 * _l3 + _l4
 	if _l1:
-		_l5 += maxf(0.0, _l0.shadow_offset) - 2.0 * (_gap("side") - 8.0)
+		_l5 += maxf(0.0, _l0.shadow_offset) - 2.0 * (_gap("side") - PHONE_GUTTER)
 	return _l5
 
 func _fit_kicker(_l0: float) -> void:
@@ -174,7 +190,7 @@ func _card_radius() -> float:
 func _pill(_l0: String, _l1: Color, _l2: Color, _l3: Color, _l4: float, _l5: Callable, _l6: bool) -> Button:
 	var _l7 := pill(_l0, _l1, _l2, _l3, _l4, _l5)
 	if themed():
-		themed_pill(_l7, _l6, maxf(44.0, theme_l().button_height), theme_l().role_size(TygaZenTheme.TypeRole.BUTTON, tier), 1.5, 22.0, true)
+		themed_pill(_l7, _l6, maxf(44.0, theme_l().button_height), theme_l().role_size(TygaZenTheme.TypeRole.BUTTON, tier), 1.5, 22.0)
 	return _l7
 
 func _frame(_l0: VBoxContainer, _l1: MarginContainer) -> VBoxContainer:
@@ -182,8 +198,8 @@ func _frame(_l0: VBoxContainer, _l1: MarginContainer) -> VBoxContainer:
 	var _l3 := tier == TygaZenTheme.TextTier.PHONE
 	var _l4 := maxf(0.0, _l2.shadow_offset)
 	if _l3:
-		_l1.add_theme_constant_override("margin_left", 8)
-		_l1.add_theme_constant_override("margin_right", 8)
+		_l1.add_theme_constant_override("margin_left", int(PHONE_GUTTER))
+		_l1.add_theme_constant_override("margin_right", int(PHONE_GUTTER))
 	var _l5 := MarginContainer.new()
 	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l5.add_theme_constant_override("margin_bottom", roundi(_l4))
@@ -240,6 +256,7 @@ func _build() -> void:
 		_l2.add_child(_bar)
 		close_button = _pill(_os("close", "Close"), _pc("card"), _pc("text"), _pc("line"), 15, close, false)
 		close_button.name = CLOSE_NAME
+		fit_label_share(close_button)
 		close_button.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		_bar.add_child(close_button)
 		_safe_bar()
@@ -270,7 +287,7 @@ func _build() -> void:
 	var _l4 := Color(_pc("background"), 1.0)
 	attach_nav(func() -> void:
 		if full_screen:
-			close(), {"autofocus": full_screen, "surfaces": [_l4, theme_l().panel] if themed() else [_l4]})
+			system_back(), {"autofocus": full_screen, "surfaces": [_l4, theme_l().panel] if themed() else [_l4]})
 
 func _redraw() -> void:
 	_restart()
@@ -356,10 +373,18 @@ func _compose() -> void:
 	_l9.add_child(_l8)
 	_l3.add_child(_l9)
 	_col.add_child(gap(_gap("sub_count")))
-	count_label = text("…", 26, _l1, true, _display_font())
+	count_label = text("", 26, _l1, true, _display_font())
 	count_label.name = COUNT_NAME
 	count_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	heading_shadow(count_label)
+	var _l10 := float(count_label.get_theme_font_size("font_size"))
+	var _l11 := skeleton_bar(faint(_pc("cardLine"), 0.6), _l10 * 4.5, _l10, 8.0)
+	_l11.name = COUNT_SKELETON_NAME
+	_l11.set_anchors_preset(Control.PRESET_CENTER)
+	_l11.position = -_l11.custom_minimum_size / 2.0
+	_l11.size = _l11.custom_minimum_size
+	count_label.custom_minimum_size = _l11.custom_minimum_size
+	count_label.add_child(_l11)
 	_col.add_child(count_label)
 	_col.add_child(gap(_gap("count_noun")))
 	count_noun = text(words().line("many", null, true), 11, _l2, false, null, false, TygaZenTheme.TypeRole.CAPTION)
@@ -368,9 +393,9 @@ func _compose() -> void:
 	_col.add_child(gap(_gap("noun_panel")))
 	wall_panel = PanelContainer.new()
 	wall_panel.name = PANEL_NAME
-	var _l10 := box(_pc("panel"), _pc("line"), 0 if themed() else 2, _cell_radius() if themed() else 20.0)
-	_l10.set_content_margin_all(_gap("panel_pad"))
-	wall_panel.add_theme_stylebox_override("panel", _l10)
+	var _l12 := box(Color(0, 0, 0, 0) if one_glass() else _pc("panel"), _pc("line"), 0 if themed() else 2, _cell_radius() if themed() else 20.0)
+	_l12.set_content_margin_all(_gap("panel_pad"))
+	wall_panel.add_theme_stylebox_override("panel", _l12)
 	_col.add_child(wall_panel)
 	_inner = VBoxContainer.new()
 	_inner.add_theme_constant_override("separation", 0)
@@ -398,21 +423,21 @@ func _compose() -> void:
 	cta_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_col.add_child(gap(_gap("cta")))
 	_col.add_child(cta_box)
-	var _l11 := _os("wishlistUrl")
-	if _l11.is_empty():
+	var _l13 := _os("wishlistUrl")
+	if _l13.is_empty():
 		cta_box.visible = false
 		_put_words()
 		return
 	cta_button = _pill(words().line("cta", opts.get("cta")), _l0, _pc("background"), _l0, 16,
-		func() -> void: OS.shell_open(_l11), true)
+		func() -> void: OS.shell_open(_l13), true)
 	TygaZenNav.mark_primary(cta_button)
 	cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_box.add_child(cta_button)
 	cta_note = wrapped(text("", 14, _l2))
-	var _l12 := CenterContainer.new()
-	_l12.add_child(cta_note)
+	var _l14 := CenterContainer.new()
+	_l14.add_child(cta_note)
 	cta_box.add_child(gap(10))
-	cta_box.add_child(_l12)
+	cta_box.add_child(_l14)
 	_put_words()
 	if opts.get("launchedAt") != null:
 		_close_cta_at(str(opts["launchedAt"]))
@@ -497,22 +522,21 @@ func _size_cards() -> void:
 		_l9 + 2.0 * _l2 + _l4 - _l3)))
 	var _l17 := func(hw: float) -> int: return clampi(floori((_l14 + _l1) / (_l16.call(hw) + _l1)), 1, 6)
 	var _l18: int = _l17.call(_l8)
-	var _l19: float = _l16.call(_l8)
 	if _l18 < 2:
-		var _l20 := 0.0
-		var _l21 := text_floor()
+		var _l19 := 0.0
+		var _l20 := text_floor()
 		for _l10 in grid.get_children():
-			var _l22: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
-			if _l22 != null:
-				_l20 = maxf(_l20, tight_width(_l22, _l22.get_meta("full"), ceili(_l21)))
-		_l18 = mini(2, _l17.call(_l20))
-		_l19 = (floorf((_l14 - _l1) / 2.0) - 0.5) if _l18 == 2 else minf(_l19, _l14)
+			var _l21: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
+			if _l21 != null:
+				_l19 = maxf(_l19, tight_width(_l21, _l21.get_meta("full"), ceili(_l20)))
+		_l18 = mini(2, _l17.call(_l19))
+	var _l22 := maxf(1.0, floorf((_l14 - (_l18 - 1) * _l1) / _l18))
 	columns = _l18
-	card_width = _l19
+	card_width = _l22
 	grid.columns = _l18
 	var _l23 := _avatar_size()
 	for _l10 in grid.get_children():
-		_l10.custom_minimum_size.x = maxf(1.0, _l19)
+		_l10.custom_minimum_size.x = maxf(1.0, _l22)
 		var _l24 := _l10.get_theme_stylebox("panel") as StyleBoxFlat
 		if _l24 != null and _l10.is_in_group(CARD_CLASS):
 			_l24.content_margin_left = _l2
@@ -528,7 +552,7 @@ func _size_cards() -> void:
 			_l27.position = Vector2(_gap("number_left") - _l2, _gap("number_top") - _gap("card_top"))
 		var _l11: Label = _l10.get_meta("handle") if _l10.has_meta("handle") else null
 		if _l11 != null:
-			fit_handle(_l11, minf(_l19 - 2.0 * _l2 - _l4, _l19 - 2.0 * _l15 - 1.0 - _gap("bold_overhang")), _l7, text_floor())
+			fit_handle(_l11, minf(_l22 - 2.0 * _l2 - _l4, _l22 - 2.0 * _l15 - 1.0 - _gap("bold_overhang")), _l7, text_floor())
 
 static func fit_handle(_l0: Label, _l1: float, _l2: int, _l3: float = 14.0) -> void:
 	var _l4 := str(_l0.get_meta("full", _l0.text))
@@ -570,52 +594,138 @@ func _load(_l0: bool) -> void:
 	if loading:
 		return
 	loading = true
-	if _l0:
+	if _l0 and not _cards_drawn():
 		cursor = ""
 		shown = 0
-		_skeleton()
+		var _l1: Variant = _last_walls.get(_last_key())
+		if not (_l1 is Dictionary and _draw_first(_l1)):
+			_skeleton()
 	more_button.disabled = true
-	var _l1 := _facade()
-	var _l2 := {"order": "since", "limit": int(_o("limit", 60)) if int(_o("limit", 60)) > 0 else 60, "cursor": cursor,
+	var _l2 := _facade()
+	var _l3 := {"order": "since", "limit": int(_o("limit", 60)) if int(_o("limit", 60)) > 0 else 60, "cursor": cursor,
 		"test": _os("test")}
-	var _l3: Dictionary = await TygaZenFoundersClient.new(_l1.Client).wall(_l2) if _l1 != null and _l1.get("Client") != null \
+	var _l4: Dictionary = await TygaZenFoundersClient.new(_l2.Client).wall(_l3) if _l2 != null and _l2.get("Client") != null \
 		else TygaZenGameCenterClient.fail("founders-not-configured", "TygaZen.Init was not called")
 	if not is_instance_valid(self) or is_queued_for_deletion():
 		return
 	loading = false
 	more_button.disabled = false
-	var _l4: Variant = _l3.get("data")
-	if _l0 and _l3["ok"] and _l4 is Dictionary and _l4.get("success") == true and _take_look(_l4):
+	var _l5: Variant = _l4.get("data")
+	if _l0 and _l4["ok"] and _l5 is Dictionary and _l5.get("success") == true and _take_look(_l5):
 		_redraw()
-	if _l3["ok"] and _l4 is Dictionary and _l4.get("success") == true and _served_copy == null \
-			and not TygaZenTitleCopy.served_map(_l4.get("copy"), TygaZenTitleCopy.FOUNDERS_KEYS, false).is_empty():
-		_served_copy = _l4["copy"]
+	if _l4["ok"] and _l5 is Dictionary and _l5.get("success") == true and _served_copy == null \
+			and not TygaZenTitleCopy.served_map(_l5.get("copy"), TygaZenTitleCopy.FOUNDERS_KEYS, false).is_empty():
+		_served_copy = _l5["copy"]
 		_words = null
 		_put_words()
-	if not _l3["ok"] or not (_l4 is Dictionary) or _l4.get("success") != true:
+	if not _l4["ok"] or not (_l5 is Dictionary) or _l5.get("success") != true:
 		if _l0:
-			count_label.text = "--"
-			var _l5 := int(_l3.get("status", 0)) == 0 and str(_l3.get("error", "")) not in ["test-invalid", "title-required"]
-			_message(words().line("offline", opts.get("offline")) if _l5 else words().line("unreadable", opts.get("unreadable")), true)
+			var _l6 := int(_l4.get("status", 0)) == 0 and str(_l4.get("error", "")) not in ["test-invalid", "title-required"]
+			var _l7 := words().line("offline", opts.get("offline")) if _l6 else words().line("unreadable", opts.get("unreadable"))
+			if _cards_drawn():
+				_stale(_l7)
+			else:
+				_show_count(-1)
+				_message(_l7, true)
 		return
 	if _l0:
-		_clear_grid()
-		message_box.visible = false
-		var _l6 := int(_l4["count"].get("total", 0)) if _l4.get("count") is Dictionary else 0
-		count_label.text = WORDS[_l6] if _l6 >= 0 and _l6 <= 20 else n0(_l6)
-		count_noun.text = words().line("one", null, true) if _l6 == 1 else words().line("many", null, true)
-	var _l7: Array = _l4.get("rows", [])
-	if _l0 and _l7.is_empty():
-		_message(words().line("empty", opts.get("empty")), false)
-		more_button.visible = false
+		_last_walls[_last_key()] = {"success": true, "count": _l5.get("count"), "rows": _l5.get("rows", []),
+			"nextCursor": _l5.get("nextCursor")}
+		_draw_first(_l5)
 		return
-	for _l8 in _l7.size():
-		if _l7[_l8] is Dictionary:
-			grid.add_child(_card(_l7[_l8], shown + _l8))
-	shown += _l7.size()
-	cursor = str(_l4["nextCursor"]) if TygaZenFoundersClient.has_more(_l4) else ""
+	var _l8: Array = _l5.get("rows", []) if _l5.get("rows") is Array else []
+	for _l9 in _l8.size():
+		if _l8[_l9] is Dictionary:
+			grid.add_child(_card(_l8[_l9], shown + _l9))
+	shown += _l8.size()
+	cursor = str(_l5["nextCursor"]) if TygaZenFoundersClient.has_more(_l5) else ""
 	more_button.visible = not cursor.is_empty()
 	_size_cards()
+
+func _last_key() -> String:
+	var _l0 := _facade()
+	var _l1: Variant = _l0.get("Config") if _l0 != null else null
+	var _l2: String = _l1.base_url() + "|" + _l1.title_slug if _l1 is TygaZenGameCenterConfig else "|"
+	return _l2 + "|" + _os("test")
+
+static func forget_last_walls() -> void:
+	_last_walls.clear()
+
+func _cards_drawn() -> bool:
+	for _l0 in grid.get_children():
+		if _l0.is_in_group(CARD_CLASS) and not _l0.is_queued_for_deletion():
+			return true
+	return false
+
+func _show_count(_l0: int) -> void:
+	var _l1 := count_label.get_node_or_null(COUNT_SKELETON_NAME)
+	if _l1 != null:
+		count_label.remove_child(_l1)
+		_l1.queue_free()
+		count_label.custom_minimum_size = Vector2.ZERO
+	count_label.visible = _l0 >= 0
+	count_noun.visible = _l0 >= 0
+	if _l0 < 0:
+		return
+	count_label.text = WORDS[_l0] if _l0 <= 20 else n0(_l0)
+	count_noun.text = words().line("one", null, true) if _l0 == 1 else words().line("many", null, true)
+
+func _draw_first(_l0: Dictionary) -> bool:
+	_clear_grid()
+	message_box.visible = false
+	shown = 0
+	_drop_stale()
+	_show_count(int(_l0["count"].get("total", 0)) if _l0.get("count") is Dictionary else 0)
+	var _l1: Array = _l0.get("rows", []) if _l0.get("rows") is Array else []
+	if _l1.is_empty():
+		_message(words().line("empty", opts.get("empty")), false)
+		more_button.visible = false
+		return false
+	for _l2 in _l1.size():
+		if _l1[_l2] is Dictionary:
+			grid.add_child(_card(_l1[_l2], _l2))
+	shown = _l1.size()
+	cursor = str(_l0["nextCursor"]) if TygaZenFoundersClient.has_more(_l0) else ""
+	more_button.visible = not cursor.is_empty()
+	_size_cards()
+	return true
+
+func _drop_stale() -> void:
+	var _l0 := _inner.get_node_or_null(STALE_NAME) if _inner != null else null
+	if _l0 != null:
+		_inner.remove_child(_l0)
+		_l0.queue_free()
+
+func _stale(_l0: String) -> void:
+	_drop_stale()
+	var _l1 := VBoxContainer.new()
+	_l1.name = STALE_NAME
+	_l1.add_theme_constant_override("separation", 0)
+	var _l2 := wrapped(text(_l0, 15, _pc("dim")))
+	_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l1.add_child(_l2)
+	_l1.add_child(gap(8))
+	var _l3 := _pill(words().line("retry", opts.get("retry")), Color(0, 0, 0, 0), _pc("accent2"), _pc("accent2"), 15, reload,
+		false)
+	_l3.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_l1.add_child(_l3)
+	_l1.add_child(gap(12))
+	_inner.add_child(_l1)
+	_inner.move_child(_l1, 0)
+
+func system_back() -> bool:
+	var _l0 := Engine.get_process_frames()
+	if _l0 == _back_frame:
+		return true
+	_back_frame = _l0
+	if full_screen:
+		close()
+		return true
+	return false
+
+func _notification(_l0: int) -> void:
+	if _l0 == NOTIFICATION_WM_GO_BACK_REQUEST and full_screen and is_visible_in_tree():
+		system_back()
 
 func _clear_grid() -> void:
 	for _l0 in grid.get_children():
@@ -628,9 +738,15 @@ func _skeleton() -> void:
 	for _l0 in 12:
 		var _l1 := Panel.new()
 		_l1.custom_minimum_size = Vector2(1, 170)
-		_l1.add_theme_stylebox_override("panel", box(_pc("card"), _pc("cardLine"), 1, _card_radius()))
+		_l1.add_theme_stylebox_override("panel", box(_card_fill(), _pc("cardLine"), 1, _card_radius()))
+		_l1.add_to_group(SKELETON_CARD_GROUP)
+		if one_glass():
+			var _l2 := skeleton_bar(faint(_pc("cardLine"), 0.5), 0, 0, maxf(0.0, _card_radius() - 4.0))
+			_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 8)
+			_l1.add_child(_l2)
 		grid.add_child(_l1)
 	_size_cards()
+	shimmer(_reduced())
 
 func _message(_l0: String, _l1: bool) -> void:
 	_clear_grid()
@@ -662,7 +778,7 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	var _l4 := PanelContainer.new()
 	_l4.add_to_group(CARD_CLASS)
 	_l4.clip_contents = true
-	var _l5 := box(_pc("card"), _pc("cardLine"), 1, _card_radius())
+	var _l5 := box(_card_fill(), _pc("cardLine"), 1, _card_radius())
 	_l5.content_margin_top = _gap("card_top")
 	_l5.content_margin_bottom = _gap("card_bottom")
 	_l5.content_margin_left = _gap("card_pad")
@@ -676,7 +792,7 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	var _l8 := PanelContainer.new()
 	_l8.custom_minimum_size = Vector2(_l7, _l7)
 	_l8.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	var _l9 := box(_pc("card"), _l2, 2, _l7 / 2.0)
+	var _l9 := box(_card_fill(), _l2, 2, _l7 / 2.0)
 	_l9.set_content_margin_all(2)
 	_l8.add_theme_stylebox_override("panel", _l9)
 	var _l10 := TextureRect.new()
@@ -687,21 +803,28 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	_l11.shader = _circle
 	_l10.material = _l11
 	_l8.add_child(_l10)
+	var _l12 := text(initial(str(_l0.get("handle", "")) if _l0.get("handle") != null else ""), 17, _l3, true, _display_font(),
+		false, TygaZenTheme.TypeRole.HEADING)
+	_l12.name = INITIAL_NAME
+	_l12.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l12.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l12.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l8.add_child(_l12)
 	_l4.set_meta("face", _l8)
 	_l6.add_child(_l8)
-	var _l12 := str(_l0["avatarUrl"]) if _l0.get("avatarUrl") is String else ""
-	if not _l12.is_empty():
-		_avatar(_l12, _l10)
+	var _l13 := str(_l0["avatarUrl"]) if _l0.get("avatarUrl") is String else ""
+	if not _l13.is_empty():
+		_avatar(_l13, _l10)
 	_l6.add_child(gap(_gap("face_handle")))
-	var _l13 := str(_l0.get("handle", "")) if _l0.get("handle") != null else ""
-	var _l14 := text(_l13, 14, _pc("text"), true)
-	_l14.add_to_group(HANDLE_CLASS)
-	_l14.set_meta("full", _l13)
-	_l14.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l14.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_l14.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
-	_l4.set_meta("handle", _l14)
-	_l6.add_child(_l14)
+	var _l14 := str(_l0.get("handle", "")) if _l0.get("handle") != null else ""
+	var _l15 := text(_l14, 14, _pc("text"), true)
+	_l15.add_to_group(HANDLE_CLASS)
+	_l15.set_meta("full", _l14)
+	_l15.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l15.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_l15.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_l4.set_meta("handle", _l15)
+	_l6.add_child(_l15)
 	_l6.add_child(gap(_gap("handle_when")))
 	var when := text(since_text(_l0.get("since"), words().line("since")), 11, _l3, false, null, false, TygaZenTheme.TypeRole.CAPTION)
 	when.add_to_group(SINCE_CLASS)
@@ -709,22 +832,22 @@ func _card(_l0: Dictionary, _l1: int) -> Control:
 	_l4.set_meta("since", when)
 	_l6.add_child(when)
 	_l6.add_child(gap(_gap("when_tier")))
-	var _l15 := HBoxContainer.new()
-	_l15.alignment = BoxContainer.ALIGNMENT_CENTER
-	_l15.add_theme_constant_override("separation", 4)
-	_l15.add_child(_badge_for(_l0.get("tier")))
-	var _l16 := text(words().line("recruiter") if _l0.get("tier") == "recruiter" else words().line("one"), 12, _l2, true, null, false, TygaZenTheme.TypeRole.CAPTION)
-	_l16.add_to_group(TIER_CLASS)
-	_l4.set_meta("tier", _l16)
-	_l15.add_child(_l16)
-	_l6.add_child(_l15)
-	var _l17 := text("#" + str(_l1 + 1), 9, _l3, false, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
-	_l17.position = Vector2(_gap("number_left") - _gap("card_pad"), _gap("number_top") - _gap("card_top"))
-	_l4.set_meta("number", _l17)
-	var _l18 := Control.new()
-	_l18.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l18.add_child(_l17)
-	_l4.add_child(_l18)
+	var _l16 := HBoxContainer.new()
+	_l16.alignment = BoxContainer.ALIGNMENT_CENTER
+	_l16.add_theme_constant_override("separation", 4)
+	_l16.add_child(_badge_for(_l0.get("tier")))
+	var _l17 := text(words().line("recruiter") if _l0.get("tier") == "recruiter" else words().line("one"), 12, _l2, true, null, false, TygaZenTheme.TypeRole.CAPTION)
+	_l17.add_to_group(TIER_CLASS)
+	_l4.set_meta("tier", _l17)
+	_l16.add_child(_l17)
+	_l6.add_child(_l16)
+	var _l18 := text("#" + str(_l1 + 1), 9, _l3, false, _display_font(), false, TygaZenTheme.TypeRole.CAPTION)
+	_l18.position = Vector2(_gap("number_left") - _gap("card_pad"), _gap("number_top") - _gap("card_top"))
+	_l4.set_meta("number", _l18)
+	var _l19 := Control.new()
+	_l19.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l19.add_child(_l18)
+	_l4.add_child(_l19)
 	return _l4
 
 func _badge_for(_l0: Variant) -> Control:
@@ -752,9 +875,16 @@ func _avatar(_l0: String, _l1: TextureRect) -> void:
 		if _l7 != OK:
 			_l7 = _l6.load_svg_from_buffer(_l5, 4.0)
 		if _l7 == OK:
-			_l1.texture = ImageTexture.create_from_image(_l6))
+			_l1.texture = ImageTexture.create_from_image(_l6)
+			var _l8 := _l1.get_parent().get_node_or_null(INITIAL_NAME) if _l1.get_parent() != null else null
+			if _l8 != null:
+				_l8.queue_free())
 	if _l2.request(_l0) != OK:
 		_l2.queue_free()
+
+static func initial(_l0: String) -> String:
+	var _l1 := _l0.strip_edges().lstrip("@").strip_edges()
+	return "?" if _l1.is_empty() else _l1.substr(0, 1).to_upper()
 
 func _layout_table() -> Dictionary:
 	return LAYOUT

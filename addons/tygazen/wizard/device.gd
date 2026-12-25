@@ -65,20 +65,11 @@ static func viewport_pt(_l0: Vector2) -> Vector2:
 	return _l0 * pt_per_vp(_l0)
 
 static func device_class(_l0: Vector2) -> int:
-	if mobile():
-		var _l1 := viewport_pt(_l0)
-		return TT.PHONE if minf(_l1.x, _l1.y) < PHONE_MAX_SHORT else TT.TABLET
-	return TygaZenTheme.text_tier_for(roundi(_l0.x), roundi(_l0.y), dpi(), false)
+	var _l1 := viewport_pt(_l0)
+	return TygaZenTheme.tier_from_points(_l1.x, _l1.y, mobile())
 
 static func panel_scale(_l0: Vector2) -> float:
-	var _l1 := maxf(1.0, _l0.x)
-	var _l2 := maxf(1.0, _l0.y)
-	var _l3 := 1.0 / pt_per_vp(_l0)
-	if mobile():
-		return _l3
-	var _l4 := Vector2(_l1, _l2) * pt_per_vp(_l0)
-	var _l5 := _l4.y / 800.0 if _l1 > _l2 else sqrt((_l4.x / 390.0) * (_l4.y / 844.0))
-	return _l3 * minf(1.0, _l5)
+	return 1.0 / pt_per_vp(_l0)
 
 static func log_line(_l0: String, _l1: Vector2, _l2: float, _l3: int) -> String:
 	var _l4 := window_px(_l1)

@@ -176,6 +176,37 @@ func shadow(_l0: Color, _l1: Vector2) -> Array:
 		return [text_shadow_color, text_shadow_offset]
 	return [_l0, _l1]
 
+const DEFAULT_FACE_PATH := "res://addons/tygazen/fonts/Inter-Regular.ttf"
+const DEFAULT_BOLD_FACE_PATH := "res://addons/tygazen/fonts/Inter-SemiBold.ttf"
+const DEFAULT_BOLD_IS_SEMIBOLD := false
+static var _default_faces := {}
+
+static func default_face(_l0 := false) -> Font:
+	if not _default_faces.has(_l0):
+		var _l1 := DEFAULT_BOLD_FACE_PATH if _l0 else DEFAULT_FACE_PATH
+		var _l2: Font = load(_l1) as Font if ResourceLoader.exists(_l1) else null
+		_default_faces[_l0] = _l2 if _l2 != null else ThemeDB.fallback_font
+	return _default_faces[_l0]
+
+const DEFAULT_LINE_EM := 2478.0 / 2048.0
+
+static func match_line(_l0: FontVariation, _l1: int) -> void:
+	if _l0 == null or _l1 <= 0:
+		return
+	_l0.spacing_bottom = 0
+	if _l0.base_font != default_face(false) and _l0.base_font != default_face(true):
+		return
+	_l0.spacing_bottom = ceili(DEFAULT_LINE_EM * _l1 - 0.001) - roundi(_l0.get_height(_l1))
+
+static func set_face(_l0: FontVariation, _l1: Font, _l2: bool) -> bool:
+	if _l1 != null and (_l1 == default_face(false) or _l1 == default_face(true)):
+		_l1 = null
+	var _l3 := _l1 == null and _l2 and DEFAULT_BOLD_IS_SEMIBOLD
+	_l0.base_font = _l1 if _l1 != null else default_face(_l3)
+	var _l4 := _l2 and not _l3
+	_l0.variation_embolden = 0.6 if _l4 else 0.0
+	return _l4
+
 static func line_height(_l0: int) -> float:
 	return 1.15 if _l0 in [TypeRole.TITLE, TypeRole.HEADING, TypeRole.BUTTON] else 1.3
 
@@ -192,7 +223,34 @@ func card_chrome_x() -> float:
 		return shadow_offset + float(_l0.border_left + _l0.border_right)
 	return shadow_offset + 2.0 * panel_stroke_width
 
-static func reference_text_height(_l0: String, _l1: int, _l2: int, _l3: bool, _l4: bool, _l5: float) -> float:
+const MEASURE_CHARS := [45, 60, 70]
+
+static func longest_line(_l0: String, _l1: Font, _l2: int, _l3: float) -> int:
+	var _l4 := TextParagraph.new()
+	_l4.add_string(_l0, _l1, _l2)
+	_l4.width = _l3
+	_l4.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	var _l5 := 0
+	for _l6 in _l4.get_line_count():
+		var _l7 := _l4.get_line_range(_l6)
+		_l5 = maxi(_l5, _l0.substr(_l7.x, _l7.y - _l7.x).strip_edges().length())
+	return _l5
+
+static func measure_width(_l0: String, _l1: Font, _l2: int, _l3: int, _l4: float) -> float:
+	if _l3 <= 0 or _l4 < 1.0 or longest_line(_l0, _l1, _l2, _l4) <= _l3:
+		return _l4
+	var _l5 := 1.0
+	var _l6 := floorf(_l4)
+	while _l6 - _l5 > 1.0:
+		var _l7 := floorf((_l5 + _l6) * 0.5)
+		if longest_line(_l0, _l1, _l2, _l7) <= _l3:
+			_l5 = _l7
+		else:
+			_l6 = _l7
+	return _l5
+
+static func reference_text_height(_l0: String, _l1: int, _l2: int, _l3: bool, _l4: bool, _l5: float,
+		measure := false) -> float:
 	if (_l5 >= 0.0 and _l5 < 1.0) or _l0.strip_edges().is_empty():
 		return 0.0
 	var _l6 := reference_look()
@@ -200,19 +258,22 @@ static func reference_text_height(_l0: String, _l1: int, _l2: int, _l3: bool, _l
 	var _l8: Font = _l6.display if _l4 and _l6.display != null else _l6.body
 	var _l9 := _l6.role_font(_l1, _l8)
 	var _l10 := FontVariation.new()
-	_l10.base_font = _l9 if _l9 != null else ThemeDB.fallback_font
-	if _l6.role_bold(_l1, _l3):
-		_l10.variation_embolden = 0.6
-	var _l11 := TextParagraph.new()
-	_l11.add_string(_l6.word(_l0), _l10, _l7)
-	_l11.width = _l5
-	_l11.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	var _l12 := _l11.get_line_count()
-	if _l12 == 0:
-		return 0.0
-	var _l13 := _l11.get_line_size(0).y
-	var _l14 := line_height(_l1) * _l7 - _l10.get_height(_l7)
-	return ceilf(_l13) + float(_l12 - 1) * ceilf(_l13 + _l14)
+	set_face(_l10, _l9, _l6.role_bold(_l1, _l3))
+	match_line(_l10, _l7)
+	if measure and _l5 >= 1.0:
+		_l5 = measure_width(_l6.word(_l0), _l10, _l7, MEASURE_CHARS[_l2], _l5)
+	var _l11 := LabelSettings.new()
+	_l11.font = _l10
+	_l11.font_size = _l7
+	_l11.line_spacing = line_height(_l1) * _l7 - _l10.get_height(_l7)
+	var _l12 := Label.new()
+	_l12.label_settings = _l11
+	_l12.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _l5 >= 0.0 else TextServer.AUTOWRAP_OFF
+	_l12.text = _l6.word(_l0)
+	_l12.size = Vector2(maxf(1.0, _l5), 0.0)
+	var _l13 := _l12.get_minimum_size().y
+	_l12.free()
+	return _l13
 
 static func hold_reference(_l0: Label, _l1: String, _l2: int, _l3: int, _l4: bool, _l5: bool, _l6 := 0.0) -> void:
 	var _l7 := _l0.text
@@ -224,11 +285,13 @@ static func hold_reference(_l0: Label, _l1: String, _l2: int, _l3: int, _l4: boo
 		if absf(_l0.custom_minimum_size.y - _l9) > 0.5:
 			_l0.set_meta(&"tz_ref_base", _l0.custom_minimum_size.y)
 		var words := _l1 if _l0.text == _l7 else _l0.text
-		var _l10 := maxf(float(_l0.get_meta(&"tz_ref_base", 0.0)),
-			reference_text_height(words, _l2, _l3, _l4, _l5, -1.0 if _l8 else _l0.size.x + _l6))
-		_l0.set_meta(&"tz_ref_y", _l10)
-		if absf(_l0.custom_minimum_size.y - _l10) > 0.5:
-			_l0.custom_minimum_size.y = _l10)
+		var _l10 := float(_l0.get_meta(&"tz_measure_avail", _l0.size.x))
+		_l0.set_meta(&"tz_ref_w", -1.0 if _l8 else _l10 + _l6)
+		var _l11 := maxf(float(_l0.get_meta(&"tz_ref_base", 0.0)),
+			reference_text_height(words, _l2, _l3, _l4, _l5, -1.0 if _l8 else _l10 + _l6, _l0.has_meta(&"tz_measure_avail")))
+		_l0.set_meta(&"tz_ref_y", _l11)
+		if absf(_l0.custom_minimum_size.y - _l11) > 0.5:
+			_l0.custom_minimum_size.y = _l11)
 
 static func luminance(_l0: Color) -> float:
 	return 0.2126 * _lin(_l0.r) + 0.7152 * _lin(_l0.g) + 0.0722 * _lin(_l0.b)
@@ -332,12 +395,13 @@ static func ink_on(_l0: Color, _l1: Color, _l2: float) -> Color:
 	return NEAR_WHITE if contrast(NEAR_WHITE, _l1) >= contrast(NEAR_BLACK, _l1) else NEAR_BLACK
 
 static func text_tier_for(_l0: int, _l1: int, _l2: float, _l3: bool) -> int:
-	var _l4 := float(mini(maxi(1, _l0), maxi(1, _l1)))
-	if _l3 and _l2 > 0.0:
-		return TextTier.PHONE if _l4 * 160.0 / _l2 < 600.0 else TextTier.TABLET
-	if _l4 < 600.0:
+	var _l4 := 160.0 / _l2 if _l3 and _l2 > 0.0 else (1.0 if _l3 else 1.0 / TygaZenDevice.px_per_pt())
+	return tier_from_points(maxi(1, _l0) * _l4, maxi(1, _l1) * _l4, _l3)
+
+static func tier_from_points(_l0: float, _l1: float, _l2: bool) -> int:
+	if minf(_l0, _l1) < 600.0:
 		return TextTier.PHONE
-	if _l4 < 800.0 or _l3:
+	if _l0 <= 1024.0 or _l2:
 		return TextTier.TABLET
 	return TextTier.DESKTOP
 
@@ -354,3 +418,8 @@ static func darken(_l0: Color, _l1: float) -> Color:
 
 static func lighten(_l0: Color, _l1: float) -> Color:
 	return _l0.lerp(Color.WHITE, _l1)
+
+const DEFAULT_SHADOW := 4.0
+
+func layout_shadow() -> float:
+	return maxf(shadow_offset, DEFAULT_SHADOW)

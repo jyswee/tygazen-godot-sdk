@@ -617,7 +617,8 @@ func _set_line(_l0: Label, _l1: String, _l2: bool) -> void:
 	if _l0.text != _l3:
 		_l0.text = _l3
 	_l0.label_settings.font_color = theme.field_error if _l2 else theme.muted
-	(_l0.label_settings.font as FontVariation).variation_embolden = 0.6 if theme.role_bold(TR.CAPTION, _l2) else 0.0
+	TygaZenTheme.set_face(_l0.label_settings.font as FontVariation, theme.role_font(TR.CAPTION, theme.body),
+			theme.role_bold(TR.CAPTION, _l2))
 
 func _build_choose() -> void:
 	_add(_heading(F.CHOOSE_TITLE))
@@ -805,9 +806,7 @@ func _box_r() -> float:
 
 func _font(_l0: Font, _l1: bool, _l2: float) -> FontVariation:
 	var _l3 := FontVariation.new()
-	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
-	if _l1:
-		_l3.variation_embolden = 0.6
+	TygaZenTheme.set_face(_l3, _l0, _l1)
 	_l3.spacing_glyph = roundi(_l2)
 	return _l3
 

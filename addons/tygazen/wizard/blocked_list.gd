@@ -262,16 +262,6 @@ func _pill(_l0: String, _l1: bool, _l2: Callable, _l3 := false) -> Button:
 		_l4.custom_minimum_size.x = maxf(44.0, _l11.get_string_size(_l0, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6).x + 40)
 	else:
 		_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if style.gloss and not _l1:
-			var _l12 := maxf(2.0, minf(_l5 * 0.35 - 3.0, _l5 / 2.0 - 0.55 * _l6 - 4.0))
-			var _l13 := Panel.new()
-			_l13.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_l13.add_theme_stylebox_override("panel", box(Color(1, 1, 1, 0.08), Color(0, 0, 0, 0), 0, _l12 / 2.0))
-			_l13.anchor_left = 0.1
-			_l13.anchor_right = 0.9
-			_l13.offset_top = 3
-			_l13.offset_bottom = 3 + _l12
-			_l4.add_child(_l13)
 	_l4.pressed.connect(_l2)
 	if _l1:
 		_l4.disabled = true

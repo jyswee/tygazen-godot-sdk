@@ -665,32 +665,22 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 			var _l28 := _l26 + maxf(0.0, (_l27 - _l25) / 2.0)
 			_l20.position = Vector2(maxf(8.0, _l28 - _l14 - 10.0), (_l7 - _l14) / 2.0)
 		_l6.resized.connect(_l24)
-	if style.gloss and not _l5 and not _l3 and _l2 != "dan":
-		var _l29 := maxf(2.0, minf(_l7 * 0.35 - 3.0, _l7 / 2.0 - 0.55 * _l11 - 4.0))
-		var _l30 := Panel.new()
-		_l30.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l30.add_theme_stylebox_override("panel", box(Color(1, 1, 1, 0.08 if _l2 == "sec" else 0.24), Color(0, 0, 0, 0), 0, _l29 / 2.0))
-		_l30.anchor_left = 0.1
-		_l30.anchor_right = 0.9
-		_l30.offset_top = 3
-		_l30.offset_bottom = 3 + _l29
-		_l6.add_child(_l30)
 	if _l4:
-		var _l31 := Control.new()
-		_l31.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l31.position = Vector2(20, _l7 / 2.0 - 9)
-		_l31.size = Vector2(18, 18)
-		var _l32 := [0.0]
-		_l31.draw.connect(func() -> void: _l31.draw_arc(Vector2(9, 9), 8, _l32[0], _l32[0] + TAU * 0.75, 24, _l9, 2.0, true))
-		var _l33 := func(_x = null) -> void:
-			_l32[0] = fmod(_l32[0] + 0.2, TAU)
-			_l31.queue_redraw()
-		_l6.add_child(_l31)
-		var _l34 := Timer.new()
-		_l34.wait_time = 0.016
-		_l34.autostart = true
-		_l34.timeout.connect(_l33)
-		_l31.add_child(_l34)
+		var _l29 := Control.new()
+		_l29.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l29.position = Vector2(20, _l7 / 2.0 - 9)
+		_l29.size = Vector2(18, 18)
+		var _l30 := [0.0]
+		_l29.draw.connect(func() -> void: _l29.draw_arc(Vector2(9, 9), 8, _l30[0], _l30[0] + TAU * 0.75, 24, _l9, 2.0, true))
+		var _l31 := func(_x = null) -> void:
+			_l30[0] = fmod(_l30[0] + 0.2, TAU)
+			_l29.queue_redraw()
+		_l6.add_child(_l29)
+		var _l32 := Timer.new()
+		_l32.wait_time = 0.016
+		_l32.autostart = true
+		_l32.timeout.connect(_l31)
+		_l29.add_child(_l32)
 	_l6.pressed.connect(func() -> void: press(_l0))
 	if _l3:
 		_l6.disabled = true

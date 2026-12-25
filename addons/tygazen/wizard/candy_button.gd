@@ -28,6 +28,7 @@ var press_ms := PRESS_MS
 var _font_size := 16
 var _min_font := 14
 var _off := 4.0
+var _lay_extra := 0.0
 var _tween: Tween
 
 static func make(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5: int = 1,
@@ -43,6 +44,7 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	var _l7 := _l1.pill_label(primary)
 	var _l8: Color = _l7[0]
 	_off = maxf(1.0, _l1.shadow_offset)
+	_lay_extra = maxf(0.0, maxf(1.0, _l1.layout_shadow()) - _off)
 	_font_size = _l3
 	_min_font = _l5
 	press_ms = 0.0 if _l6 else PRESS_MS
@@ -53,13 +55,14 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	for _l11 in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(_l11, _l10)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	custom_minimum_size = Vector2(0, _l4 + _off)
+	custom_minimum_size = Vector2(0, _l4 + _off + _lay_extra)
 	shadow = Panel.new()
 	shadow.name = PILL_SHADOW_NAME
 	shadow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	shadow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shadow.offset_left = _off
 	shadow.offset_top = _off
+	shadow.offset_bottom = -_lay_extra
 	shadow.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.72) if gloss else _l1.panel_shadow, _l9))
 	add_child(shadow)
 	face = Panel.new()
@@ -67,7 +70,7 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	face.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	face.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	face.offset_right = -_off
-	face.offset_bottom = -_off
+	face.offset_bottom = -_off - _lay_extra
 	add_child(face)
 	if gloss:
 		face.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.46), _l9))
@@ -81,17 +84,11 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 		body.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
 		body.add_theme_stylebox_override("panel", _flat(fill, maxf(0.0, _l9 - RING)))
 		face.add_child(body)
-		var _l12 := _l4 - 2.0 * RING
-		var _l13 := minf(GLOSS_BAND * _l12, gloss_cap_line(_l12, _l3))
-		var _l14 := 2.0
-		if _l13 - _l14 >= 3.0:
-			body.add_child(_blob(0.08, 0.50, _l14, _l13 - _l14, 0.22))
-			body.add_child(_blob(0.12, 0.40, _l14 + 1.0, maxf(1.5, _l13 - _l14 - 3.0), 0.38))
 	else:
-		var _l15 := _flat(fill, _l9)
-		_l15.set_border_width_all(2)
-		_l15.border_color = _l1.ink
-		face.add_theme_stylebox_override("panel", _l15)
+		var _l12 := _flat(fill, _l9)
+		_l12.set_border_width_all(2)
+		_l12.border_color = _l1.ink
+		face.add_theme_stylebox_override("panel", _l12)
 		body = face
 	_label = Label.new()
 	_label.name = PILL_LABEL_NAME
@@ -104,17 +101,17 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label.set_meta("tz_role", TygaZenTheme.TypeRole.BUTTON)
-	var _l16 := LabelSettings.new()
-	_l16.font_size = _l3
-	_l16.font_color = _l8
-	_l16.font = _font(_l1.role_font(TygaZenTheme.TypeRole.BUTTON, _l1.display), PILL_LETTER_SPACING,
+	var _l13 := LabelSettings.new()
+	_l13.font_size = _l3
+	_l13.font_color = _l8
+	_l13.font = _font(_l1.role_font(TygaZenTheme.TypeRole.BUTTON, _l1.display), PILL_LETTER_SPACING,
 		_l1.role_bold(TygaZenTheme.TypeRole.BUTTON, true))
 	if gloss:
-		_l16.shadow_size = 2
-		_l16.shadow_color = TygaZenTheme.darken(fill, 0.55)
-		_l16.shadow_offset = Vector2(0, 1.5)
-	ink_outline(_l16, _l7[1])
-	_label.label_settings = _l16
+		_l13.shadow_size = 2
+		_l13.shadow_color = TygaZenTheme.darken(fill, 0.55)
+		_l13.shadow_offset = Vector2(0, 1.5)
+	ink_outline(_l13, _l7[1])
+	_label.label_settings = _l13
 	body.add_child(_label)
 	button_down.connect(press.bind(true))
 	button_up.connect(press.bind(false))
@@ -206,9 +203,7 @@ func _fit_label() -> void:
 
 func _font(_l0: Font, _l1: float, _l2: bool) -> FontVariation:
 	var _l3 := FontVariation.new()
-	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
-	if _l2:
-		_l3.variation_embolden = 0.6
+	TygaZenTheme.set_face(_l3, _l0, _l2)
 	_l3.spacing_glyph = roundi(_l1)
 	return _l3
 
@@ -218,16 +213,3 @@ static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	_l2.set_corner_radius_all(roundi(_l1))
 	_l2.anti_aliasing = true
 	return _l2
-
-static func _blob(_l0: float, _l1: float, _l2: float, _l3: float, _l4: float) -> Panel:
-	var _l5 := Panel.new()
-	_l5.name = GLOSS_NAME
-	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l5.anchor_left = _l0
-	_l5.anchor_right = _l0 + _l1
-	_l5.anchor_top = 0.0
-	_l5.anchor_bottom = 0.0
-	_l5.offset_top = _l2
-	_l5.offset_bottom = _l2 + _l3
-	_l5.add_theme_stylebox_override("panel", _flat(Color(1, 1, 1, _l4), 999))
-	return _l5

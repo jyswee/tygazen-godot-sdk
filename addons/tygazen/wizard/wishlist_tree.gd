@@ -324,6 +324,7 @@ func _show_words() -> void:
 	if words_shown or not is_instance_valid(self):
 		return
 	words_shown = true
+	_drop_skeleton()
 	capture.modulate.a = 1.0
 	dash.modulate.a = 1.0
 	if _portrait != null:
@@ -486,6 +487,7 @@ func _build() -> void:
 		capture.modulate.a = 0.0
 		dash.modulate.a = 0.0
 		get_tree().create_timer(1.5).timeout.connect(_show_words)
+		_put_skeleton(true)
 		return
 	field = Control.new()
 	field.name = FIELD_NAME
@@ -532,6 +534,7 @@ func _build() -> void:
 		close_button.add_theme_font_override("font", font_of(_body_font(), false))
 		if themed():
 			themed_pill(close_button, false, _gap("close_h"), 0, 1.0, -1.0)
+		fit_label_share(close_button)
 		add_child(close_button)
 	narrow = narrow_view(_view_w(), _view_h())
 	_apply_narrow()
@@ -547,6 +550,7 @@ func _build() -> void:
 	capture.modulate.a = 0.0
 	dash.modulate.a = 0.0
 	get_tree().create_timer(1.5).timeout.connect(_show_words)
+	_put_skeleton(false)
 	_busy = true
 	_fresh = true
 	set_process(true)
@@ -1067,6 +1071,17 @@ func _set_collapsed(_l0: bool) -> void:
 	_panel_note.visible = not _l0
 	_panel_note_gap.visible = not _l0
 
+const SIGNUP_EDGE := 16.0
+
+static func goal_fill_ratio(t: Variant) -> float:
+	if not (t is Dictionary):
+		return 0.0
+	var _l0 := float(t.get("confirmed", 0)) if t.get("confirmed") != null else 0.0
+	var _l1: Variant = t.get("next")
+	var at := float(_l1.get("at", 0)) if _l1 is Dictionary and _l1.get("at") != null else 0.0
+	var _l2 := at if at > 0.0 else (float(t.get("goal", 0)) if t.get("goal") != null else 0.0)
+	return minf(1.0, _l0 / _l2) if _l2 > 0.0 else 0.0
+
 func _place_panels() -> void:
 	var _l0 := size.x
 	var _l1 := size.y
@@ -1088,57 +1103,59 @@ func _place_panels() -> void:
 	if _l8 != _short:
 		_short = _l8
 		_set_collapsed(_compact())
-	var _l9 := (_l6 - _l5) if _l3 else minf(_gap("panel_w"), _l6 - _l5)
-	panel.size = Vector2(_l9, 0)
-	var _l10 := panel.get_theme_stylebox("panel")
-	var _l11: float = (panel_scroll.get_child(0) as Control).get_combined_minimum_size().y + _l10.content_margin_top + _l10.content_margin_bottom
+	var _l9 := _l4.position.x + SIGNUP_EDGE
+	var _l10 := _l4.end.x - SIGNUP_EDGE
+	var _l11 := (_l10 - _l9) if _l3 else minf(_gap("panel_w"), _l10 - _l9)
+	panel.size = Vector2(_l11, 0)
+	var _l12 := panel.get_theme_stylebox("panel")
+	var _l13: float = (panel_scroll.get_child(0) as Control).get_combined_minimum_size().y + _l12.content_margin_top + _l12.content_margin_bottom
 	var k := _keyboard_room()
-	var _l12 := minf(_l4.end.y, _l1 - k) - _l2
-	var _l13 := maxf(0.0, _l12 - (_l4.position.y + _l2))
-	var _l14 := _l11 > _l13 + 0.5
-	var _l15 := ScrollContainer.SCROLL_MODE_AUTO if _l14 else ScrollContainer.SCROLL_MODE_DISABLED
-	if panel_scroll.vertical_scroll_mode != _l15:
-		panel_scroll.vertical_scroll_mode = _l15
-	if _l14:
-		_l11 = _l13
-		var _l16 := get_viewport().gui_get_focus_owner()
-		if _l16 != null and panel_scroll.is_ancestor_of(_l16) and k > 0.0:
+	var _l14 := (minf(_l4.end.y, _l1 - k) - _l2) if k > 0.0 else _l4.end.y - SIGNUP_EDGE
+	var _l15 := maxf(0.0, _l14 - (_l4.position.y + _l2))
+	var _l16 := _l13 > _l15 + 0.5
+	var _l17 := ScrollContainer.SCROLL_MODE_AUTO if _l16 else ScrollContainer.SCROLL_MODE_DISABLED
+	if panel_scroll.vertical_scroll_mode != _l17:
+		panel_scroll.vertical_scroll_mode = _l17
+	if _l16:
+		_l13 = _l15
+		var _l18 := get_viewport().gui_get_focus_owner()
+		if _l18 != null and panel_scroll.is_ancestor_of(_l18) and k > 0.0:
 			if submit_button.is_visible_in_tree():
 				panel_scroll.ensure_control_visible.call_deferred(submit_button)
-			panel_scroll.ensure_control_visible.call_deferred(_l16)
-	panel.size = Vector2(_l9, _l11)
-	panel.position = Vector2(_l6 - _l9, _l12 - _l11)
-	var _l17 := maxf(_l5, _l7)
-	var _l18 := _l6
-	var _l19 := minf(minf(520.0, _l0 * (0.70 if _l3 else 0.60)), _l18 - _l17)
-	var _l20 := _l4.position.y + _l2
-	if not _l3 and _goal_height(_l19) + _l20 + _l2 > panel.position.y:
-		_l18 = panel.position.x - _l2
-		_l19 = minf(_l19, _l18 - _l17)
-	_l19 = maxf(_l19, 0.0)
-	_goal_height(_l19)
-	var _l21 := clampf(_l0 * (0.58 if _l3 else 0.50) - _l19 / 2.0, _l17, maxf(_l17, _l18 - _l19))
-	goal.position = Vector2(_l21, _l20)
-	goal.size = Vector2(_l19, goal.get_combined_minimum_size().y)
+			panel_scroll.ensure_control_visible.call_deferred(_l18)
+	panel.size = Vector2(_l11, _l13)
+	panel.position = Vector2(_l10 - _l11, _l14 - _l13)
+	var _l19 := maxf(_l5, _l7)
+	var _l20 := _l6
+	var _l21 := minf(minf(520.0, _l0 * (0.70 if _l3 else 0.60)), _l20 - _l19)
+	var _l22 := _l4.position.y + _l2
+	if not _l3 and _goal_height(_l21) + _l22 + _l2 > panel.position.y:
+		_l20 = panel.position.x - _l2
+		_l21 = minf(_l21, _l20 - _l19)
+	_l21 = maxf(_l21, 0.0)
+	_goal_height(_l21)
+	var _l23 := clampf(_l0 * (0.58 if _l3 else 0.50) - _l21 / 2.0, _l19, maxf(_l19, _l20 - _l21))
+	goal.position = Vector2(_l23, _l22)
+	goal.size = Vector2(_l21, goal.get_combined_minimum_size().y)
 	_fit_goal()
-	goal.size = Vector2(_l19, goal.get_combined_minimum_size().y)
+	goal.size = Vector2(_l21, goal.get_combined_minimum_size().y)
 	_fit_chips()
-	var _l22 := goal.position.y + goal.size.y
-	var _l23 := _l22
+	var _l24 := goal.position.y + goal.size.y
+	var _l25 := _l24
 	hint_label.visible = not _l3 and not _os("hint").is_empty()
 	if hint_label.visible:
-		var _l24 := minf(_l19 + 96.0, _l18 - _l17)
-		hint_label.size = Vector2(_l24, 0)
-		hint_label.size = Vector2(_l24, hint_label.get_combined_minimum_size().y)
-		hint_label.position = Vector2(clampf(_l21 + _l19 / 2.0 - _l24 / 2.0, _l17, maxf(_l17, _l18 - _l24)), _l22 + _gap("hint_gap"))
-		_l23 = maxf(_l23, hint_label.position.y + hint_label.size.y)
+		var _l26 := minf(_l21 + 96.0, _l20 - _l19)
+		hint_label.size = Vector2(_l26, 0)
+		hint_label.size = Vector2(_l26, hint_label.get_combined_minimum_size().y)
+		hint_label.position = Vector2(clampf(_l23 + _l21 / 2.0 - _l26 / 2.0, _l19, maxf(_l19, _l20 - _l26)), _l24 + _gap("hint_gap"))
+		_l25 = maxf(_l25, hint_label.position.y + hint_label.size.y)
 	_make_way_above(k)
-	side_sheet = detail.visible and not _l3 and _l9 > 0.0 \
+	side_sheet = detail.visible and not _l3 and _l11 > 0.0 \
 		and (panel.position.x - _l2) - (_l4.position.x + 2.0 * _l2 + _gap("detail_w")) < SIDE_SHEET_FIELD
 	_place_crumbs()
-	if crumbs.visible and crumbs.position.y >= _l22 - 0.5:
-		_l23 = maxf(_l23, crumbs.position.y + crumbs.size.y)
-	_place_detail(_l23)
+	if crumbs.visible and crumbs.position.y >= _l24 - 0.5:
+		_l25 = maxf(_l25, crumbs.position.y + crumbs.size.y)
+	_place_detail(_l25)
 	_place_recentre()
 	_refit_if_moved()
 
@@ -1278,6 +1295,7 @@ func _boot() -> void:
 			_portrait.show_resting()
 		else:
 			_say(words().line("resting"), C("dim"))
+		_drop_skeleton()
 		return
 	var _l2: Dictionary = _l1["data"]
 	if _take_look(_l2) or (_game_theme() and _title_look() != null and _title_look().key() != look_key):
@@ -1297,6 +1315,146 @@ func _boot() -> void:
 		_dashboard(_os("id"))
 	elif _os("confirm") in ["invalid", "expired"]:
 		_say(words().line("linkBad"), C("error"))
+	_drop_skeleton()
+
+const SKELETON_NAME := "tz-skeleton"
+const SKELETON_RINGS_NAME := "tz-skeleton-rings"
+const SKELETON_ROWS_NAME := "tz-skeleton-rows"
+const SKELETON_GOAL_NAME := "tz-skeleton-goal"
+const SKELETON_PANEL_NAME := "tz-skeleton-panel"
+const SKELETON_RING_D := 440.0
+var _skeleton: Control
+
+func skeleton() -> Control:
+	return _skeleton if _skeleton != null and is_instance_valid(_skeleton) and _skeleton.is_inside_tree() else null
+
+func _skeleton_card(_l0: String, _l1: float, _l2: float, _l3: float, _l4: Array) -> PanelContainer:
+	var _l5 := C("line")
+	var _l6 := PanelContainer.new()
+	_l6.name = _l0
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l7 := box(Color(C("panel"), 1.0), _l5, theme_l().panel_stroke_width if themed() else 2.0,
+		theme_l().panel_radius if themed() else _l1)
+	_l7.set_content_margin_all(_l2)
+	_l6.add_theme_stylebox_override("panel", _l7)
+	var _l8 := VBoxContainer.new()
+	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l8.add_theme_constant_override("separation", int(_l3))
+	_l6.add_child(_l8)
+	var _l9 := faint(_l5, 0.7)
+	var _l10 := Color(C("accent"), 0.7)
+	for b: Array in _l4:
+		var _l11 := HBoxContainer.new()
+		_l11.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l11.add_theme_constant_override("separation", 0)
+		var _l12 := skeleton_bar(_l10 if b[3] else _l9, 0, b[1], b[2])
+		_l12.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l12.size_flags_stretch_ratio = b[0]
+		_l11.add_child(_l12)
+		if b[0] < 100.0:
+			var _l13 := Control.new()
+			_l13.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_l13.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_l13.size_flags_stretch_ratio = 100.0 - b[0]
+			_l11.add_child(_l13)
+		_l8.add_child(_l11)
+	return _l6
+
+func _put_skeleton(_l0: bool) -> void:
+	if _skeleton != null and is_instance_valid(_skeleton):
+		_skeleton.queue_free()
+	var _l1 := Control.new()
+	_l1.name = SKELETON_NAME
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.clip_contents = true
+	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_skeleton = _l1
+	var _l2 := C("line")
+	var _l3 := _skeleton_card(SKELETON_GOAL_NAME, 14, 13, 9, [[55.0, 13.0, 6.0, false], [70.0, 13.0, 6.0, false]])
+	var p := _skeleton_card(SKELETON_PANEL_NAME, 18, 18, 11, [[40.0, 13.0, 6.0, false], [85.0, 22.0, 6.0, false],
+		[70.0, 13.0, 6.0, false], [100.0, 42.0, 12.0, false], [100.0, 42.0, 12.0, false], [100.0, 44.0, 22.0, true]])
+	if _l0:
+		var _l4 := VBoxContainer.new()
+		_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l4.add_theme_constant_override("separation", 0)
+		_l1.add_child(_l4)
+		_l4.add_child(gap(12))
+		_l4.add_child(_l3)
+		_l4.add_child(gap(16))
+		var _l5 := VBoxContainer.new()
+		_l5.name = SKELETON_ROWS_NAME
+		_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l5.add_theme_constant_override("separation", 10)
+		for _l6 in 5:
+			_l5.add_child(skeleton_bar(faint(_l2, 0.7), 0, 42, 12))
+		_l4.add_child(_l5)
+		var _l7 := Control.new()
+		_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l7.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_l4.add_child(_l7)
+		_l4.add_child(p)
+		var _l8: Control = _portrait.bar if _portrait != null else null
+		var _l9 := func() -> void:
+			if not is_instance_valid(_l1) or not is_instance_valid(_l4) or _l1.is_queued_for_deletion():
+				return
+			var _l10 := minf(_l1.size.x, TygaZenWishlistPortrait.COLUMN + 32.0) - 32.0
+			var _l11 := 12.0
+			if _l8 != null and is_instance_valid(_l8) and _l8.is_inside_tree():
+				_l11 = maxf(_l11, _l8.get_global_rect().end.y - _l1.get_global_rect().position.y)
+			_l4.position = Vector2((_l1.size.x - _l10) / 2.0, _l11)
+			_l4.size = Vector2(_l10, maxf(0.0, _l1.size.y - _l11 - 12.0))
+		_l1.resized.connect(_l9)
+		if _l8 != null:
+			_l8.resized.connect(_l9)
+			_l8.item_rect_changed.connect(_l9)
+	else:
+		var _l12 := SKELETON_RING_D
+		var _l13 := Control.new()
+		_l13.name = SKELETON_RINGS_NAME
+		_l13.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l13.set_anchors_preset(Control.PRESET_CENTER)
+		_l13.position = Vector2(-_l12 / 2.0, -_l12 / 2.0)
+		_l13.size = Vector2(_l12, _l12)
+		for ring: Array in [[_l12, 0.5, false], [_l12 * 0.64, 0.4, false], [_l12 * 0.28, 0.3, false], [_l12 * 0.08, 0.35, true]]:
+			var _l14: float = ring[0]
+			var _l15 := Color(_l2.r, _l2.g, _l2.b, _l2.a * ring[1])
+			var _l16 := Panel.new()
+			_l16.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_l16.position = Vector2.ONE * (_l12 - _l14) / 2.0
+			_l16.size = Vector2(_l14, _l14)
+			var _l17 := box(_l15, Color(0, 0, 0, 0), 0, _l14 / 2.0) if ring[2] else box(Color(0, 0, 0, 0), _l15, 2, _l14 / 2.0)
+			_l17.corner_detail = 48
+			_l16.add_theme_stylebox_override("panel", _l17)
+			_l13.add_child(_l16)
+		_l1.add_child(_l13)
+		_l1.add_child(_l3)
+		_l1.add_child(p)
+		var _l18 := func() -> void:
+			var _l19 := minf(_l1.size.x * 0.6, 520.0)
+			_l3.size = Vector2(_l19, 0)
+			_l3.position = Vector2((_l1.size.x - _l19) / 2.0, 12)
+			var _l20 := minf(360.0, _l1.size.x * 0.92)
+			p.size = Vector2(_l20, 0)
+			p.position = Vector2(_l1.size.x - SIGNUP_EDGE - _l20, _l1.size.y - SIGNUP_EDGE - p.get_combined_minimum_size().y)
+		_l1.resized.connect(_l18)
+		_l3.minimum_size_changed.connect(_l18)
+		p.minimum_size_changed.connect(_l18)
+	add_child(_l1)
+	for c: Control in [goal, panel]:
+		if c != null:
+			c.modulate.a = 0.0
+	shimmer(reduced)
+
+func _drop_skeleton() -> void:
+	if _skeleton == null:
+		return
+	if is_instance_valid(_skeleton):
+		_skeleton.get_parent().remove_child(_skeleton)
+		_skeleton.queue_free()
+	_skeleton = null
+	for c: Control in [goal, panel]:
+		if c != null and is_instance_valid(c):
+			c.modulate.a = 1.0
 
 func _load_children(n: TreeNode) -> void:
 	if n.loaded or n.loading:
@@ -2443,7 +2601,7 @@ func _paint_goal(t: Variant) -> void:
 	var _l1 := int(t.get("confirmed", 0)) if t.get("confirmed") != null else 0
 	var _l2 := int(t.get("goal", 0)) if t.get("goal") != null else 0
 	goal_count.text = _count(_l1)
-	_goal_ratio = minf(1.0, float(_l1) / _l2) if _l2 > 0 else 0.0
+	_goal_ratio = goal_fill_ratio(t)
 	goal_fill.size = Vector2(goal_bar.size.x * _goal_ratio, goal_bar.custom_minimum_size.y)
 	var _l3: Variant = t.get("next")
 	var _l4 := ""

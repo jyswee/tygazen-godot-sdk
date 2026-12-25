@@ -37,6 +37,7 @@ var resolved: TygaZenPixelArtRenderer.Resolved
 var tab := "skin"
 var handle := ""
 var country := ""
+var country_picked := false
 var email := ""
 var dob_day := ""
 var dob_month := ""
@@ -293,7 +294,7 @@ func start_join() -> void:
 
 func login_problem() -> String:
 	if not is_email_or_handle(email):
-		return "Enter your email or your handle"
+		return "Enter your username or your email"
 	return check_problem()
 
 static func is_email_or_handle(_l0: String) -> bool:

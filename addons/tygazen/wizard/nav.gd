@@ -785,6 +785,7 @@ func _live() -> bool:
 func _input(_l0: InputEvent) -> void:
 	if not _live():
 		return
+	_bridge_touch(_l0)
 	if (_l0 is InputEventMouseButton and _l0.pressed) or (_l0 is InputEventScreenTouch and _l0.pressed):
 		set_mode("")
 		_pointer_inside = _hit_root(_l0.position)
@@ -812,6 +813,54 @@ func _input(_l0: InputEvent) -> void:
 		_esc_frame = _l3
 	if key(_l2, _l1.shift_pressed, _l1.echo):
 		get_viewport().set_input_as_handled()
+
+static var _bridged: WeakRef = weakref(null)
+var _bridging := false
+
+func _bridge_touch(_l0: InputEvent) -> void:
+	if Input.emulate_mouse_from_touch or not (_l0 is InputEventScreenTouch or _l0 is InputEventScreenDrag):
+		return
+	if _l0.get("index") != 0 or _bridged.get_ref() == _l0:
+		return
+	var _l1: InputEventMouse
+	if _l0 is InputEventScreenTouch:
+		var _l2 := _l0 as InputEventScreenTouch
+		if _l2.pressed:
+			if not _hit_root(_l2.position):
+				return
+			_bridging = true
+		elif not _bridging:
+			return
+		else:
+			_bridging = false
+		var _l3 := InputEventMouseButton.new()
+		_l3.button_index = MOUSE_BUTTON_LEFT
+		_l3.pressed = _l2.pressed and not _l2.canceled
+		_l3.canceled = _l2.canceled
+		_l3.double_click = _l2.double_tap
+		_l3.button_mask = MOUSE_BUTTON_MASK_LEFT if _l2.pressed else 0
+		_l1 = _l3
+	else:
+		if not _bridging:
+			return
+		var _l4 := _l0 as InputEventScreenDrag
+		var _l5 := InputEventMouseMotion.new()
+		_l5.relative = _l4.relative
+		_l5.screen_relative = _l4.screen_relative
+		_l5.velocity = _l4.velocity
+		_l5.screen_velocity = _l4.screen_velocity
+		_l5.button_mask = MOUSE_BUTTON_MASK_LEFT
+		_l1 = _l5
+	_bridged = weakref(_l0)
+	_l1.position = _l0.position
+	_l1.global_position = _l0.position
+	_l1.device = _l0.device
+	var _l6 := get_viewport()
+	if _l6 != null:
+		_l6.push_input.call_deferred(_l1, true)
+
+func bridging_touch() -> bool:
+	return _bridging
 
 func _hit_root(_l0: Vector2) -> bool:
 	if root is Control:
@@ -1088,8 +1137,7 @@ func open_pad_keyboard(_l0: Control, _l1 := "") -> Control:
 	_l29.clip_text = true
 	_l29.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_l29.add_theme_font_size_override("font_size", _l26)
-	if _l2.body != null:
-		_l29.add_theme_font_override("font", _l2.body)
+	_l29.add_theme_font_override("font", _l2.body if _l2.body != null else TygaZenTheme.default_face())
 	_l29.add_theme_color_override("font_color", _l2.ink)
 	_l27.add_child(_l29)
 	_l25.add_child(_l27)
@@ -1191,16 +1239,13 @@ func open_pad_keyboard(_l0: Control, _l1 := "") -> Control:
 static func key_font(_l0: TygaZenTheme) -> FontVariation:
 	var _l1 := FontVariation.new()
 	var _l2: Font = _l0.display if _l0.display != null else _l0.body
-	_l1.base_font = _l2 if _l2 != null else ThemeDB.fallback_font
-	_l1.variation_embolden = 0.6
+	TygaZenTheme.set_face(_l1, _l2, true)
 	return _l1
 
 static func space_key_font(_l0: TygaZenTheme) -> FontVariation:
 	var _l1 := FontVariation.new()
 	var _l2: Font = _l0.role_font(TygaZenTheme.TypeRole.BUTTON, _l0.display if _l0.display != null else _l0.body)
-	_l1.base_font = _l2 if _l2 != null else ThemeDB.fallback_font
-	if _l0.role_bold(TygaZenTheme.TypeRole.BUTTON, true):
-		_l1.variation_embolden = 0.6
+	TygaZenTheme.set_face(_l1, _l2, _l0.role_bold(TygaZenTheme.TypeRole.BUTTON, true))
 	return _l1
 
 static func pad_need(_l0: String) -> float:
@@ -1324,32 +1369,43 @@ static func _reveal_field(_l0: ScrollContainer, _l1: Control) -> void:
 	var _l7 := _l5.position.y - pad - _l3.position.y
 	var _l8 := _l5.position.y - pad
 	var _l9 := false
-	var _l10 := _l1.get_parent()
-	if _l10 is Container and _l1.get_index() > 0:
-		var _l11 := _l10.get_child(_l1.get_index() - 1) as Control
-		if _l11 is Label and _l11.visible:
-			var _l12 := Rect2(_l11.get_global_transform().origin, _l11.size * _l11.get_global_transform().get_scale())
-			if _l5.position.y - _l12.end.y <= 16.0 * _l2.y and _l5.end.y - _l12.position.y <= _l3.size.y:
-				_l8 = _l12.position.y
+	var _l10 := -INF
+	var _l11 := _l1.get_parent()
+	if _l11 is Container and _l1.get_index() > 0:
+		var _l12 := _l11.get_child(_l1.get_index() - 1) as Control
+		if _l12 is Label and _l12.visible:
+			var _l13 := Rect2(_l12.get_global_transform().origin, _l12.size * _l12.get_global_transform().get_scale())
+			if _l5.position.y - _l13.end.y <= 16.0 * _l2.y and _l5.end.y - _l13.position.y <= _l3.size.y:
+				_l8 = _l13.position.y
 				_l9 = true
+	if _l11 is Container and _l1.get_index() < _l11.get_child_count() - 1:
+		var _l14 := _l11.get_child(_l1.get_index() + 1) as Control
+		if _l14 is Label and _l14.visible and not (_l14 as Label).text.strip_edges().is_empty():
+			var _l15 := Rect2(_l14.get_global_transform().origin, _l14.size * _l14.get_global_transform().get_scale())
+			var _l16 := minf(_l8, _l5.position.y - pad)
+			if _l15.position.y - _l5.end.y <= 16.0 * _l2.y and _l15.end.y - _l16 <= _l3.size.y:
+				_l6 = maxf(_l6, _l15.end.y - _l3.end.y)
+				_l10 = _l15.end.y - _l3.end.y
 	if _l5.position.y - pad >= _l3.position.y - 0.5 and _l5.end.y + pad <= _l3.end.y + 0.5 \
 			or (_l9 and _l5.position.y >= _l3.position.y - 0.5 and _l5.end.y <= _l3.end.y + 0.5):
-		var _l13 := (_l5.end.y - _l3.end.y) if _l9 else _l6
-		var _l14 := 0.0
+		var _l17 := maxf((_l5.end.y - _l3.end.y) if _l9 else _l6, _l10)
+		var _l18 := 0.0
 		if _l8 < _l3.position.y - 0.5:
-			_l14 = maxf(_l8 - _l3.position.y, _l13)
-		_l14 = _between_items(_l0, _l14, _l13, minf(_l7, maxf(_l14, _l8 - _l3.position.y)))
-		if absf(_l14) >= 0.5:
-			_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l14 / _l2.y))
+			_l18 = maxf(_l8 - _l3.position.y, _l17)
+		elif _l17 > 0.5:
+			_l18 = _l17
+		_l18 = _between_items(_l0, _l18, _l17, minf(_l7, maxf(_l18, _l8 - _l3.position.y)))
+		if absf(_l18) >= 0.5:
+			_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l18 / _l2.y))
 		return
 	if _l5.size.y + 2.0 * pad > _l3.size.y:
-		var _l15 := _l5.position.y - pad - _l3.position.y
-		_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l15 / _l2.y))
+		var _l19 := _l5.position.y - pad - _l3.position.y
+		_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l19 / _l2.y))
 		return
-	var _l16 := _l8 - _l3.position.y
-	var _l17 := (_l5.end.y - _l3.end.y) if _l9 else _l6
-	_l16 = _between_items(_l0, clampf(_l16, _l17, _l7), _l17, _l7)
-	_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l16 / _l2.y))
+	var _l20 := _l8 - _l3.position.y
+	var _l21 := maxf((_l5.end.y - _l3.end.y) if _l9 else _l6, _l10)
+	_l20 = _between_items(_l0, clampf(_l20, _l21, _l7), _l21, _l7)
+	_l0.scroll_vertical = maxi(0, _l0.scroll_vertical + roundi(_l20 / _l2.y))
 
 func _veil_cut() -> void:
 	var _l0: Dictionary = {}

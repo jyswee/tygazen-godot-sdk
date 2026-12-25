@@ -59,12 +59,12 @@ func field(_l0: Control, _l1: Callable = Callable()) -> Control:
 		_submits.erase(_l0))
 	return _l0
 
-func _blurred(_l0: Control) -> void:
-	if active == _l0 and (not is_instance_valid(_l0) or not _l0.is_inside_tree() or not _l0.has_focus()):
+func _blurred(_l0) -> void:
+	if active == _l0 and (not is_instance_valid(_l0) or not (_l0 as Control).is_inside_tree() or not (_l0 as Control).has_focus()):
 		dismiss()
 
-func _unedited(_l0: Control) -> void:
-	if active == _l0 and is_instance_valid(_l0) and _l0.is_inside_tree() and _l0 is LineEdit and not (_l0 as LineEdit).is_editing():
+func _unedited(_l0) -> void:
+	if active == _l0 and is_instance_valid(_l0) and (_l0 as Control).is_inside_tree() and _l0 is LineEdit and not (_l0 as LineEdit).is_editing():
 		dismiss()
 
 func tick() -> void:

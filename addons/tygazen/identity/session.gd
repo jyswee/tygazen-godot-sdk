@@ -62,6 +62,7 @@ func set_player(_l0: PlayerRef) -> void:
 	if _l0 == null:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(FILE))
 	else:
+		drop_guest()
 		if not _l0.persona_key.is_empty():
 			var _l1 := ConfigFile.new()
 			_l1.set_value("player", "handle", _l0.handle)
@@ -151,3 +152,50 @@ func last_player() -> PlayerRef:
 func forget_last_player() -> void:
 	if FileAccess.file_exists(LAST_FILE):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(LAST_FILE))
+
+static var _adopted := {}
+static var guest_refresh := Callable()
+
+static func adopt_guest(_l0: Variant) -> Error:
+	if not _l0 is Dictionary:
+		return ERR_INVALID_DATA
+	var _l1: Dictionary = _l0
+	var _l2: Variant = _l1.get("signupToken")
+	if not (_l1.get("guest") is bool and _l1.get("guest") == true) or not _l2 is String or (_l2 as String).is_empty():
+		return ERR_INVALID_DATA
+	_adopted = {"token": _l2, "personaKey": _str(_l1.get("personaKey")), "handle": _str(_l1.get("handle")),
+		"expiresAt": _str(_l1.get("signupTokenExpiresAt"))}
+	return OK
+
+static func _str(_l0: Variant) -> String:
+	return "" if _l0 == null else str(_l0)
+
+static func adopted_guest() -> Variant:
+	if _adopted.is_empty():
+		return null
+	return {"personaKey": _adopted.personaKey, "handle": _adopted.handle, "expiresAt": _adopted.expiresAt}
+
+static func adopted_guest_token() -> String:
+	return "" if _adopted.is_empty() else str(_adopted.token)
+
+static func adopted_guest_expiry() -> float:
+	return -1.0 if _adopted.is_empty() else iso_unix(str(_adopted.expiresAt))
+
+static func iso_unix(_l0: String) -> float:
+	var _l1 := RegEx.create_from_string(
+		"^(\\d{4})-(\\d{2})-(\\d{2})[T ](\\d{2}):(\\d{2}):(\\d{2})(\\.\\d+)?(Z|([+-])(\\d{2}):?(\\d{2}))?$")
+	var _l2 := _l1.search(_l0.strip_edges())
+	if _l2 == null:
+		return -1.0
+	var _l3 := float(Time.get_unix_time_from_datetime_dict({"year": int(_l2.get_string(1)), "month": int(_l2.get_string(2)),
+		"day": int(_l2.get_string(3)), "hour": int(_l2.get_string(4)), "minute": int(_l2.get_string(5)),
+		"second": int(_l2.get_string(6))}))
+	if not _l2.get_string(7).is_empty():
+		_l3 += float(_l2.get_string(7))
+	if not _l2.get_string(9).is_empty():
+		var _l4 := int(_l2.get_string(10)) * 3600 + int(_l2.get_string(11)) * 60
+		_l3 -= _l4 if _l2.get_string(9) == "+" else -_l4
+	return _l3
+
+static func drop_guest() -> void:
+	_adopted = {}

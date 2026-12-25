@@ -109,6 +109,7 @@ func _compose_bar() -> void:
 		_l0.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		if v.themed():
 			v.themed_pill(_l0, false, 44.0, 0, 1.0, 18.0)
+		TygaZenSdkView.fit_label_share(_l0)
 		v.close_button = _l0
 		bar.add_child(_l0)
 	var _l1 := TygaZenSdkView.wrapped(v.text("", caption_size(), v.C("info"), true, v._display_font(), false, ROLE.CAPTION), false)

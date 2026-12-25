@@ -45,7 +45,7 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 		last_result = fail(TRANSPORT, "TygaZen is not in the scene tree")
 		return last_result
 	var _l4 := HTTPRequest.new()
-	_l4.timeout = TIMEOUT_SECONDS
+	_l4.timeout = 0.0
 	_host.add_child(_l4)
 	var _l5 := headers(_l3)
 	if _l0 == HTTPClient.METHOD_POST or _l0 == HTTPClient.METHOD_PATCH or _l0 == HTTPClient.METHOD_PUT:
@@ -56,38 +56,41 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 		last_result = fail(TRANSPORT, "request not started: " + error_string(_l6))
 		return last_result
 	var _l7: Array = []
-	if cancelled.is_valid():
-		var _l8: Array = []
-		_l4.request_completed.connect(func(a: int, _l9: int, _l10: PackedStringArray, _l11: PackedByteArray) -> void: _l8.append([a, _l9, _l10, _l11]))
-		while _l8.is_empty():
-			if bool(cancelled.call()) or not is_instance_valid(_l4) or not _l4.is_inside_tree():
-				if is_instance_valid(_l4):
-					_l4.cancel_request()
-					_l4.queue_free()
-				last_result = fail(CANCELLED)
-				return last_result
-			await _l4.get_tree().process_frame
-		_l7 = _l8[0]
-		if bool(cancelled.call()):
-			_l4.queue_free()
+	var _l8 := Time.get_ticks_msec() + int(TIMEOUT_SECONDS * 1000.0)
+	var _l9: Array = []
+	_l4.request_completed.connect(func(a: int, _l10: int, _l11: PackedStringArray, _l12: PackedByteArray) -> void: _l9.append([a, _l10, _l11, _l12]))
+	var _l13 := _l4.get_tree()
+	while _l9.is_empty():
+		if (cancelled.is_valid() and bool(cancelled.call())) or not is_instance_valid(_l4) or not _l4.is_inside_tree():
+			if is_instance_valid(_l4):
+				_l4.cancel_request()
+				_l4.queue_free()
 			last_result = fail(CANCELLED)
 			return last_result
-	else:
-		_l7 = await _l4.request_completed
-	_l4.queue_free()
-	var _l12: int = _l7[0]
-	var _l13: int = _l7[1]
-	var _l14: PackedByteArray = _l7[3]
-	var _l15: PackedStringArray = _l7[2]
-	if _l12 != HTTPRequest.RESULT_SUCCESS:
-		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l12), _l13)
-		last_result["headers"] = _l15
+		if Time.get_ticks_msec() >= _l8:
+			_l4.cancel_request()
+			_l9.append([HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray()])
+			break
+		await _l13.process_frame
+	_l7 = _l9[0]
+	if is_instance_valid(_l4):
+		_l4.queue_free()
+	if cancelled.is_valid() and bool(cancelled.call()):
+		last_result = fail(CANCELLED)
 		return last_result
-	last_text = _l14.get_string_from_utf8()
-	last_result = envelope(_l13, last_text)
-	last_result["headers"] = _l15
+	var _l14: int = _l7[0]
+	var _l15: int = _l7[1]
+	var _l16: PackedByteArray = _l7[3]
+	var _l17: PackedStringArray = _l7[2]
+	if _l14 != HTTPRequest.RESULT_SUCCESS:
+		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l14), _l15)
+		last_result["headers"] = _l17
+		return last_result
+	last_text = _l16.get_string_from_utf8()
+	last_result = envelope(_l15, last_text)
+	last_result["headers"] = _l17
 	if not last_result["ok"] and config != null and config.clips_verbose_logging:
-		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l13, last_result["error"]])
+		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l15, last_result["error"]])
 	return last_result
 
 func _http_get(_l0: String) -> Dictionary:
@@ -119,6 +122,20 @@ func _extras(_l0: String, _l1: String, _l2: String, _l3 := true) -> String:
 
 func claim(_l0: String, _l1: String, _l2: String, _l3: String, _l4: String,
 		return_url := "", check_token := "", check_answer := "") -> Dictionary:
+	var _l5 := (config == null or config.guest_token.is_empty()) and not TygaZenSession.adopted_guest_token().is_empty()
+	if _l5:
+		var _l6 := TygaZenSession.adopted_guest_expiry()
+		if _l6 >= 0.0 and _l6 - Time.get_unix_time_from_system() < GUEST_REFRESH_BEFORE_SECONDS:
+			await _refresh_guest()
+	var _l7 := await _post_claim(_l0, _l1, _l2, _l3, _l4, return_url, check_token, check_answer)
+	if _l5 and _guest_expired(_l7) and await _refresh_guest():
+		_l7 = await _post_claim(_l0, _l1, _l2, _l3, _l4, return_url, check_token, check_answer)
+	if _l7.get("ok") == true and _l7.get("data") is Dictionary and (_l7["data"] as Dictionary).get("ok") == true:
+		TygaZenSession.drop_guest()
+	return _l7
+
+func _post_claim(_l0: String, _l1: String, _l2: String, _l3: String, _l4: String,
+		return_url: String, check_token: String, check_answer: String) -> Dictionary:
 	var _l5 := "{"
 	_l5 += "\"email\":\"" + _esc(_l2) + "\","
 	_l5 += "\"date_of_birth\":\"" + _esc(_l3) + "\","
@@ -127,10 +144,42 @@ func claim(_l0: String, _l1: String, _l2: String, _l3: String, _l4: String,
 	_l5 += "\"pixel\":" + ("null" if _l4.is_empty() else _l4) + ","
 	_l5 += "\"spine\":null"
 	_l5 += _extras(return_url, check_token, check_answer)
-	if config != null and not config.guest_token.is_empty():
-		_l5 += ",\"guest\":\"" + _esc(config.guest_token) + "\""
+	var _l6 := config.guest_token if config != null and not config.guest_token.is_empty() \
+		else TygaZenSession.adopted_guest_token()
+	if not _l6.is_empty():
+		_l5 += ",\"guest\":\"" + _esc(_l6) + "\""
 	_l5 += "}"
 	return await _http_post("/auth/join/claim", _l5)
+
+static func _guest_expired(_l0: Dictionary) -> bool:
+	var _l1: Variant = _l0.get("data")
+	return int(_l0.get("status", 0)) == 400 and _l1 is Dictionary and str((_l1 as Dictionary).get("field", "")) == "guest" \
+		and str((_l1 as Dictionary).get("reason", "")) == "expired"
+
+const GUEST_REFRESH_BEFORE_SECONDS := 60.0
+const GUEST_REFRESH_TIMEOUT_SECONDS := 15.0
+static var guest_refresh_timeout_override := -1.0
+
+func _refresh_guest() -> bool:
+	var _l0: Callable = TygaZenSession.guest_refresh
+	if not _l0.is_valid() or _host == null or not _host.is_inside_tree():
+		return false
+	var _l1 := {"done": false, "answer": null}
+	var _l2 := func() -> void:
+		var a: Variant = await _l0.call()
+		_l1["answer"] = a
+		_l1["done"] = true
+	_l2.call()
+	var _l3 := guest_refresh_timeout_override if guest_refresh_timeout_override >= 0.0 else GUEST_REFRESH_TIMEOUT_SECONDS
+	var _l4 := Time.get_ticks_msec() + int(_l3 * 1000.0)
+	var _l5 := _host.get_tree()
+	while not _l1["done"] and Time.get_ticks_msec() < _l4:
+		await _l5.process_frame
+	if not _l1["done"]:
+		push_warning("[Tygazen] the guest refresh hook did not answer within %s s; the claim goes on with the guest it has"
+			% _l3)
+		return false
+	return TygaZenSession.adopt_guest(_l1["answer"]) == OK
 
 func resend(_l0: String, _l1 := "", _l2 := "", _l3 := "") -> Dictionary:
 	var _l4 := "" if _l3.is_empty() else ",\"resendPass\":\"" + _esc(_l3) + "\""
@@ -164,7 +213,10 @@ func claim_status(_l0: String) -> Dictionary:
 		last_result = fail(POLL_REQUIRED)
 		last_result["data"] = {"ok": false, "reason": POLL_REQUIRED}
 		return last_result
-	return await _http_get("/auth/join/status?poll=" + _l1)
+	var _l2 := await _http_get("/auth/join/status?poll=" + _l1)
+	if _l2.get("ok") == true and _l2.get("data") is Dictionary and str((_l2["data"] as Dictionary).get("status", "")) == "claimed":
+		TygaZenSession.drop_guest()
+	return _l2
 
 const CODE_FORMAT := "code_format"
 const CANCELLED := "cancelled"
@@ -186,8 +238,11 @@ func sign_in_with_code(_l0: String, _l1: String, _l2: Callable = Callable()) -> 
 		last_result = fail(CODE_FORMAT)
 		last_result["data"] = {"ok": false, "reason": CODE_FORMAT}
 		return last_result
-	return await send(HTTPClient.METHOD_POST, config.base_url() + "/auth/join/code",
+	var _l6 := await send(HTTPClient.METHOD_POST, config.base_url() + "/auth/join/code",
 		"{\"poll\":\"" + _l3 + "\",\"code\":\"" + _l4 + "\"}", PackedStringArray(), _l2)
+	if _l6.get("ok") == true:
+		TygaZenSession.drop_guest()
+	return _l6
 
 const RENEW_SECRET_REQUIRED := "renew_secret_required"
 

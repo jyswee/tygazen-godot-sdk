@@ -201,76 +201,93 @@ const PILL_LABEL_NAME := "tz-pill-label"
 const ROLE_META := "tz_role"
 const GLOSS_NAME := "tz-gloss"
 
-func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: float, _l6 := false) -> void:
+func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: float) -> void:
 	if _l3 <= 0:
 		_l3 = _l0.get_theme_font_size("font_size")
-	var _l7 := _l0.get_theme_stylebox("normal")
-	var _l8 := [_l7.content_margin_left, _l7.content_margin_right] if _l7 != null else [0.0, 0.0]
-	var _l9 := theme_l()
-	var _l10 := _l9.accent if _l1 else _l9.secondary
-	var _l11 := pill_ink(_l1)
-	var _l12: Color = _l11[0]
-	var _l13: Color = _l11[1]
-	var _l14 := TygaZenTheme.darken(_l10, 0.46) if _l9.gloss else _l9.ink
-	var _l15 := _l2 / 2.0 if _l9.button_radius < 0 else _l9.button_radius
-	for _l16 in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var _l17 := box(_l10 if _l16 != "hover" else _l10.lerp(_l12, 0.08), _l14, 2, _l15)
-		_l17.content_margin_left = _l5 if _l5 >= 0.0 else _l8[0]
-		_l17.content_margin_right = _l5 if _l5 >= 0.0 else _l8[1]
-		_l17.content_margin_top = 0
-		_l17.content_margin_bottom = 0
-		_l0.add_theme_stylebox_override(_l16, _l17)
+	var _l6 := _l0.get_theme_stylebox("normal")
+	var _l7 := [_l6.content_margin_left, _l6.content_margin_right] if _l6 != null else [0.0, 0.0]
+	var _l8 := theme_l()
+	var _l9 := _l8.accent if _l1 else _l8.secondary
+	var _l10 := pill_ink(_l1)
+	var _l11: Color = _l10[0]
+	var _l12: Color = _l10[1]
+	var _l13 := TygaZenTheme.darken(_l9, 0.46) if _l8.gloss else _l8.ink
+	var _l14 := _l2 / 2.0 if _l8.button_radius < 0 else _l8.button_radius
+	for _l15 in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var _l16 := box(_l9 if _l15 != "hover" else _l9.lerp(_l11, 0.08), _l13, 2, _l14)
+		_l16.content_margin_left = _l5 if _l5 >= 0.0 else _l7[0]
+		_l16.content_margin_right = _l5 if _l5 >= 0.0 else _l7[1]
+		_l16.content_margin_top = 0
+		_l16.content_margin_bottom = 0
+		_l0.add_theme_stylebox_override(_l15, _l16)
 	_l0.custom_minimum_size.y = _l2
 	_l0.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
-	var _l18: Font = _l9.role_font(TygaZenTheme.TypeRole.BUTTON, _l9.display if _l9.display != null else _body_font())
-	var _l19 := font_of(_l18, _l9.role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l3)
-	_l19.spacing_glyph = roundi(_l4)
-	_l0.add_theme_font_override("font", _l19)
+	var _l17: Font = _l8.role_font(TygaZenTheme.TypeRole.BUTTON, _l8.display if _l8.display != null else _body_font())
+	var _l18 := font_of(_l17, _l8.role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l3)
+	_l18.spacing_glyph = roundi(_l4)
+	_l0.add_theme_font_override("font", _l18)
 	_l0.add_theme_font_size_override("font_size", _l3)
-	for _l20 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		_l0.add_theme_color_override(_l20, _l12)
-	_l0.add_theme_color_override("font_disabled_color", Color(_l12, _l12.a * 0.5))
-	if _l13.a > 0.0:
-		_l0.add_theme_color_override("font_outline_color", _l13)
+	for _l19 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_l0.add_theme_color_override(_l19, _l11)
+	_l0.add_theme_color_override("font_disabled_color", Color(_l11, _l11.a * 0.5))
+	if _l12.a > 0.0:
+		_l0.add_theme_color_override("font_outline_color", _l12)
 		_l0.add_theme_constant_override("outline_size", pill_outline_size(_l3))
 	_l0.text = _l0.text.to_upper()
-	if not _l9.gloss:
+	if not _l8.gloss:
 		return
-	_l0.add_theme_color_override("font_shadow_color", TygaZenTheme.darken(_l10, 0.55))
+	_l0.add_theme_color_override("font_shadow_color", TygaZenTheme.darken(_l9, 0.55))
 	_l0.add_theme_constant_override("shadow_offset_x", 0)
 	_l0.add_theme_constant_override("shadow_offset_y", 2)
-	var _l21 := minf(_l2 * 0.35 - 3.0, _l2 / 2.0 - 0.55 * _l3 - 4.0)
-	if _l6:
-		_l21 = maxf(2.0, _l21)
-	if _l21 < 2.0:
-		return
-	var _l22 := Panel.new()
-	_l22.name = GLOSS_NAME
-	_l22.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l22.anchor_left = 0.1
-	_l22.anchor_right = 0.9
-	_l22.offset_top = 3
-	_l22.offset_bottom = 3 + _l21
-	_l22.add_theme_stylebox_override("panel", box(Color(1, 1, 1, 0.24 if _l1 else 0.08), Color(0, 0, 0, 0), 0, _l21 / 2.0))
-	_l0.add_child(_l22)
-	var _l23 := Label.new()
-	_l23.name = PILL_LABEL_NAME
-	_l23.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l23.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l23.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l23.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var _l24 := LabelSettings.new()
-	_l24.font = _l19
-	_l24.font_size = _l3
-	_l24.font_color = _l12
-	_l24.shadow_color = TygaZenTheme.darken(_l10, 0.55)
-	_l24.shadow_offset = Vector2(0, 2)
-	if _l13.a > 0.0:
-		_l24.outline_color = _l13
-		_l24.outline_size = pill_outline_size(_l3)
-	_l23.label_settings = _l24
-	_l0.add_child(_l23)
+	var _l20 := Label.new()
+	_l20.name = PILL_LABEL_NAME
+	_l20.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l20.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l20.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l20.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var _l21 := LabelSettings.new()
+	_l21.font = _l18
+	_l21.font_size = _l3
+	_l21.font_color = _l11
+	_l21.shadow_color = TygaZenTheme.darken(_l9, 0.55)
+	_l21.shadow_offset = Vector2(0, 2)
+	if _l12.a > 0.0:
+		_l21.outline_color = _l12
+		_l21.outline_size = pill_outline_size(_l3)
+	_l20.label_settings = _l21
+	_l0.add_child(_l20)
 	set_pill_text(_l0, _l0.text)
+
+const LABEL_SHARE := 0.62
+
+static func fit_label_share(_l0: Button) -> void:
+	var _l1 := func() -> void:
+		if not is_instance_valid(_l0):
+			return
+		var _l2 := _l0.get_node_or_null(PILL_LABEL_NAME) as Label
+		var _l3 := _l2.text if _l2 != null else _l0.text
+		var _l4: Font = _l2.label_settings.font if _l2 != null and _l2.label_settings != null else _l0.get_theme_font("font")
+		var _l5: int = _l2.label_settings.font_size if _l2 != null and _l2.label_settings != null else _l0.get_theme_font_size("font_size")
+		if _l3.is_empty() or _l4 == null:
+			return
+		var _l6 := _l4.get_string_size(_l3, HORIZONTAL_ALIGNMENT_LEFT, -1, _l5).x
+		if not (_l6 > 0.0):
+			return
+		for _l7 in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			if not _l0.has_theme_stylebox_override(_l7):
+				continue
+			var _l8 := _l0.get_theme_stylebox(_l7)
+			var _l9 := float((_l8 as StyleBoxFlat).border_width_left) if _l8 is StyleBoxFlat else 0.0
+			var _l10 := ceilf((_l6 / LABEL_SHARE - _l6) / 2.0 - _l9) + _l9
+			if _l10 > _l8.content_margin_left + 0.5:
+				_l8.content_margin_left = _l10
+				_l8.content_margin_right = _l10
+			if _l7 == "normal":
+				var _l11 := ceilf(_l6 + 2.0 * maxf(_l10, _l8.content_margin_left))
+				if _l0.custom_minimum_size.x > 0.0 and _l11 > _l0.custom_minimum_size.x + 0.5:
+					_l0.custom_minimum_size.x = _l11
+	_l0.resized.connect(_l1)
+	_l1.call_deferred()
 
 static func pill_outline_size(_l0: int) -> int:
 	return TygaZenCandyButton.PILL_OUTLINE_SIZE
@@ -299,11 +316,8 @@ const LINE_PITCH_EM := 1.2
 
 static func font_of(_l0: Font, _l1: bool, _l2 := 0) -> FontVariation:
 	var _l3 := FontVariation.new()
-	_l3.base_font = _l0 if _l0 != null else ThemeDB.fallback_font
-	if _l1:
-		_l3.variation_embolden = 0.6
-		if _l2 > 0:
-			_l3.spacing_glyph = roundi(BOLD_SPACING_EM * _l2)
+	if TygaZenTheme.set_face(_l3, _l0, _l1) and _l2 > 0:
+		_l3.spacing_glyph = roundi(BOLD_SPACING_EM * _l2)
 	return _l3
 
 func role_bold(_l0: int, _l1: bool) -> bool:
@@ -464,3 +478,58 @@ func offline_chip_node(_l0: String, _l1 := "") -> Control:
 	_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_l4.add_child(_l6)
 	return _l4
+
+const SKELETON_BAR_GROUP := "tz-skeleton-bar"
+const SHIMMER_NAME := "tz-shimmer"
+const SHIMMER_LOW := 0.35
+const SHIMMER_HIGH := 0.7
+const SHIMMER_HELD := 0.5
+const SHIMMER_SECONDS := 1.2
+
+static func faint(_l0: Color, _l1: float) -> Color:
+	return Color(_l0.r, _l0.g, _l0.b, clampf(maxf(_l0.a, 0.25) * _l1 * 2.0, 0.0, 1.0))
+
+static func skeleton_bar(_l0: Color, _l1: float, _l2: float, _l3: float) -> Panel:
+	var _l4 := Panel.new()
+	_l4.add_to_group(SKELETON_BAR_GROUP)
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.custom_minimum_size = Vector2(maxf(_l1, 0.0), maxf(_l2, 0.0))
+	_l4.add_theme_stylebox_override("panel", box(_l0, Color(0, 0, 0, 0), 0, _l3))
+	_l4.modulate.a = SHIMMER_HELD
+	return _l4
+
+func shimmer(_l0: bool) -> void:
+	if _l0:
+		return
+	var _l1 := get_node_or_null(SHIMMER_NAME) as _Shimmer
+	if _l1 == null:
+		_l1 = _Shimmer.new()
+		_l1.name = SHIMMER_NAME
+		add_child(_l1)
+	_l1.start()
+
+func skeleton_bars() -> Array[Control]:
+	var _l0: Array[Control] = []
+	for _l1 in get_tree().get_nodes_in_group(SKELETON_BAR_GROUP) if is_inside_tree() else []:
+		if is_ancestor_of(_l1) and not _l1.is_queued_for_deletion():
+			_l0.append(_l1)
+	return _l0
+
+class _Shimmer extends Node:
+	var _t0 := 0
+
+	func start() -> void:
+		if not is_processing():
+			_t0 = Time.get_ticks_msec()
+		set_process(true)
+
+	func _process(_l0: float) -> void:
+		var _l1 := get_parent() as TygaZenSdkView
+		var _l2 := _l1.skeleton_bars() if _l1 != null else []
+		if _l2.is_empty():
+			set_process(false)
+			return
+		var _l3 := 0.5 - 0.5 * cos((Time.get_ticks_msec() - _t0) / 1000.0 / TygaZenSdkView.SHIMMER_SECONDS * TAU)
+		var _l4 := lerpf(TygaZenSdkView.SHIMMER_LOW, TygaZenSdkView.SHIMMER_HIGH, _l3)
+		for _l5 in _l2:
+			_l5.modulate.a = _l4

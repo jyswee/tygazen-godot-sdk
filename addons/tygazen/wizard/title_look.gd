@@ -72,7 +72,6 @@ func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 	var _l3: Dictionary = _l0.colors
 	if _l3.has("page"):
 		_l2.background = _l3["page"]
-		_l2.dim_over_game = false
 	if _l3.has("card"):
 		_l2.panel = _l3["card"]
 	if _l3.has("cardLine"):
