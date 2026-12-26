@@ -79,6 +79,9 @@ const GIVE_PARAGRAPH := 4
 const GIVE_HELPER := 5
 const LEGAL_META := "tz_legal"
 const LINK_META := "tz_link"
+const QUIET_PAD := 16.0
+const QUIET_STROKE := 2
+const QUIET_GAP := 12.0
 const LOGIN_ID_LABEL := "Username or email"
 
 var ctl: TygaZenWizardController
@@ -1848,7 +1851,7 @@ func _build_spawn(_l0: Array) -> void:
 	_right.add_child(_l2.view)
 	var _l4 := HFlowContainer.new()
 	_l4.name = "tz-links"
-	_l4.alignment = FlowContainer.ALIGNMENT_CENTER
+	quiet_row(_l4)
 	_l4.add_child(_link("Not now", back_pressed))
 	_l4.add_child(_link("Already a player? Log in", ctl.start_login.bind(false)))
 	FX.margin_top(_l4, S2)
@@ -2793,7 +2796,7 @@ func _build_inbox_code(_l0: Array) -> void:
 		_l0[1] = _code_primary
 	var _l8 := HFlowContainer.new()
 	_l8.name = CODE_LINKS_NAME
-	_l8.alignment = FlowContainer.ALIGNMENT_CENTER
+	quiet_row(_l8)
 	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l8.set_meta(KB_ASIDE_META, true)
 	if not _l6:
@@ -2972,7 +2975,7 @@ func _set_link_text(_l0: Button, _l1: String) -> void:
 				return
 			_l3.text = t
 			var _l4 := _l3.label_settings
-			_l0.custom_minimum_size.x = ceilf(_l4.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _l4.font_size).x) + 2.0 * S3
+			_l0.custom_minimum_size.x = maxf(MIN_HIT, ceilf(_l4.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _l4.font_size).x) + 2.0 * QUIET_PAD)
 			_l3.queue_redraw()
 			return
 
@@ -4353,32 +4356,33 @@ func _link(_l0: String, _l1: Callable) -> Button:
 	_l2.set_meta(LINK_META, true)
 	_l2.focus_mode = Control.FOCUS_NONE
 	_l2.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var _l3 := StyleBoxEmpty.new()
-	_l3.content_margin_left = S3
-	_l3.content_margin_right = S3
+	var _l3 := _flat(theme.field, MIN_HIT * 0.5)
+	_l3.set_border_width_all(QUIET_STROKE)
+	_l3.border_color = theme.field_stroke
+	_l3.content_margin_left = QUIET_PAD
+	_l3.content_margin_right = QUIET_PAD
 	for _l4 in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 		_l2.add_theme_stylebox_override(_l4, _l3)
-	var _l5 := _text(_l0, TR.BODY, theme.heading, true)
+	var _l5 := _text(_l0, TR.BODY, theme.field_ink, true)
 	_l5.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_l5.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_l5.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l5.offset_left = S3
-	_l5.offset_right = -S3
-	_l5.draw.connect(func() -> void:
-		var _l6 := _l5.label_settings
-		var _l7 := _l6.font.get_string_size(_l5.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6.font_size).x
-		var _l8 := _l5.size.y * 0.5 + _l6.font_size * 0.62
-		var _l9 := (_l5.size.x - _l7) * 0.5
-		_l5.draw_line(Vector2(_l9, _l8), Vector2(_l9 + _l7, _l8), _l6.font_color, maxf(1.0, _l6.font_size / 14.0)))
+	_l5.offset_left = QUIET_PAD
+	_l5.offset_right = -QUIET_PAD
 	_l2.add_child(_l5)
 	var _l6 := _l5.label_settings
 	var _l7 := _l6.font.get_string_size(_l5.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6.font_size).x
-	_l2.custom_minimum_size = Vector2(ceilf(_l7) + 2.0 * S3, MIN_HIT)
+	_l2.custom_minimum_size = Vector2(maxf(MIN_HIT, ceilf(_l7) + 2.0 * QUIET_PAD), MIN_HIT)
 	FX.margin_top(_l2, S2)
 	FX.align(_l2, FX.Align.CENTER)
 	_l2.pressed.connect(_l1)
 	return _l2
+
+static func quiet_row(_l0: FlowContainer) -> void:
+	_l0.alignment = FlowContainer.ALIGNMENT_CENTER
+	_l0.add_theme_constant_override("h_separation", roundi(QUIET_GAP))
+	_l0.add_theme_constant_override("v_separation", roundi(S2))
 
 func _font(_l0: Font, _l1: bool, _l2: float) -> FontVariation:
 	var _l3 := FontVariation.new()

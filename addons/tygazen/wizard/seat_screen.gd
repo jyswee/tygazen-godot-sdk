@@ -684,9 +684,8 @@ func _build_code() -> void:
 		_add(_bad(flow.code_error))
 	var _l2 := HFlowContainer.new()
 	_l2.name = W.CODE_LINKS_NAME
-	_l2.alignment = FlowContainer.ALIGNMENT_CENTER
+	W.quiet_row(_l2)
 	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l2.add_theme_constant_override("h_separation", roundi(S6))
 	if not flow.dead():
 		_send_link = _link(W.SEND_AGAIN_NAME, _send_again_text(), flow.resend)
 		_l2.add_child(_send_link)
@@ -879,20 +878,18 @@ func _link(_l0: String, _l1: String, _l2: Callable) -> Button:
 	_l3.set_meta(W.LINK_META, true)
 	_l3.focus_mode = Control.FOCUS_ALL
 	_l3.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var _l4 := StyleBoxEmpty.new()
+	var _l4 := _flat(theme.field, MIN_HIT * 0.5)
+	_l4.set_border_width_all(W.QUIET_STROKE)
+	_l4.border_color = theme.field_stroke
+	_l4.content_margin_left = W.QUIET_PAD
+	_l4.content_margin_right = W.QUIET_PAD
 	for _l5 in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		_l3.add_theme_stylebox_override(_l5, _l4)
-	var _l6 := _text(_l1, TR.CAPTION, theme.ink)
+	var _l6 := _text(_l1, TR.CAPTION, theme.field_ink)
 	_l6.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_l6.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l6.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_l6.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l6.draw.connect(func() -> void:
-		var _l7 := _l6.label_settings
-		var _l8 := _l7.font.get_string_size(_l6.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l7.font_size).x
-		var _l9 := _l6.size.y * 0.5 + _l7.font_size * 0.62
-		var _l10 := (_l6.size.x - _l8) * 0.5
-		_l6.draw_line(Vector2(_l10, _l9), Vector2(_l10 + _l8, _l9), _l7.font_color, maxf(1.0, _l7.font_size / 14.0)))
 	_l3.add_child(_l6)
 	_size_link(_l3, _l6)
 	_l3.pressed.connect(_l2)
@@ -901,7 +898,7 @@ func _link(_l0: String, _l1: String, _l2: Callable) -> Button:
 func _size_link(_l0: Button, _l1: Label) -> void:
 	var _l2 := _l1.label_settings
 	var _l3 := _l2.font.get_string_size(_l1.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2.font_size).x
-	_l0.custom_minimum_size = Vector2(maxf(MIN_HIT, ceilf(_l3) + 2.0 * S1), MIN_HIT)
+	_l0.custom_minimum_size = Vector2(maxf(MIN_HIT, ceilf(_l3) + 2.0 * W.QUIET_PAD), MIN_HIT)
 
 func _alpha(_l0: Control, _l1: float) -> void:
 	if nav != null and is_instance_valid(nav):

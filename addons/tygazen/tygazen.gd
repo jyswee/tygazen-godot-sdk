@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.35.13"
+const VERSION := "0.36.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -188,6 +188,8 @@ class SessionApi:
 			_z.Events.Emit("signedOut", _l0)
 	func CanRenew() -> bool:
 		return _z._session.can_renew()
+	func AdoptRenew(_l0: Variant) -> bool:
+		return _z._session.adopt_renew(_l0)
 	var _last_renew_error := ""
 	var _renewing := false
 	signal _renewed(code: String)
@@ -1326,12 +1328,19 @@ class PlayersApi:
 
 class AccountApi:
 	var _z
-	var opener := func(url: String) -> void: OS.shell_open(url)
+	var opener := func(url: String) -> void:
+		if DisplayServer.get_name() != "headless":
+			OS.shell_open(url)
 	func _init(_l0) -> void:
 		_z = _l0
 	func OpenDelete() -> String:
 		_z._require()
 		var url: String = _z.Config.base_url() + "/account/delete"
+		opener.call(url)
+		return url
+	func OpenProfile() -> String:
+		_z._require()
+		var url: String = _z.Config.base_url() + "/account/profile"
 		opener.call(url)
 		return url
 

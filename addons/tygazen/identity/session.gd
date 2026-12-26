@@ -113,6 +113,15 @@ func keep_renew(_l0: String) -> void:
 	_l1.set_value("renew", "secret", _l0)
 	_l1.save(RENEW_FILE)
 
+func adopt_renew(_l0: Variant) -> bool:
+	if not (_l0 is String) or not TygaZenGameCenterClient.is_poll_token(_l0):
+		return false
+	var _l1 := renew_secret()
+	keep_renew(_l0)
+	if not _l1.is_empty() and _l1 != _l0:
+		renew_retired.emit(_l1)
+	return true
+
 func drop_renew() -> void:
 	_remove(RENEW_SECRET_FILE)
 	_remove(RENEW_SECRET_FILE + ".tmp")
