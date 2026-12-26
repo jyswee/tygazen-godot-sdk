@@ -866,19 +866,12 @@ func _avatar(_l0: String, _l1: TextureRect) -> void:
 		_l2.queue_free()
 		if result != HTTPRequest.RESULT_SUCCESS or _l3 < 200 or _l3 >= 300 or not is_instance_valid(_l1):
 			return
-		var _l6 := Image.new()
-		var _l7 := _l6.load_png_from_buffer(_l5)
-		if _l7 != OK:
-			_l7 = _l6.load_jpg_from_buffer(_l5)
-		if _l7 != OK:
-			_l7 = _l6.load_webp_from_buffer(_l5)
-		if _l7 != OK:
-			_l7 = _l6.load_svg_from_buffer(_l5, 4.0)
-		if _l7 == OK:
-			_l1.texture = ImageTexture.create_from_image(_l6)
-			var _l8 := _l1.get_parent().get_node_or_null(INITIAL_NAME) if _l1.get_parent() != null else null
-			if _l8 != null:
-				_l8.queue_free())
+		var _l6 := TygaZenImageBytes.texture(_l5)
+		if _l6 != null:
+			_l1.texture = _l6
+			var _l7 := _l1.get_parent().get_node_or_null(INITIAL_NAME) if _l1.get_parent() != null else null
+			if _l7 != null:
+				_l7.queue_free())
 	if _l2.request(_l0) != OK:
 		_l2.queue_free()
 

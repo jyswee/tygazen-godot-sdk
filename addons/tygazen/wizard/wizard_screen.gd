@@ -79,6 +79,7 @@ const GIVE_PARAGRAPH := 4
 const GIVE_HELPER := 5
 const LEGAL_META := "tz_legal"
 const LINK_META := "tz_link"
+const SELECTED_META := "tz_selected"
 const QUIET_PAD := 16.0
 const QUIET_STROKE := 2
 const QUIET_GAP := 12.0
@@ -158,6 +159,7 @@ var _press_took_keyboard := false
 var _from_keyboard := false
 var _root_margin: MarginContainer
 var _base_top := 0.0
+var _face_shift := Vector2.ZERO
 var _base_foot := 0.0
 var _card_box: Control
 var _box_fixed := -1.0
@@ -677,10 +679,11 @@ func _rebuild() -> void:
 	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_l6.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	var _l7 := 0.0 if _land else GUTTER
-	_l6.add_theme_constant_override("margin_left", roundi(_insets.x + _l7))
-	_l6.add_theme_constant_override("margin_top", roundi(_insets.y + _l7))
-	_l6.add_theme_constant_override("margin_right", roundi(_insets.z + _l7))
-	_l6.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l7))
+	_face_shift = Vector2(_l4, _l5) * 0.5
+	_l6.add_theme_constant_override("margin_left", roundi(_insets.x + _l7 + _face_shift.x))
+	_l6.add_theme_constant_override("margin_top", roundi(_insets.y + _l7 + _face_shift.y))
+	_l6.add_theme_constant_override("margin_right", roundi(_insets.z + _l7 - _face_shift.x))
+	_l6.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l7 - _face_shift.y))
 	_frame.add_child(_l6)
 	_root_margin = _l6
 	_base_top = _insets.y + _l7
@@ -957,24 +960,30 @@ func _rebuild() -> void:
 
 func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
 	_pills.row = _l2
+	for _l4 in [_l0, _l1]:
+		if _l4 != null:
+			for _l5 in ["fx_grow", "fx_fixed", "fx_align"]:
+				if _l4.has_meta(_l5):
+					_l4.remove_meta(_l5)
 	if _l0 != null:
 		FX.margins(_l0, 0, 0 if _l2 else S2, 0, S2 if _l2 else 0)
-	if not _l2:
-		for _l4 in [_l0, _l1]:
-			if _l4 != null and _l4.has_meta("fx_grow"):
-				_l4.remove_meta("fx_grow")
-		return
 	if _l0 != null and _l1 != null:
-		var _l5 := _l0.measured_need()
-		var _l6 := _l1.measured_need()
-		var _l7 := (_l3 - S2) * 0.5
-		var _l8 := _l5 <= _l7 and _l6 <= _l7
-		FX.grow(_l0, 1.0 if _l8 else _l5)
-		FX.grow(_l1, 1.0 if _l8 else _l6)
-	else:
-		for _l4 in [_l0, _l1]:
-			if _l4 != null:
+		var _l6 := minf(secondary_width(_l0), maxf(MIN_HIT, _l3 - S2 - _l1.floor_need()) if _l2 else _l3)
+		_l0.custom_minimum_size.x = _l6
+		if _l2:
+			FX.fixed(_l0, _l6)
+			FX.grow(_l1, 1.0)
+		else:
+			FX.align(_l0, FX.Align.CENTER)
+		return
+	for _l4 in [_l0, _l1]:
+		if _l4 != null:
+			_l4.custom_minimum_size.x = 0.0
+			if _l2:
 				FX.grow(_l4, 1.0)
+
+static func secondary_width(_l0: TygaZenCandyButton) -> float:
+	return maxf(MIN_HIT, _l0.measured_need())
 
 func _title() -> String:
 	var _l0 := TygaZenWizardController.Step
@@ -1229,7 +1238,7 @@ func _apply_keyboard(_l0: bool) -> void:
 		return
 	_kb_inset = _l1
 	var up := _l1 > 0.0
-	_root_margin.add_theme_constant_override("margin_bottom", roundi(_foot()))
+	_root_margin.add_theme_constant_override("margin_bottom", roundi(_foot() - (_face_shift.y if _kb_inset <= 0.0 else 0.0)))
 	var _l2 := _room()
 	if _card != null and is_instance_valid(_card):
 		_card.custom_minimum_size.y = minf(_card_min_y, maxf(_l2, 0.0)) if up else _card_min_y
@@ -2263,8 +2272,7 @@ func _country_grid() -> Control:
 			_l17.position = Vector2(S2, S2 + _l19 + S1)
 			_l17.size = Vector2(_l18, _l20 - (S2 + _l19 + S1) - S2)
 			return _l20)
-		if _l9:
-			_l10.add_child(_check_dot())
+		_l10.set_meta(SELECTED_META, _l9)
 		_l1.content.add_child(_l10)
 	return _l1.view
 
@@ -4127,25 +4135,8 @@ func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Button:
 	_l7.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_l7.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_l4.add_child(_l7)
-	if _l1:
-		_l4.add_child(_check_dot())
+	_l4.set_meta(SELECTED_META, _l1)
 	return _l4
-
-func _check_dot() -> Control:
-	var _l0 := Panel.new()
-	_l0.name = "Tick"
-	_l0.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l0.anchor_left = 1.0
-	_l0.anchor_right = 1.0
-	_l0.offset_left = -S1 - S3
-	_l0.offset_right = -S1
-	_l0.offset_top = S1
-	_l0.offset_bottom = S1 + S3
-	var _l1 := _flat(theme.ink, 99)
-	_l1.set_border_width_all(2)
-	_l1.border_color = theme.cell_bg
-	_l0.add_theme_stylebox_override("panel", _l1)
-	return _l0
 
 func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	var _l3 := Button.new()

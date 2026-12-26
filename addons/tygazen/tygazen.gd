@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.36.0"
+const VERSION := "0.36.1"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -746,11 +746,12 @@ class AvatarApi:
 		if _l6[0] != HTTPRequest.RESULT_SUCCESS or _l6[1] != 200:
 			push_warning("[Tygazen] face fetch failed " + url + ": " + str(_l6[1]))
 			return null
-		var _l7 := Image.new()
-		if _l7.load_png_from_buffer(_l6[3]) != OK:
+		var _l7 := TygaZenImageBytes.texture(_l6[3])
+		if _l7 == null:
+			push_warning("[Tygazen] face is not a PNG, JPEG, WebP or SVG picture: " + url)
 			return null
-		_textures[_l2] = ImageTexture.create_from_image(_l7)
-		return _textures[_l2]
+		_textures[_l2] = _l7
+		return _l7
 
 class ClipsApi:
 	var _z

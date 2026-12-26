@@ -446,19 +446,13 @@ func picture(_l0: String, _l1: TextureRect) -> void:
 		_l3.queue_free()
 		if res != HTTPRequest.RESULT_SUCCESS or _l4 < 200 or _l4 >= 300:
 			return
-		var _l7 := Image.new()
-		var _l8 := _l7.load_png_from_buffer(_l6)
-		if _l8 != OK:
-			_l8 = _l7.load_jpg_from_buffer(_l6)
-		if _l8 != OK:
-			_l8 = _l7.load_webp_from_buffer(_l6)
-		if _l8 != OK:
+		var _l7 := TygaZenImageBytes.texture(_l6)
+		if _l7 == null:
 			return
-		var _l9 := ImageTexture.create_from_image(_l7)
-		_pictures[_l0] = _l9
-		var _l10: Variant = _l2.get_ref()
-		if _l10 != null:
-			(_l10 as TextureRect).texture = _l9)
+		_pictures[_l0] = _l7
+		var _l8: Variant = _l2.get_ref()
+		if _l8 != null:
+			(_l8 as TextureRect).texture = _l7)
 	if _l3.request(_l0) != OK:
 		_l3.queue_free()
 
