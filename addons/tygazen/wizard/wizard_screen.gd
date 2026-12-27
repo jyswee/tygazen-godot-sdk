@@ -1105,50 +1105,58 @@ func _update_fold(_l0: Dictionary) -> void:
 		var _l13: Array[Rect2] = []
 		var _l14: Array[Rect2] = []
 		var _l15: Array[Rect2] = []
+		var _l16: Array[Rect2] = []
 		for v in _l5.find_children("*", "Control", true, false):
 			if not (v as Control).is_visible_in_tree():
 				continue
-			var _l16 := _unit_rect(v)
+			var _l17 := _unit_rect(v)
 			if fold_atom(v):
-				_l13.append(_l16)
+				_l13.append(_l17)
 				if v.has_meta(FIELD_LABEL_META):
-					_l14.append(_l16)
-			elif _fold_box(v) and _l16.position.y > _l6.position.y + 0.5:
-				_l15.append(_l16)
-		for _l16 in _l13:
-			if _l16.end.y > _l6.position.y + 0.5 and _l16.position.y < _l12 - 0.5 and _l16.end.y > _l12 + 0.5:
-				_l10 = minf(_l10, _l16.position.y)
-		for _l16 in _l15:
-			if _l16.position.y < _l12 - 0.5 and _l16.end.y > _l12 + 0.5:
-				_l10 = minf(_l10, _l16.position.y)
-		var _l17 := true
-		while _l17:
-			_l17 = false
-			for _l16 in _l13:
-				if _l16.position.y < _l10 - 0.5 and _l16.end.y > _l10 + 0.5:
-					_l10 = _l16.position.y
-					_l17 = true
-			for _l16 in _l14:
-				if _l16.position.y < _l10 - 0.5 and _l16.end.y <= _l10 + 0.5 and _l10 - _l16.end.y <= S2 + 0.5:
-					_l10 = _l16.position.y
-					_l17 = true
-			for _l16 in _l15:
-				if _l16.position.y < _l10 - 0.5 and _l16.end.y > _l10 + 0.5:
-					_l10 = _l16.position.y
-					_l17 = true
-		for _l16 in _l13:
-			if _l16.end.y <= _l10 + 0.5 and _l16.end.y > _l6.position.y:
-				_l11 = maxf(_l11, _l16.end.y)
-	var _l18 := clampf(_l10 - _l6.position.y, 0.0, _l7)
-	var _l19 := -(_l7 - _l18) if _l9 else 0.0
-	var _l20: Control = _l0.clip
-	if absf(_l20.offset_bottom - _l19) >= 0.5:
-		_l20.offset_bottom = _l19
-		_l1.offset_bottom = -_l19
-	var _l21 := clampf(maxf(_l11, _l10 - S6) - _l6.position.y, 0.0, _l18)
-	_l3.visible = _l9 and _l18 - _l21 >= 2.0
-	_l3.offset_top = _l21
-	_l3.offset_bottom = _l18
+					_l14.append(_l17)
+			elif _fold_box(v) and _l17.position.y > _l6.position.y + 0.5:
+				if _l17.size.y <= _l7 + 0.5 and _l17.position.y >= _l6.position.y + _l7 * 0.5 - 0.5:
+					_l15.append(_l17)
+				else:
+					_l16.append(_l17)
+		for _l17 in _l13:
+			if _l17.end.y > _l6.position.y + 0.5 and _l17.position.y < _l12 - 0.5 and _l17.end.y > _l12 + 0.5:
+				_l10 = minf(_l10, _l17.position.y)
+		for _l17 in _l15:
+			if _l17.position.y < _l12 - 0.5 and _l17.end.y > _l12 + 0.5:
+				_l10 = minf(_l10, _l17.position.y)
+		var _l18 := true
+		while _l18:
+			_l18 = false
+			for _l17 in _l13:
+				if _l17.position.y < _l10 - 0.5 and _l17.end.y > _l10 + 0.5:
+					_l10 = _l17.position.y
+					_l18 = true
+			for _l17 in _l14:
+				if _l17.position.y < _l10 - 0.5 and _l17.end.y <= _l10 + 0.5 and _l10 - _l17.end.y <= S2 + 0.5:
+					_l10 = _l17.position.y
+					_l18 = true
+			for _l17 in _l15:
+				if _l17.position.y < _l10 - 0.5 and _l17.end.y > _l10 + 0.5:
+					_l10 = _l17.position.y
+					_l18 = true
+			for _l17 in _l16:
+				if _l17.position.y < _l10 - 0.5 and _l17.end.y > _l10 + 0.5 and _l10 - _l17.position.y <= S6:
+					_l10 = _l17.position.y
+					_l18 = true
+		for _l17 in _l13:
+			if _l17.end.y <= _l10 + 0.5 and _l17.end.y > _l6.position.y:
+				_l11 = maxf(_l11, _l17.end.y)
+	var _l19 := clampf(_l10 - _l6.position.y, 0.0, _l7)
+	var _l20 := -(_l7 - _l19) if _l9 else 0.0
+	var _l21: Control = _l0.clip
+	if absf(_l21.offset_bottom - _l20) >= 0.5:
+		_l21.offset_bottom = _l20
+		_l1.offset_bottom = -_l20
+	var _l22 := clampf(maxf(_l11, _l10 - S6) - _l6.position.y, 0.0, _l19)
+	_l3.visible = _l9 and _l19 - _l22 >= 2.0
+	_l3.offset_top = _l22
+	_l3.offset_bottom = _l19
 	_l3.anchor_top = 0.0
 	_l3.anchor_bottom = 0.0
 

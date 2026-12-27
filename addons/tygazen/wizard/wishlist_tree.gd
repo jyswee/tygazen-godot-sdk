@@ -2358,9 +2358,12 @@ func hit_rect(n: TreeNode) -> Rect2:
 	var _l1 := Vector2(maxf(n.sw, _gap("pill_hit")), maxf(n.sh, _gap("pill_hit")))
 	return Rect2(_l0 - _l1 / 2.0, _l1)
 
+func min_zoom() -> float:
+	return minf(1.0, text_floor() / maxf(1.0, pill_font))
+
 func _zoom_at(at: Vector2, _l0: float) -> void:
 	var _l1 := _to_world(at)
-	cam_z = clampf(_l0, 0.35, 2.2)
+	cam_z = clampf(_l0, min_zoom(), 2.2)
 	var _l2 := _to_world(at)
 	cam_x += _l1.x - _l2.x
 	cam_y += _l1.y - _l2.y
