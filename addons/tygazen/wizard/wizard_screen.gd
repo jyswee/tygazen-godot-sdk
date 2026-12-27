@@ -41,6 +41,9 @@ const FOOT_NAME := "tz-foot"
 const FADE_NAME := "tz-fade"
 const FOLD_COVER_NAME := "tz-fold-cover"
 const FOLD_CLIP_NAME := "tz-fold-clip"
+const FOLD_MORE_NAME := "tz-fold-more"
+const FOLD_MORE_W := 16.0
+const FOLD_MORE_H := 9.0
 const ERROR_NAME := "tz-error"
 const SCROLL_NAME := "tz-scroll"
 const PILLS_NAME := "tz-pills"
@@ -144,6 +147,7 @@ var _refused_for := ""
 var _below_actions: Array[Control] = []
 var _actions_lead: Control
 var _portrait_scroll: ScrollContainer
+var _portrait_band: Control
 var _folds: Array = []
 var _settle_frames := 0
 var _chip_pad := S2
@@ -652,6 +656,7 @@ func _rebuild() -> void:
 	_below_actions.clear()
 	_actions_lead = null
 	_portrait_scroll = null
+	_portrait_band = null
 	_folds.clear()
 	_grid = null
 	_grid_cells = null
@@ -856,66 +861,67 @@ func _rebuild() -> void:
 		_l23.add_child(_right)
 		_card_col.add_child(_l23)
 	else:
-		var _l33 := _scroller()
-		var _l34 := FX.make(false, "tz-scroll-content")
-		_l34.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l33.add_child(_l34)
-		_l34.add_child(_left)
+		var _l34 := _fold(false)
+		_l34["portrait"] = true
+		var _l35: Control = _l34.content
+		_l35.name = "tz-scroll-content"
+		_l35.add_child(_left)
 		if _single:
 			_right = _left
 		else:
-			_l34.add_child(_right)
-		_portrait_scroll = _l33
-		_l23.add_child(_l33)
+			_l35.add_child(_right)
+		_portrait_scroll = _l34.view
+		_portrait_band = _l34.wrap
+		_l23.add_child(_l34.wrap)
 		_card_col.add_child(_l23)
 
-	var _l35: Array = [null, null]
+	var _l36: Array = [null, null]
 	match ctl.step:
 		_l2.WELCOME, _l2.ROLL:
-			_build_spawn(_l35)
+			_build_spawn(_l36)
 		_l2.CUSTOMISE:
-			_build_customise(_l35)
+			_build_customise(_l36)
 		_l2.HANDLE, _l2.BOARD:
-			_build_handle(_l35)
+			_build_handle(_l36)
 		_l2.CLAIM:
-			_build_claim(_l35)
+			_build_claim(_l36)
 		_l2.INBOX:
-			_build_inbox(_l35)
+			_build_inbox(_l36)
 		_l2.DONE:
-			_build_done(_l35)
+			_build_done(_l36)
 		_l2.CODE:
-			_build_code(_l35)
+			_build_code(_l36)
 		_l2.BODY:
-			_build_body(_l35)
+			_build_body(_l36)
 		_l2.REVEAL:
-			_build_reveal(_l35)
+			_build_reveal(_l36)
 		_l2.LOGIN:
-			_build_login(_l35)
-	var _l36 := ctl.step in [_l2.HANDLE, _l2.BOARD]
+			_build_login(_l36)
+	var _l37 := ctl.step in [_l2.HANDLE, _l2.BOARD]
 	if _l26 != null:
 		for _l1 in _left.get_children():
 			if not _l1.has_meta(PLAYER_META):
 				_l1.reparent(_l26, false)
 
-	var _l37: TygaZenCandyButton = _l35[0]
-	var _l38: TygaZenCandyButton = _l35[1]
+	var _l38: TygaZenCandyButton = _l36[0]
+	var _l39: TygaZenCandyButton = _l36[1]
 	_pills = FX.make(false, PILLS_NAME)
-	var _l39: TygaZenFlexBox
-	var _l40: float
+	var _l40: TygaZenFlexBox
+	var _l41: float
 	if _compact:
-		_l39 = _l25
-		_l40 = _right_w()
+		_l40 = _l25
+		_l41 = _right_w()
 	elif _l24:
-		_l39 = _left if _single or _actions_left() else _right
-		_l40 = _single_w() if _single else (_left_w() if _actions_left() else _right_w())
+		_l40 = _left if _single or _actions_left() else _right
+		_l41 = _single_w() if _single else (_left_w() if _actions_left() else _right_w())
 	else:
-		_l39 = _card_col
-		_l40 = _single_w() if _land and _single else _inner_w()
-	var _l41 := _tier == TT.PHONE and not _land
-	var _l42 := _actions_lead != null or (not _l41 and (_l37 == null or _l38 == null
-		or _l37.measured_need() + _l38.measured_need() + S2 <= _l40))
-	var _l43 := _l24 and (_l3 or _tall)
-	if _l43:
+		_l40 = _card_col
+		_l41 = _single_w() if _land and _single else _inner_w()
+	var _l42 := _tier == TT.PHONE and not _land
+	var _l43 := _actions_lead != null or (not _l42 and (_l38 == null or _l39 == null
+		or _l38.measured_need() + _l39.measured_need() + S2 <= _l41))
+	var _l44 := _l24 and (_l3 or _tall)
+	if _l44:
 		FX.auto_before(_pills)
 		FX.margin_top(_pills, S4)
 	else:
@@ -926,34 +932,34 @@ func _rebuild() -> void:
 		FX.grow(_actions_lead, 1.0)
 		FX.margin_right(_actions_lead, S3)
 		_pills.add_child(_actions_lead)
-	if _l37 != null:
-		_pills.add_child(_l37)
 	if _l38 != null:
 		_pills.add_child(_l38)
-	if _actions_lead != null and _l38 != null:
-		FX.fixed(_l38, maxf(_l38.measured_need(), roundf(_l40 * 0.25)))
+	if _l39 != null:
+		_pills.add_child(_l39)
+	if _actions_lead != null and _l39 != null:
+		FX.fixed(_l39, maxf(_l39.measured_need(), roundf(_l41 * 0.25)))
 	else:
-		_layout_pills(_l37, _l38, _l42, _l40)
-		_pill_pair = [_l37, _l38]
-		_pill_row = _l42
-		_pill_host_w = _l40
-	_l39.add_child(_pills)
-	if not ctl.error.is_empty() and not _l36:
-		var _l44 := _text(ctl.error, TR.BODY, theme.field_error, true)
-		_l44.name = ERROR_NAME
-		_l44.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		FX.margin_top(_l44, S2)
-		_l39.add_child(_l44)
-	for _l45 in _below_actions:
-		_l39.add_child(_l45)
+		_layout_pills(_l38, _l39, _l43, _l41)
+		_pill_pair = [_l38, _l39]
+		_pill_row = _l43
+		_pill_host_w = _l41
+	_l40.add_child(_pills)
+	if not ctl.error.is_empty() and not _l37:
+		var _l45 := _text(ctl.error, TR.BODY, theme.field_error, true)
+		_l45.name = ERROR_NAME
+		_l45.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		FX.margin_top(_l45, S2)
+		_l40.add_child(_l45)
+	for _l46 in _below_actions:
+		_l40.add_child(_l46)
 	if not _compact:
-		TygaZenNav.mark_pad_column(_l39)
+		TygaZenNav.mark_pad_column(_l40)
 	_settle_frames = 4
 	_apply_keyboard(true)
 	if nav != null and _nav_country != _country_open:
 		if nav.mode != "" and nav.activated_within():
-			var _l46 := COUNTRY_SEARCH_NAME if _country_open else "tz-country-field"
-			nav.focus_first_laid_out(func() -> Variant: return _frame.find_child(_l46, true, false) if _frame != null else null)
+			var _l47 := COUNTRY_SEARCH_NAME if _country_open else "tz-country-field"
+			nav.focus_first_laid_out(func() -> Variant: return _frame.find_child(_l47, true, false) if _frame != null else null)
 		else:
 			nav.drop_focus()
 	_nav_country = _country_open
@@ -1059,16 +1065,27 @@ func _fold(_l0: bool) -> Dictionary:
 	_l6.visible = false
 	_l6.anchor_right = 1.0
 	_l1.add_child(_l6)
-	var _l7 := {"view": _l3, "wrap": _l1, "fade": _l6, "cover": _l5, "content": _l4, "pin": _l0, "clip": _l2}
+	var _l7 := Control.new()
+	_l7.name = FOLD_MORE_NAME
+	_l7.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l7.visible = false
+	_l7.size = Vector2(FOLD_MORE_W, FOLD_MORE_H)
+	var _l8 := theme.muted
+	_l7.draw.connect(func() -> void:
+		var _l9 := _l7.size
+		_l7.draw_polyline(PackedVector2Array([Vector2(1, 1), Vector2(_l9.x / 2.0, _l9.y - 1), Vector2(_l9.x - 1, 1)]), _l8, 2.0, true))
+	_l1.add_child(_l7)
+	var _l10 := {"view": _l3, "wrap": _l1, "fade": _l6, "cover": _l5, "content": _l4, "pin": _l0, "clip": _l2,
+		"more": _l7}
 	_l3.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void:
-		_update_fold(_l7)
+		_update_fold(_l10)
 		_settle_frames = maxi(_settle_frames, 1))
 	_l3.resized.connect(func() -> void:
 		if _l0:
 			_l4.custom_minimum_size.y = _l1.size.y
 		_settle_frames = maxi(_settle_frames, 2))
-	_folds.append(_l7)
-	return _l7
+	_folds.append(_l10)
+	return _l10
 
 static func fold_atom(v: Node) -> bool:
 	if v is LineEdit or v is BaseButton or v is TextureRect:
@@ -1098,6 +1115,8 @@ func _update_fold(_l0: Dictionary) -> void:
 	var _l7 := _l6.size.y
 	var _l8 := _unit_rect(_l5)
 	var _l9 := _l7 >= 1.0 and _l8.end.y > _l6.end.y + 0.5
+	if _l0.get("portrait", false) and (_pad_open or (nav != null and nav.pad_keyboard() != null)):
+		_l9 = false
 	var _l10 := _l6.end.y
 	var _l11 := _l6.position.y
 	if _l9:
@@ -1159,6 +1178,12 @@ func _update_fold(_l0: Dictionary) -> void:
 	_l3.offset_bottom = _l19
 	_l3.anchor_top = 0.0
 	_l3.anchor_bottom = 0.0
+	var _l23: Control = _l0.more
+	_l23.visible = _l9 and not _l3.visible
+	if _l23.visible:
+		var _l24 := _l7 - _l19
+		var _l25 := _l19 + (_l24 - FOLD_MORE_H) / 2.0 if _l24 >= FOLD_MORE_H + 4.0 else _l7 - FOLD_MORE_H - 2.0
+		_l23.position = Vector2(roundf((_l6.size.x - FOLD_MORE_W) / 2.0), roundf(_l25))
 
 static func _fold_box(v: Node) -> bool:
 	return v.name == PANEL_NAME or (v is PanelContainer and (v as Control).has_theme_stylebox_override("panel") \
@@ -1190,7 +1215,7 @@ func _settle() -> void:
 		var _l0: Control = _portrait_scroll.get_child(0)
 		var _l1 := _l0.get_combined_minimum_size().y
 		var _l2 := _panel_h() - _insets.y - _insets.w - 2.0 * GUTTER - (_foot() - _base_foot)
-		var _l3 := _portrait_scroll.custom_minimum_size.y
+		var _l3 := _portrait_band.custom_minimum_size.y
 		var _l4 := _card.get_combined_minimum_size().y + theme.layout_shadow() - _l3
 		var _l5 := maxf(0.0, minf(_l1, _l2 - _l4))
 		var _l6: Control = nav.pad_keyboard_field() if nav != null and nav.pad_keyboard() != null else null
@@ -1206,7 +1231,7 @@ func _settle() -> void:
 		if _l6 != null and _portrait_scroll.is_ancestor_of(_l6) and _l1 > _l5 + 0.5:
 			_give_way(_l0, _l5)
 		if absf(_l5 - _l3) > 0.5:
-			_portrait_scroll.custom_minimum_size.y = _l5
+			_portrait_band.custom_minimum_size.y = _l5
 			_settle_frames = maxi(_settle_frames, 2)
 	_trim_to_fold()
 	_title_gives()
@@ -1334,7 +1359,7 @@ func _fit_card() -> void:
 	if Engine.get_process_frames() == _built_frame:
 		return
 	if _card_scroll == null and _l3 > _l2 + 0.5 and _pad_open and _portrait_scroll != null \
-			and is_instance_valid(_portrait_scroll) and _l3 - _portrait_scroll.custom_minimum_size.y <= _l2 + 0.5:
+			and is_instance_valid(_portrait_scroll) and _l3 - _portrait_band.custom_minimum_size.y <= _l2 + 0.5:
 		_settle_frames = maxi(_settle_frames, 2)
 		return
 	if _card_scroll == null and _l3 > _l2 + 0.5:
@@ -4240,42 +4265,6 @@ func _swatch_rows(_l0: Array, _l1: float, _l2: String) -> Control:
 		_l3.add_child(_l12)
 	return _l3
 
-func _tab_strip(_l0: Array, _l1: float) -> Control:
-	var _l2 := ScrollContainer.new()
-	_l2.name = "tz-tabs"
-	_l2.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_l2.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	var _l3 := HBoxContainer.new()
-	_l3.name = "tz-tab-row"
-	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l3.add_theme_constant_override("separation", roundi(S1))
-	var open: Control = null
-	var _l4 := 0.0
-	for _l5 in _l0:
-		var _l6 := _l5 as Button
-		var _l7 := _l6.get_theme_stylebox("normal") as StyleBoxFlat
-		if _l7 != null:
-			_l7.content_margin_left = S3
-			_l7.content_margin_right = S3
-		_l4 = maxf(_l4, _chip_width(_l6))
-	var _l8 := _l4 + S1
-	var _l9 := maxi(1, floori((_l1 + S1) / _l8 - 0.5))
-	var _l10 := maxf(_l4, (_l1 + S1) / (_l9 + 0.5) - S1)
-	for _l5 in _l0:
-		var _l6 := _l5 as Button
-		_l6.custom_minimum_size = Vector2(floorf(_l10), _tab_h())
-		_l3.add_child(_l6)
-		if String(_l6.name) == "Tab_" + ctl.tab:
-			open = _l6
-	_l2.add_child(_l3)
-	if open != null:
-		var _l11 := open
-		_l2.ready.connect(func() -> void:
-			await get_tree().process_frame
-			if is_instance_valid(_l2) and is_instance_valid(_l11):
-				_l2.ensure_control_visible(_l11))
-	return _l2
-
 static func swatches_in(_l0: Node) -> Array:
 	var _l1: Array = []
 	if _l0 == null:
@@ -4290,8 +4279,7 @@ func _tab_h() -> float:
 	return MIN_HIT if _tier == TT.PHONE else 48.0
 
 func _tab_rows(_l0: Array, _l1: float) -> Control:
-	var _l2 := _even_rows(_l0, _l1, "tz-tabs", _tab_h(), 2 if TygaZenDevice.mobile() else 3)
-	return _l2 if _l2 != null else _tab_strip(_l0, _l1)
+	return _even_rows(_l0, _l1, "tz-tabs", _tab_h())
 
 func _even_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int = 99) -> Control:
 	var _l5 := S1
