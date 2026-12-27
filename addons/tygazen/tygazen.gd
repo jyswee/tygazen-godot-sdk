@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.36.2"
+const VERSION := "0.37.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -29,6 +29,7 @@ var Rooms: RoomsApi
 var Safety: SafetyApi
 var Reviews: ReviewsApi
 var Profile: ProfileApi
+var Covers: CoversApi
 var Capture: CaptureApi
 var Speech: SpeechApi
 var Seat: SeatApi
@@ -66,6 +67,7 @@ func _init() -> void:
 	Safety = SafetyApi.new(self)
 	Reviews = ReviewsApi.new(self)
 	Profile = ProfileApi.new(self)
+	Covers = CoversApi.new(self)
 	Capture = CaptureApi.new(self)
 	Speech = SpeechApi.new(self)
 	Seat = SeatApi.new(self)
@@ -1035,10 +1037,38 @@ class ProfileApi:
 		return await _c().set_handle(_l0, _l1)
 	func SetFace(_l0: String, _l1: Variant) -> TygaZenProfileResult:
 		return await _c().set_face(_l0, _l1)
+	func SetCover(_l0: String, _l1: Variant) -> TygaZenProfileResult:
+		return await _c().set_cover(_l0, _l1)
+	func Cover(_l0: String) -> TygaZenProfileResult:
+		return await _c().cover(_l0)
 	static func PixelFace(_l0: Variant) -> Dictionary:
 		return TygaZenProfileClient.pixel_face(_l0)
 	static func SaveMessage(_l0: TygaZenProfileResult) -> String:
 		return TygaZenProfileClient.save_message(_l0)
+
+class CoversApi:
+	var _z
+	func _init(_l0) -> void:
+		_z = _l0
+	func List() -> Dictionary:
+		var _l0: Dictionary = await _z.Title.Config()
+		var _l1: bool = _l0.get("ok") == true and _l0.get("data") is Dictionary
+		var _l2 := TygaZenCovers.catalogue(_l0["data"].get("covers") if _l1 else null)
+		_l2["ok"] = _l1
+		_l2["error"] = "" if _l1 else str(_l0.get("error", "transport"))
+		return _l2
+	static func UrlFor(_l0: Variant, _l1 := 1344.0) -> String:
+		return TygaZenCovers.url_for(_l0, _l1)
+	func BuildCard(_l0: Control, _l1: Variant, _l2: String, _l3 := "", _l4 := false, _l5: Dictionary = {}) -> TygaZenCoverCard:
+		var _l6 := _l5.duplicate()
+		_l6.merge({"cover": _l1, "handle": _l2, "line": _l3, "own": _l4}, true)
+		return TygaZenCoverCard.build(_l0, _l6, _z)
+	func ShowEditor(_l0: Callable = Callable(), _l1: Dictionary = {}) -> TygaZenCoverPicker:
+		return TygaZenCoverPicker.show_editor(_z, _l0, _l1)
+	func ShowPicker(_l0: Callable = Callable(), _l1: Dictionary = {}) -> TygaZenCoverPicker:
+		return TygaZenCoverPicker.show_picker(_z, _l0, _l1)
+	func BuildPicker(_l0: Control, _l1: Dictionary = {}) -> TygaZenCoverPicker:
+		return TygaZenCoverPicker.build(_l0, _l1, _z)
 
 class PresenceApi:
 	var _z

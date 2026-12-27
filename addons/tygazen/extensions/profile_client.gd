@@ -11,7 +11,8 @@ const ERRORS: Array[String] = [
 	"country_invalid",
 	"handle_invalid", "handle_length", "handle_reserved", "handle_taken",
 	"face_invalid", "face_family_not_offered",
-	"profile_rate_limited", "profile_write_failed", "profile_face_failed",
+	"title_has_no_covers", "cover_unknown",
+	"profile_rate_limited", "profile_write_failed", "profile_face_failed", "profile_cover_failed",
 ]
 
 const GROUPS: Array[String] = ["hair", "eyes", "mouth", "clothing", "glasses", "hat", "beard", "accessories"]
@@ -67,6 +68,18 @@ func set_face(_l0: String, _l1: Variant) -> TygaZenProfileResult:
 	if _l2 == null:
 		return TygaZenProfileResult.refused("face-required", "pass {pixel: {seed, parts, colors}}, {spine} or {fighter}")
 	return await _send(HTTPClient.METHOD_PUT, _path(_l0, "/face"), _l2)
+
+func set_cover(_l0: String, _l1: Variant) -> TygaZenProfileResult:
+	if _l0.is_empty():
+		return TygaZenProfileResult.refused("personaKey-required")
+	if _l1 != null and (not (_l1 is String) or (_l1 as String).is_empty()):
+		return TygaZenProfileResult.refused("cover-required", "pass a cover id of this game's catalogue, or null to clear")
+	return await _send(HTTPClient.METHOD_PUT, _path(_l0, "/cover"), {"id": _l1})
+
+func cover(_l0: String) -> TygaZenProfileResult:
+	if _l0.is_empty():
+		return TygaZenProfileResult.refused("personaKey-required")
+	return await _send(HTTPClient.METHOD_GET, _path(_l0, ""), null)
 
 static func face_body(_l0: Variant) -> Variant:
 	if _l0 is TygaZenPixelConfig:
@@ -132,13 +145,13 @@ static func _whole(_l0: Variant) -> Variant:
 static func _text(_l0: Variant) -> String:
 	return str(_whole(_l0))
 
-func _send(_l0: int, _l1: String, _l2: Dictionary) -> TygaZenProfileResult:
+func _send(_l0: int, _l1: String, _l2: Variant) -> TygaZenProfileResult:
 	if client == null or client.config == null:
 		return TygaZenProfileResult.refused("profile-not-configured", "TygaZen.Init was not called")
 	if not configured(client.config):
 		return TygaZenProfileResult.refused("profile-not-configured", NOT_CONFIGURED_DETAIL)
 	var _l3: Dictionary = await TygaZenExtensionTransport.fetch(client, MODULE, _proxy(), PREFIX, _l1,
-		JSON.stringify(_l2, "", false), _l0)
+		JSON.stringify(_l2, "", false) if _l2 is Dictionary else "", _l0)
 	var _l4: Variant = _l3.get("headers")
 	return result_of(_l3, _l4 if _l4 is PackedStringArray else PackedStringArray())
 
@@ -168,6 +181,8 @@ static func result_of(_l0: Dictionary, _l1: PackedStringArray = PackedStringArra
 		_l3.schema_version = int(_l5["schemaVersion"]) if _l5.get("schemaVersion") is int or _l5.get("schemaVersion") is float else 0
 		_l3.served_at = str(_l5.get("servedAt", "")) if _l5.get("servedAt") != null else ""
 		_l3.profile = _l5["profile"] if _l5.get("profile") is Dictionary else {}
+		_l3.has_cover = _l3.profile.has("cover")
+		_l3.cover = TygaZenCovers.cover(_l3.profile.get("cover"))
 	return _l3
 
 static func header(_l0: PackedStringArray, _l1: String) -> String:

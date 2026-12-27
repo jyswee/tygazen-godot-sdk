@@ -1,0 +1,219 @@
+class_name TygaZenCoverCard
+extends TygaZenSdkView
+
+const CARD_NAME := "tz-cover-card"
+const BANNER_NAME := "tz-cover-banner"
+const EDIT_NAME := "tz-cover-edit"
+const FACE_NAME := "tz-cover-face"
+const HANDLE_NAME := "tz-cover-handle"
+const LINE_NAME := "tz-cover-line"
+const PICTURE_NAME := "tz-cover-picture"
+const EDIT_SIZE := 44.0
+const EDIT_INSET := 8.0
+var pictures := true
+var cover: Variant = null
+var _panel: PanelContainer
+var _banner: Control
+var _picture: TextureRect
+var _editor: TygaZenCoverPicker
+
+static func build(_l0: Control, _l1: Dictionary = {}, _l2: Node = null, _l3 := true) -> TygaZenCoverCard:
+	var _l4 := TygaZenCoverCard.new()
+	_l4.z = _l2
+	_l4.opts = _l1
+	_l4.pictures = _l3
+	_l4.cover = _l1.get("cover")
+	if _l0 != null:
+		_l0.add_child(_l4)
+	return _l4
+
+func _enter_tree() -> void:
+	super._enter_tree()
+	var _l0: Variant = opts.get("theme")
+	style = (_l0 if _l0 is TygaZenTheme else style).legible()
+	size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+func _ready() -> void:
+	name = CARD_NAME
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	_compose()
+	resized.connect(_fit_card)
+	_panel.minimum_size_changed.connect(_fit_card)
+	_fit_card()
+
+func cover_id() -> String:
+	return str(cover["id"]) if cover is Dictionary and cover.get("id") is String else ""
+
+func set_cover(_l0: Variant) -> void:
+	cover = _l0
+	if _picture == null:
+		return
+	_picture.texture = null
+	_load_banner()
+
+func face_size() -> float:
+	return 56.0 if tier == TygaZenTheme.TextTier.PHONE else 72.0
+
+func banner() -> Control:
+	return _banner
+
+func _compose() -> void:
+	var _l0 := style.panel_stroke_width
+	_panel = PanelContainer.new()
+	_panel.mouse_filter = Control.MOUSE_FILTER_PASS
+	_panel.clip_contents = true
+	_panel.add_theme_stylebox_override("panel", box(style.panel, style.panel_stroke, _l0, style.panel_radius))
+	var _l1 := _panel.get_theme_stylebox("panel") as StyleBoxFlat
+	_l1.content_margin_left = roundi(_l0)
+	_l1.content_margin_right = roundi(_l0)
+	_l1.content_margin_top = roundi(_l0)
+	_l1.content_margin_bottom = roundi(_l0)
+	_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	add_child(_panel)
+	var _l2 := VBoxContainer.new()
+	_l2.add_theme_constant_override("separation", 0)
+	_l2.mouse_filter = Control.MOUSE_FILTER_PASS
+	_panel.add_child(_l2)
+
+	_banner = Control.new()
+	_banner.name = BANNER_NAME
+	_banner.mouse_filter = Control.MOUSE_FILTER_PASS
+	_banner.custom_minimum_size.y = 120
+	_l2.add_child(_banner)
+	var _l3 := maxf(0.0, style.panel_radius - _l0)
+	var _l4 := Panel.new()
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l5 := box(style.field, Color(0, 0, 0, 0), 0, 0)
+	_l5.corner_radius_top_left = roundi(_l3)
+	_l5.corner_radius_top_right = roundi(_l3)
+	_l4.add_theme_stylebox_override("panel", _l5)
+	_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_banner.add_child(_l4)
+	_picture = TextureRect.new()
+	_picture.name = PICTURE_NAME
+	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	_picture.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_picture.material = TygaZenCoverPicker.round_material(_l3, true)
+	_picture.resized.connect(func() -> void: TygaZenCoverPicker.round_size(_picture))
+	_banner.add_child(_picture)
+	var _l6 := ColorRect.new()
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l6.color = style.panel_stroke
+	_l6.anchor_top = 1.0
+	_l6.anchor_bottom = 1.0
+	_l6.anchor_right = 1.0
+	_l6.offset_top = -_l0
+	_banner.add_child(_l6)
+	if opts.get("own") == true:
+		_banner.add_child(_pencil())
+
+	var _l7 := face_size()
+	var _l8 := MarginContainer.new()
+	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l8.add_theme_constant_override("margin_left", 16)
+	_l8.add_theme_constant_override("margin_right", 16)
+	_l8.add_theme_constant_override("margin_bottom", 14)
+	_l2.add_child(_l8)
+	var _l9 := HBoxContainer.new()
+	_l9.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l9.add_theme_constant_override("separation", 12)
+	_l8.add_child(_l9)
+	var _l10 := Control.new()
+	_l10.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l10.custom_minimum_size = Vector2(_l7, _l7)
+	_l10.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_l9.add_child(_l10)
+	var _l11 := face_well(_l7, str(opts.get("avatarUrl", "")) if pictures and opts.get("avatarUrl") is String else "")
+	_l11.name = FACE_NAME
+	(_l11.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
+	_l11.position = Vector2(0, -_l7 / 2.0)
+	_l11.size = Vector2(_l7, _l7)
+	_l10.add_child(_l11)
+	var _l12 := VBoxContainer.new()
+	_l12.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l12.add_theme_constant_override("separation", 0)
+	_l12.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l9.add_child(_l12)
+	_l12.add_child(gap(6))
+	var _l13: Font = style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body)
+	var _l14 := text(str(opts.get("handle", "")) if opts.get("handle") is String else "",
+		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true, _l13, true, TygaZenTheme.TypeRole.HEADING)
+	_l14.name = HANDLE_NAME
+	_l14.clip_text = true
+	_l14.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_l12.add_child(_l14)
+	if opts.get("line") is String and not (opts["line"] as String).is_empty():
+		var _l15 := wrapped(text(opts["line"], style.role_size(TygaZenTheme.TypeRole.CAPTION, tier), style.muted, false, null,
+			true, TygaZenTheme.TypeRole.CAPTION), false)
+		_l15.name = LINE_NAME
+		_l12.add_child(_l15)
+	_load_banner()
+
+func _pencil() -> Button:
+	var _l0 := Button.new()
+	_l0.name = EDIT_NAME
+	_l0.tooltip_text = TygaZenCoverPicker.EDIT
+	_l0.focus_mode = Control.FOCUS_ALL
+	_l0.custom_minimum_size = Vector2(EDIT_SIZE, EDIT_SIZE)
+	for _l1 in ["normal", "hover", "pressed", "focus", "disabled"]:
+		_l0.add_theme_stylebox_override(_l1, box(style.secondary, style.panel_stroke, 2, EDIT_SIZE / 2.0))
+	_l0.anchor_left = 1.0
+	_l0.anchor_right = 1.0
+	_l0.offset_left = -(EDIT_INSET + EDIT_SIZE)
+	_l0.offset_right = -EDIT_INSET
+	_l0.offset_top = EDIT_INSET
+	_l0.offset_bottom = EDIT_INSET + EDIT_SIZE
+	var _l2 := style.secondary_ink
+	_l0.draw.connect(func() -> void:
+		var _l3 := _l0.size
+		var _l4 := Vector2(_l3.x * 0.36, _l3.y * 0.64)
+		var _l5 := Vector2(_l3.x * 0.68, _l3.y * 0.32)
+		_l0.draw_line(_l4, _l5, _l2, 5.0, true)
+		_l0.draw_colored_polygon(PackedVector2Array([Vector2(_l3.x * 0.27, _l3.y * 0.73), Vector2(_l3.x * 0.31, _l3.y * 0.59),
+			Vector2(_l3.x * 0.41, _l3.y * 0.69)]), _l2)
+		_l0.draw_line(Vector2(_l3.x * 0.27, _l3.y * 0.77), Vector2(_l3.x * 0.73, _l3.y * 0.77), _l2, 2.0, true))
+	_l0.pressed.connect(open_editor)
+	return _l0
+
+func open_editor() -> void:
+	var _l0: Variant = opts.get("edit")
+	if _l0 is Callable and (_l0 as Callable).is_valid():
+		(_l0 as Callable).call()
+		return
+	if _editor != null and is_instance_valid(_editor):
+		return
+	var _l1 := {"theme": opts.get("theme"), "personaKey": opts.get("personaKey"), "handle": opts.get("handle"),
+		"line": opts.get("line"), "avatarUrl": opts.get("avatarUrl"), "current": cover,
+		"onChange": func(cv: Variant) -> void:
+			if is_instance_valid(self):
+				set_cover(cv)
+			var _l2: Variant = opts.get("onChange")
+			if _l2 is Callable and (_l2 as Callable).is_valid():
+				(_l2 as Callable).call(cv)}
+	for _l3 in ["device", "fixtureCatalogue", "fixtureCurrent", "fixtureSave"]:
+		if opts.has(_l3):
+			_l1[_l3] = opts[_l3]
+	_editor = TygaZenCoverPicker.show_editor(_facade(), Callable(), _l1, pictures)
+
+func _load_banner() -> void:
+	if not pictures or _picture == null:
+		return
+	var _l0 := TygaZenCovers.url_for(cover, get_viewport().get_visible_rect().size.x if is_inside_tree() else 1344.0)
+	if not _l0.is_empty():
+		picture(_l0, _picture)
+
+func _fit_card() -> void:
+	if _panel == null:
+		return
+	var _l0 := style.panel_stroke_width
+	var _l1 := maxf(0.0, size.x - 2.0 * _l0)
+	var _l2 := roundf(_l1 / 6.0)
+	if absf(_banner.custom_minimum_size.y - _l2) > 0.5 and _l1 > 0.0:
+		_banner.custom_minimum_size.y = _l2
+	var _l3 := _panel.get_combined_minimum_size().y
+	_panel.offset_top = 0.0
+	_panel.offset_bottom = _l3
+	if absf(custom_minimum_size.y - _l3) > 0.5:
+		custom_minimum_size.y = _l3
