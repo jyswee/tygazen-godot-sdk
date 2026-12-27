@@ -3893,6 +3893,8 @@ func _grid_box(_l0: int, _l1: int) -> Dictionary:
 	FX.grow(_l5, 1.0)
 	FX.max_main(_l5, _l9 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
 	FX.pref_main(_l5, _l9 * (_l4 + _l3) + 2.0 * _l2 + 1.0)
+	if not _land and ctl.step == TygaZenWizardController.Step.CUSTOMISE:
+		_l5.custom_minimum_size.y = (_l4 + 2.0 * _l2) if _l9 > 0 else 0.0
 	var _l10 := CenterContainer.new()
 	_l10.name = "Centre"
 	_l10.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4279,7 +4281,93 @@ func _tab_h() -> float:
 	return MIN_HIT if _tier == TT.PHONE else 48.0
 
 func _tab_rows(_l0: Array, _l1: float) -> Control:
+	if TygaZenDevice.mobile() and _even_lines(_l0, _l1) > 2:
+		var _l2 := _packed_lines(_l0, _l1, TR.BUTTON)
+		var _l3 := _packed_lines(_l0, _l1, TR.CAPTION)
+		return _packed_rows(_l0, _l1, "tz-tabs", _tab_h(), TR.CAPTION if _l3.size() < _l2.size() else TR.BUTTON)
 	return _even_rows(_l0, _l1, "tz-tabs", _tab_h())
+
+func _even_lines(_l0: Array, _l1: float) -> int:
+	var _l2 := 0.0
+	for _l3 in _l0:
+		var _l4 := _l3 as Button
+		_l4.add_theme_font_size_override("font_size", _rs(TR.BUTTON))
+		_l2 = maxf(_l2, _chip_width(_l4))
+	var _l5 := _l0.size()
+	var _l6 := 1
+	while _l6 < _l5 and (_l1 - (ceili(_l5 / float(_l6)) - 1) * S1) / ceili(_l5 / float(_l6)) < _l2:
+		_l6 += 1
+	return _l6
+
+func _packed_lines(_l0: Array, _l1: float, _l2: int) -> Array[int]:
+	var _l3 := S1
+	var _l4: Array[float] = []
+	for _l5 in _l0:
+		var _l6 := _l5 as Button
+		_l6.add_theme_font_size_override("font_size", _rs(_l2))
+		_l4.append(_chip_width(_l6))
+	var _l7 := _l4.size()
+	var _l8 := 1
+	var _l9 := 0.0
+	for x in _l4:
+		if _l9 > 0.0 and _l9 + _l3 + x > _l1 + 0.5:
+			_l8 += 1
+			_l9 = x
+		else:
+			_l9 += (_l3 if _l9 > 0.0 else 0.0) + x
+	var _l10 := 1e9
+	var _l11: Array = []
+	var _l12: Array = []
+	for _l13 in _l8 + 1:
+		var _l14: Array[float] = []
+		var _l15: Array[int] = []
+		_l14.resize(_l7 + 1)
+		_l15.resize(_l7 + 1)
+		_l14.fill(_l10)
+		_l15.fill(0)
+		_l11.append(_l14)
+		_l12.append(_l15)
+	_l11[0][0] = 0.0
+	for _l13 in range(1, _l8 + 1):
+		for _l16 in range(1, _l7 + 1):
+			var _l17 := 0.0
+			for _l18 in range(_l16 - 1, -1, -1):
+				_l17 += _l4[_l18] + (_l3 if _l18 < _l16 - 1 else 0.0)
+				if _l17 > _l1 + 0.5:
+					break
+				var _l19 := maxf(float(_l11[_l13 - 1][_l18]), _l17)
+				if _l19 < float(_l11[_l13][_l16]):
+					_l11[_l13][_l16] = _l19
+					_l12[_l13][_l16] = _l18
+	var _l20: Array[int] = []
+	var _l16 := _l7
+	for _l13 in range(_l8, 0, -1):
+		var _l18: int = _l12[_l13][_l16]
+		_l20.push_front(_l16 - _l18)
+		_l16 = _l18
+	return _l20
+
+func _packed_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int) -> Control:
+	var _l5 := _packed_lines(_l0, _l1, _l4)
+	var _l6 := VBoxContainer.new()
+	_l6.name = _l2
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l6.add_theme_constant_override("separation", roundi(S1))
+	var _l7 := 0
+	for _l8 in _l5:
+		var _l9 := HBoxContainer.new()
+		_l9.name = _l2 + "-row"
+		_l9.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l9.add_theme_constant_override("separation", roundi(S1))
+		for _l10 in _l8:
+			var _l11 := _l0[_l7 + _l10] as Button
+			_l11.set_meta(ROLE_META, _l4)
+			_l11.custom_minimum_size = Vector2(_chip_width(_l11), _l3)
+			_l11.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_l9.add_child(_l11)
+		_l7 += _l8
+		_l6.add_child(_l9)
+	return _l6
 
 func _even_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int = 99) -> Control:
 	var _l5 := S1
