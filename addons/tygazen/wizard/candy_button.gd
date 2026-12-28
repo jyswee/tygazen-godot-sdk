@@ -169,6 +169,13 @@ func set_disabled_look(_l0: bool) -> void:
 		if String(_l1.name).begins_with(GLOSS_NAME):
 			_l1.visible = not _l0
 
+func set_label(_l0: String) -> void:
+	_label.text = _l0.to_upper()
+	_fit_label()
+
+func label_text() -> String:
+	return _label.text
+
 func label_width() -> float:
 	var _l0 := _label.label_settings
 	return _l0.font.get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l0.font_size).x

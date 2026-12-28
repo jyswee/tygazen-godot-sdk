@@ -147,6 +147,10 @@ var _refused_for := ""
 var _below_actions: Array[Control] = []
 var _actions_lead: Control
 var _portrait_scroll: ScrollContainer
+const REVEAL_WAY_ON_SECONDS := 6.0
+var reveal_way_on_seconds := REVEAL_WAY_ON_SECONDS
+var _reveal_since := -1
+var _customise_fit: Dictionary = {}
 var _portrait_band: Control
 var _folds: Array = []
 var _settle_frames := 0
@@ -852,7 +856,7 @@ func _rebuild() -> void:
 		_l23.add_child(_l27)
 		_l23.add_child(_right)
 		_card_col.add_child(_kb_wrap(_l23))
-	elif _l3:
+	elif _l3 and not _customise_memo().get("scroll", false):
 		if _portrait_grow():
 			FX.grow(_left, 1.0)
 		else:
@@ -1128,6 +1132,8 @@ func _update_fold(_l0: Dictionary) -> void:
 		for v in _l5.find_children("*", "Control", true, false):
 			if not (v as Control).is_visible_in_tree():
 				continue
+			if _in_own_scroller(v, _l1):
+				continue
 			var _l17 := _unit_rect(v)
 			if fold_atom(v):
 				_l13.append(_l17)
@@ -1184,6 +1190,14 @@ func _update_fold(_l0: Dictionary) -> void:
 		var _l24 := _l7 - _l19
 		var _l25 := _l19 + (_l24 - FOLD_MORE_H) / 2.0 if _l24 >= FOLD_MORE_H + 4.0 else _l7 - FOLD_MORE_H - 2.0
 		_l23.position = Vector2(roundf((_l6.size.x - FOLD_MORE_W) / 2.0), roundf(_l25))
+
+static func _in_own_scroller(v: Node, _l0: Node) -> bool:
+	var _l1 := v.get_parent()
+	while _l1 != null and _l1 != _l0:
+		if _l1 is ScrollContainer:
+			return true
+		_l1 = _l1.get_parent()
+	return false
 
 static func _fold_box(v: Node) -> bool:
 	return v.name == PANEL_NAME or (v is PanelContainer and (v as Control).has_theme_stylebox_override("panel") \
@@ -1361,6 +1375,8 @@ func _fit_card() -> void:
 	if _card_scroll == null and _l3 > _l2 + 0.5 and _pad_open and _portrait_scroll != null \
 			and is_instance_valid(_portrait_scroll) and _l3 - _portrait_band.custom_minimum_size.y <= _l2 + 0.5:
 		_settle_frames = maxi(_settle_frames, 2)
+		return
+	if _card_scroll == null and _l3 > _l2 + 0.5 and _customise_gives(_l3 - _l2):
 		return
 	if _card_scroll == null and _l3 > _l2 + 0.5:
 		_wrap_card_scroll(_l2)
@@ -3430,13 +3446,28 @@ func _build_reveal(_l0: Array) -> void:
 	if _body_preview.morph == null or _body_preview.morph.t < 0.0:
 		if not _body_preview.reveal(_body_model(), _FACE.image(_l6), _body_key(), reduced_motion):
 			ctl.reveal_done.call_deferred()
-	_l0[1] = _button("Skip", _skip_reveal, true)
+	var _l7 := _button("Skip", _skip_reveal, true)
+	_l0[1] = _l7
+	if _reveal_since < 0:
+		_reveal_since = Time.get_ticks_msec()
+	_reveal_way_on(_l7)
+
+func _reveal_way_on(_l0: TygaZenCandyButton) -> void:
+	var _l1 := reveal_way_on_seconds - (Time.get_ticks_msec() - _reveal_since) / 1000.0
+	if _l1 > 0.0:
+		await get_tree().create_timer(_l1).timeout
+		if not is_instance_valid(self) or not is_instance_valid(_l0) or not _l0.is_inside_tree():
+			return
+	if ctl.step == TygaZenWizardController.Step.REVEAL:
+		_l0.set_label(w("Continue"))
 
 func _on_reveal_finished() -> void:
+	_reveal_since = -1
 	if ctl.step == TygaZenWizardController.Step.REVEAL:
 		ctl.reveal_done.call_deferred()
 
 func _skip_reveal() -> void:
+	_reveal_since = -1
 	if _body_preview != null:
 		_body_preview.skip_reveal()
 	if ctl.step == TygaZenWizardController.Step.REVEAL:
@@ -3823,7 +3854,49 @@ func _grow(_l0: Control) -> void:
 		_l1 = 96.0
 	elif _portrait_grow():
 		_l1 = 96.0 if _tier == TT.PHONE else 144.0
+		var _l2 := _customise_memo()
+		if _l2.has("player"):
+			_l1 = minf(_l1, float(_l2["player"]))
+			_l0.visible = _l1 >= PLAYER_LEAST
 	_l0.custom_minimum_size = Vector2(0, _l1)
+
+const PLAYER_LEAST := 32.0
+
+func _customise_key() -> String:
+	return "%dx%d|%s|%s|%s" % [roundi(_panel_w()), roundi(_panel_h()), ctl.tab, ctl.body_kind, str(_insets)]
+
+func _customise_memo() -> Dictionary:
+	if not _portrait_grow() or _tier != TT.PHONE:
+		return {}
+	return _customise_fit.get(_customise_key(), {})
+
+func _customise_gives(_l0: float) -> bool:
+	if not _portrait_grow() or _tier != TT.PHONE or _card_scroll != null:
+		return false
+	var _l1 := _customise_key()
+	var _l2: Dictionary = _customise_fit.get(_l1, {})
+	if _l2.get("scroll", false):
+		return false
+	var _l3: Control = null
+	for _l4 in [PREVIEW_NAME, BODY_TILE_NAME]:
+		for _l5 in _card.find_children(_l4, "", true, false):
+			if _l5 is Control and (_l5 as Control).visible and (_l5 as Control).custom_minimum_size.y > 0.0:
+				_l3 = _l5
+	if _l3 != null:
+		var _l6 := maxf(0.0, _l3.custom_minimum_size.y - ceilf(_l0))
+		if _l6 < PLAYER_LEAST:
+			_l6 = 0.0
+			_l3.visible = false
+		_l3.custom_minimum_size.y = _l6
+		_l2["player"] = _l6
+		_customise_fit[_l1] = _l2
+		_settle_frames = maxi(_settle_frames, 3)
+		return true
+	_l2["player"] = 0.0
+	_l2["scroll"] = true
+	_customise_fit[_l1] = _l2
+	_rebuild.call_deferred()
+	return true
 
 func _framed(_l0: Texture2D, _l1: float, _l2: bool) -> Control:
 	if TygaZenThemeSlot.is_set(theme.avatar_frame):

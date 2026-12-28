@@ -13,6 +13,14 @@ const SAVE_NAME := "tz-cover-save"
 const CANCEL_NAME := "tz-cover-cancel"
 const TITLE_NAME := "tz-cover-title"
 const TAG_GROUP := "tz-cover-tag"
+const GROUP_GROUP := "tz-cover-group"
+const FADE_NAME := "tz-cover-fade"
+const FOOT_NAME := "tz-cover-foot"
+const COLS_META := "tz_cover_cols"
+const FADE_H := 40.0
+const SHEET_PANEL := Color("1b1d24")
+const SHEET_FIELD := Color("2b2e38")
+const SHEET_DIM := 0.55
 const CELL_GAP := 12.0
 const MAX_WIDTH := 960.0
 
@@ -44,6 +52,11 @@ var _scroll: ScrollContainer
 var _close_pill: Button
 var _cells: Array[Button] = []
 var _preview: TygaZenCoverCard
+var _fade: TextureRect
+var _groups: Array[GridContainer] = []
+var _heads: Dictionary = {}
+var _at_worn := false
+var _worn_running := false
 
 static func show_picker(_l0: Node, _l1: Callable = Callable(), _l2: Dictionary = {}, _l3 := true) -> TygaZenCoverPicker:
 	return _show(_l0, _l1, _l2, false, _l3, "TygaZenCover")
@@ -81,7 +94,52 @@ static func failure_line(_l0: TygaZenProfileResult) -> String:
 	return FAILED
 
 func cols() -> int:
-	return 1 if tier == TygaZenTheme.TextTier.PHONE else (2 if tier == TygaZenTheme.TextTier.TABLET else 3)
+	var _l0: Variant = opts.get("columns")
+	var _l1 := int(_l0) if (_l0 is int or _l0 is float) and int(_l0) > 0 else (style.cover_columns if style.cover_columns > 0 else \
+		(1 if tier == TygaZenTheme.TextTier.PHONE else (2 if tier == TygaZenTheme.TextTier.TABLET else 3)))
+	return clampi(_l1, 1, 4)
+
+static func group_cols(_l0: int, _l1: int) -> int:
+	if _l1 <= 1 or _l0 <= _l1 or _l0 % _l1 != 1:
+		return _l1
+	for _l2 in range(_l1 - 1, 1, -1):
+		if _l0 % _l2 != 1:
+			return _l2
+	return _l1
+
+func group_columns() -> Array[int]:
+	var _l0: Array[int] = []
+	for _l1 in _groups:
+		if is_instance_valid(_l1):
+			_l0.append(_l1.columns)
+	return _l0
+
+func more_below() -> bool:
+	if _scroll == null or _scroll.get_child_count() == 0:
+		return false
+	var _l0 := _scroll.get_child(0) as Control
+	return _l0.size.y - _scroll.scroll_vertical - _scroll.size.y > 2.0
+
+func fade() -> Control:
+	return _fade
+
+func scroller() -> ScrollContainer:
+	return _scroll
+
+func pill_h() -> float:
+	return maxf(44.0, style.cover_button_height) if style.cover_button_height > 0.0 else 52.0
+
+static func disabled_fill(_l0: TygaZenTheme) -> Color:
+	var _l1 := _l0.panel.lerp(_l0.accent, TygaZenCandyButton.DISABLED_OPACITY * _l0.accent.a)
+	_l1.a = 1.0
+	return _l1
+
+static func disabled_label(_l0: TygaZenTheme) -> Color:
+	var _l1 := disabled_fill(_l0)
+	var _l2 := _l0.disabled_ink if _l0.disabled_ink.a > 0.0 else _l0.accent_ink
+	if TygaZenTheme.contrast(_l2, _l1) >= 4.5:
+		return _l2
+	return Color.WHITE if TygaZenTheme.contrast(Color.WHITE, _l1) >= TygaZenTheme.contrast(Color.BLACK, _l1) else Color.BLACK
 
 func cells() -> Array[Button]:
 	return _cells
@@ -95,7 +153,18 @@ func preview() -> TygaZenCoverCard:
 func _enter_tree() -> void:
 	super._enter_tree()
 	var _l0: Variant = opts.get("theme")
-	style = (_l0 if _l0 is TygaZenTheme else style).legible()
+	var _l1: TygaZenTheme = _l0 if _l0 is TygaZenTheme else style
+	if _l1.panel.a < 0.99 or (full_screen and _l1.dim_alpha <= 0.0):
+		_l1 = _l1.clone()
+		if _l1.panel.a < 0.99:
+			_l1.panel = SHEET_PANEL
+			_l1.field = SHEET_FIELD
+			_l1.cell_bg = SHEET_FIELD
+			if _l1.panel_stroke.a < 0.99:
+				_l1.panel_stroke = SHEET_FIELD
+		if full_screen and _l1.dim_alpha <= 0.0:
+			_l1.dim_alpha = SHEET_DIM
+	style = _l1.legible()
 
 func _ready() -> void:
 	name = ROOT_NAME
@@ -130,6 +199,26 @@ func _ready() -> void:
 		_close_pill.name = CLOSE_NAME
 		_close_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_l1.add_child(_close_pill)
+	_fade = TextureRect.new()
+	_fade.name = FADE_NAME
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_fade.stretch_mode = TextureRect.STRETCH_SCALE
+	var _l3 := Gradient.new()
+	_l3.set_color(0, Color(style.panel, 0.0))
+	_l3.set_color(1, Color(style.panel, 1.0))
+	var _l4 := GradientTexture2D.new()
+	_l4.gradient = _l3
+	_l4.fill_from = Vector2(0, 0)
+	_l4.fill_to = Vector2(0, 1)
+	_l4.width = 4
+	_l4.height = 32
+	_fade.texture = _l4
+	_fade.visible = false
+	add_child(_fade)
+	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _update_fade())
+	_scroll.get_v_scroll_bar().changed.connect(_update_fade)
+	_l1.resized.connect(_update_fade)
 	_place()
 	resized.connect(_place)
 	redraw()
@@ -148,7 +237,49 @@ func _place() -> void:
 	var _l2 := 24.0 if full_screen else 0.0
 	_scroll.position = Vector2((size.x - _l1) / 2.0, _l2)
 	_scroll.size = Vector2(_l1, size.y - _l2 - (24.0 if full_screen else 0.0))
+	if _fade != null:
+		_fade.position = _scroll.position + Vector2(0, maxf(0.0, _scroll.size.y - FADE_H))
+		_fade.size = Vector2(_l1, minf(FADE_H, _scroll.size.y))
 	_fit_cells()
+	_update_fade()
+
+func _update_fade() -> void:
+	if _fade != null and is_instance_valid(_fade):
+		_fade.visible = more_below()
+
+func _to_worn() -> void:
+	if _at_worn or _worn_running or _scroll == null or TygaZenCovers.is_empty(catalogue) or not (saved is String) \
+			or (saved as String).is_empty() or not is_inside_tree():
+		return
+	_worn_running = true
+	var _l0 := -1.0
+	for _l1 in 300:
+		await get_tree().process_frame
+		if not is_instance_valid(self) or _at_worn or _scroll == null or _scroll.get_child_count() == 0:
+			return
+		var _l2 := _scroll.get_child(0) as Control
+		var _l3 := _l2.size.y
+		var _l4 := _scroll.size.y
+		if _l4 <= 0.0 or absf(_l3 - _l0) > 0.5:
+			_l0 = _l3
+			continue
+		var _l5: Button = null
+		for _l6 in _cells:
+			if is_instance_valid(_l6) and _l6.get_meta("tz_cover_id", "") == saved:
+				_l5 = _l6
+		if _l5 == null:
+			break
+		var _l7 := _l2.global_position.y
+		if _l5.global_position.y + _l5.size.y - _l7 <= _l4:
+			break
+		var _l8: Control = _heads.get(_l5.get_parent(), _l5.get_parent())
+		var _l9 := clampf(_l8.global_position.y - _l7 - 8.0, 0.0, maxf(0.0, _l3 - _l4))
+		_scroll.scroll_vertical = roundi(_l9)
+		if absf(_scroll.scroll_vertical - _l9) <= 1.0:
+			break
+	_at_worn = true
+	_worn_running = false
+	_update_fade()
 
 func _who() -> String:
 	var _l0: Variant = opts.get("personaKey")
@@ -263,6 +394,8 @@ func redraw() -> void:
 		_col.remove_child(_l0)
 		_l0.queue_free()
 	_cells.clear()
+	_groups.clear()
+	_heads.clear()
 	_preview = null
 	var _l1 := TygaZenCovers.is_empty(catalogue)
 	_box.visible = not _l1
@@ -291,13 +424,18 @@ func redraw() -> void:
 	for _l5 in catalogue["covers"]:
 		if _l4 == null or str(_l5["tag"]) != _l3:
 			_l3 = str(_l5["tag"])
+			var _l6: Control = null
 			if not _l3.is_empty():
 				_col.add_child(gap(16))
-				var _l6 := _t(_l3.to_upper(), TygaZenTheme.TypeRole.CAPTION, style.muted, true)
-				_l6.add_to_group(TAG_GROUP)
-				_col.add_child(_l6)
+				var _l7 := _t(_l3.to_upper(), TygaZenTheme.TypeRole.CAPTION, style.muted, true)
+				_l7.add_to_group(TAG_GROUP)
+				_col.add_child(_l7)
+				_l6 = _l7
 			_col.add_child(gap(8 if not _l3.is_empty() else 24))
 			_l4 = GridContainer.new()
+			_l4.add_to_group(GROUP_GROUP)
+			_groups.append(_l4)
+			_heads[_l4] = _l6 if _l6 != null else _l4
 			_l4.columns = cols()
 			_l4.add_theme_constant_override("h_separation", roundi(CELL_GAP))
 			_l4.add_theme_constant_override("v_separation", roundi(CELL_GAP))
@@ -306,30 +444,41 @@ func redraw() -> void:
 		_l4.add_child(_cell(_l5))
 	if not error.is_empty():
 		_col.add_child(gap(12))
-		var _l7 := _t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error)
-		_l7.name = STATUS_NAME
-		_col.add_child(_l7)
-	elif not status.is_empty() and not editor:
-		_col.add_child(gap(12))
-		var _l8 := _t(status, TygaZenTheme.TypeRole.CAPTION, style.muted)
+		var _l8 := _t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error)
 		_l8.name = STATUS_NAME
 		_col.add_child(_l8)
+	elif not status.is_empty() and not editor:
+		_col.add_child(gap(12))
+		var _l9 := _t(status, TygaZenTheme.TypeRole.CAPTION, style.muted)
+		_l9.name = STATUS_NAME
+		_col.add_child(_l9)
 	if editor:
 		_col.add_child(gap(16))
-		var _l9 := HBoxContainer.new()
-		_l9.alignment = BoxContainer.ALIGNMENT_END
-		_l9.add_theme_constant_override("separation", 12)
-		var _l10 := _pill(CANCEL, false, busy, cancel_edit)
-		_l10.name = CANCEL_NAME
-		var _l11: bool = busy or not (current is String) or (saved is String and current == saved)
-		var _l12 := _pill(SAVE, true, _l11, save_edit)
-		_l12.name = SAVE_NAME
+		var _l10 := HBoxContainer.new()
+		_l10.name = FOOT_NAME
+		_l10.alignment = BoxContainer.ALIGNMENT_END
+		_l10.add_theme_constant_override("separation", 12)
+		var _l11 := _pill(CANCEL, false, busy, cancel_edit)
+		_l11.name = CANCEL_NAME
+		var _l12: bool = busy or not (current is String) or (saved is String and current == saved)
+		var _l13 := _pill(SAVE, true, _l12, save_edit)
+		_l13.name = SAVE_NAME
+		var _l14 := maxf(_l11.custom_minimum_size.x, _l13.custom_minimum_size.x)
+		_l11.custom_minimum_size.x = _l14
+		_l13.custom_minimum_size.x = _l14
 		if tier == TygaZenTheme.TextTier.PHONE:
-			_l12.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l9.add_child(_l10)
-		_l9.add_child(_l12)
-		_col.add_child(_l9)
+			_l11.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_l13.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l10.add_child(_l11)
+		_l10.add_child(_l13)
+		_col.add_child(_l10)
+	var _l15 := cols()
+	for _l16 in _groups:
+		_l16.columns = group_cols(_l16.get_child_count(), _l15)
+		_l16.set_meta(COLS_META, _l16.columns)
 	_fit_cells()
+	_update_fade.call_deferred()
+	_to_worn()
 
 func _cell(_l0: Dictionary) -> Button:
 	var _l1: bool = current is String and _l0["id"] == current
@@ -383,11 +532,13 @@ func _fit_cells() -> void:
 	var _l1 := _scroll.size.x - _l0.get_margin(SIDE_LEFT) - _l0.get_margin(SIDE_RIGHT)
 	if _l1 <= 0.0:
 		return
-	var _l2 := cols()
-	var _l3 := floorf((_l1 - CELL_GAP * (_l2 - 1)) / _l2)
-	for _l4 in _cells:
-		if is_instance_valid(_l4):
-			_l4.custom_minimum_size = Vector2(_l3, maxf(44.0, roundf(_l3 / 6.0)))
+	for _l2 in _groups:
+		if not is_instance_valid(_l2):
+			continue
+		var _l3 := maxi(1, _l2.columns)
+		var _l4 := floorf((_l1 - CELL_GAP * (_l3 - 1)) / _l3)
+		for _l5 in _l2.get_children():
+			(_l5 as Control).custom_minimum_size = Vector2(_l4, maxf(44.0, roundf(_l4 / 6.0)))
 
 func _t(_l0: String, _l1: int, _l2: Color, _l3 := false) -> Label:
 	var _l4: Font = style.role_font(_l1, style.display if style.display != null else style.body) \
@@ -398,27 +549,37 @@ func _pill(_l0: String, _l1: bool, _l2: bool, _l3: Callable) -> Button:
 	var _l4 := Button.new()
 	_l4.text = _l0
 	_l4.focus_mode = Control.FOCUS_ALL
-	var _l5 := 56.0 if tier == TygaZenTheme.TextTier.DESKTOP else 52.0
+	var _l5 := pill_h()
 	var _l6 := style.role_size(TygaZenTheme.TypeRole.BUTTON, tier)
 	var _l7 := _l5 / 2.0 if style.button_radius < 0 else style.button_radius
-	for _l8 in ["normal", "hover", "pressed", "focus", "disabled"]:
-		var _l9 := box(style.accent if _l1 else style.secondary, style.panel_stroke, 2, _l7)
-		_l9.content_margin_left = 20
-		_l9.content_margin_right = 20
-		_l4.add_theme_stylebox_override(_l8, _l9)
-	var _l10 := style.accent_ink if _l1 else style.secondary_ink
-	for _l11 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
+	var _l8 := not _l1 and style.secondary_style == TygaZenTheme.PillStyle.OUTLINE
+	var _l9 := style.accent if _l1 else (Color(0, 0, 0, 0) if _l8 else style.secondary)
+	var _l10 := style.ink if _l8 else style.panel_stroke
+	var _l11 := style.accent_ink if _l1 else (style.ink if _l8 else style.secondary_ink)
+	if _l2 and _l1:
+		_l9 = disabled_fill(style)
+		_l11 = disabled_label(style)
+		_l10 = style.panel.lerp(style.panel_stroke, TygaZenCandyButton.DISABLED_OPACITY)
+		_l10.a = 1.0
+	for _l12 in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var _l13 := box(_l9, _l10, 2, _l7)
+		_l13.draw_center = not _l8
+		_l13.content_margin_left = 20
+		_l13.content_margin_right = 20
+		_l4.add_theme_stylebox_override(_l12, _l13)
+	for _l14 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_disabled_color",
 			"font_hover_pressed_color"]:
-		_l4.add_theme_color_override(_l11, _l10)
+		_l4.add_theme_color_override(_l14, _l11)
 	_l4.set_meta(ROLE_META, TygaZenTheme.TypeRole.BUTTON)
 	_l4.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l6))
 	_l4.add_theme_font_size_override("font_size", _l6)
-	var _l12: Font = _l4.get_theme_font("font")
-	_l4.custom_minimum_size = Vector2(maxf(160.0 if _l1 else 44.0, ceilf(_l12.get_string_size(_l0, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6).x) + 40.0), _l5)
+	var _l15: Font = _l4.get_theme_font("font")
+	_l4.custom_minimum_size = Vector2(maxf(44.0, ceilf(_l15.get_string_size(_l0, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6).x) + 40.0), _l5)
 	_l4.pressed.connect(_l3)
 	if _l2:
 		_l4.disabled = true
-		_l4.modulate.a = 0.45
+		if not _l1:
+			_l4.modulate.a = TygaZenCandyButton.DISABLED_OPACITY
 	return _l4
 
 const ROUND_SHADER := "shader_type canvas_item;\nuniform vec2 px = vec2(1.0);\nuniform float r = 8.0;\nuniform bool top_only = false;\nvarying vec2 lp;\nvoid vertex() { lp = VERTEX; }\nvoid fragment() {\n\tvec2 q = abs(lp - px * 0.5) - (px * 0.5 - vec2(r));\n\tbool corner = q.x > 0.0 && q.y > 0.0 && length(q) > r;\n\tif (corner && !(top_only && lp.y > px.y * 0.5)) { discard; }\n}\n"

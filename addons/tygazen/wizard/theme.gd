@@ -49,6 +49,10 @@ extends Resource
 @export var accent_ink := Color.WHITE
 @export var secondary := Color.WHITE
 @export var secondary_ink := Color("121212")
+@export_range(0, 4) var cover_columns := 0
+@export var cover_button_height := 0.0
+@export var disabled_ink := Color(0, 0, 0, 0)
+@export var secondary_style: PillStyle = PillStyle.FILLED
 @export var button_ink := Color(0, 0, 0, 0)
 @export var button_radius := 0.0
 @export var button_height := 40.0
@@ -98,6 +102,7 @@ var board_row: Callable = Callable()
 var board_neighbours: Callable = Callable()
 
 enum TextTier { PHONE, TABLET, DESKTOP }
+enum PillStyle { FILLED, OUTLINE }
 enum TypeRole { TITLE, HEADING, BODY, CAPTION, BUTTON }
 
 const ROLE_SIZES := [

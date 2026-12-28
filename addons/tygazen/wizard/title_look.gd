@@ -86,6 +86,8 @@ func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 		_l2.accent = _l3["accent"]
 	if _l3.has("accentInk"):
 		_l2.accent_ink = _l3["accentInk"]
+	if _l3.has("disabledInk"):
+		_l2.disabled_ink = _l3["disabledInk"]
 	if _l3.has("secondary"):
 		_l2.secondary = _l3["secondary"]
 	if _l3.has("secondaryInk"):
