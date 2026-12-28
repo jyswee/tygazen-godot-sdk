@@ -794,24 +794,33 @@ func _input(_l0: InputEvent) -> void:
 		if _owns_keys() and allowed({"device": _l0.device, "name": Input.get_joy_name(_l0.device), "connected": true}, device):
 			get_viewport().set_input_as_handled()
 		return
+	if _l0 is InputEventAction:
+		if _l0.pressed and (_l0 as InputEventAction).action == &"ui_cancel":
+			var _l1 := Engine.get_process_frames()
+			if _l1 != _esc_frame:
+				_esc_frame = _l1
+				key(KEY_ESCAPE, false, false)
+			if _owns_keys():
+				get_viewport().set_input_as_handled()
+		return
 	if not (_l0 is InputEventKey) or not _l0.pressed:
 		return
-	var _l1 := _l0 as InputEventKey
-	var _l2 := _l1.keycode if _l1.keycode != KEY_NONE else _l1.physical_keycode
-	if _l2 == KEY_NONE or _l1.ctrl_pressed or _l1.meta_pressed or _l1.alt_pressed:
-		if _l2 != KEY_NONE and _l1.is_action_pressed("ui_cancel") and not (_l1.ctrl_pressed or _l1.meta_pressed):
-			_l2 = KEY_ESCAPE
+	var _l2 := _l0 as InputEventKey
+	var _l3 := _l2.keycode if _l2.keycode != KEY_NONE else _l2.physical_keycode
+	if _l3 == KEY_NONE or _l2.ctrl_pressed or _l2.meta_pressed or _l2.alt_pressed:
+		if _l3 != KEY_NONE and _l2.is_action_pressed("ui_cancel") and not (_l2.ctrl_pressed or _l2.meta_pressed):
+			_l3 = KEY_ESCAPE
 		else:
 			return
-	elif _l2 != KEY_ESCAPE and _l1.is_action_pressed("ui_cancel"):
-		_l2 = KEY_ESCAPE
-	if _l2 == KEY_ESCAPE:
-		var _l3 := Engine.get_process_frames()
-		if _l3 == _esc_frame:
+	elif _l3 != KEY_ESCAPE and _l2.is_action_pressed("ui_cancel"):
+		_l3 = KEY_ESCAPE
+	if _l3 == KEY_ESCAPE:
+		var _l4 := Engine.get_process_frames()
+		if _l4 == _esc_frame:
 			get_viewport().set_input_as_handled()
 			return
-		_esc_frame = _l3
-	if key(_l2, _l1.shift_pressed, _l1.echo):
+		_esc_frame = _l4
+	if key(_l3, _l2.shift_pressed, _l2.echo):
 		get_viewport().set_input_as_handled()
 
 static var _bridged: WeakRef = weakref(null)
