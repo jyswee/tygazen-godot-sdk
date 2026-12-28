@@ -141,8 +141,78 @@ func _pc(_l0: String) -> Color:
 	if themed():
 		if _from_theme.is_empty():
 			_from_theme = from_theme(theme_l())
+			_glass_palette(_from_theme)
 		return _from_theme[_l0]
 	return _c(_l0, PALETTE[_l0])
+
+const BOARD_NAME := "tz-founders-board"
+const GLASS_CLASS := "tz-founders-glass"
+const BOARD_DIM := 0.5
+const GLASS_ALPHA := 0.72
+var glass_alpha := GLASS_ALPHA
+var _count_glass: Control
+
+func board_shows() -> bool:
+	if not themed():
+		return false
+	var _l0 := theme_l()
+	return TygaZenThemeSlot.is_set(_l0.panel_frame) or _l0.panel.a < 0.99
+
+static func over(_l0: Color, _l1: Color) -> Color:
+	var _l2 := _l0.a + _l1.a * (1.0 - _l0.a)
+	if _l2 <= 0.0:
+		return Color(0, 0, 0, 0)
+	var _l3 := _l1.a * (1.0 - _l0.a)
+	return Color((_l0.r * _l0.a + _l1.r * _l3) / _l2, (_l0.g * _l0.a + _l1.g * _l3) / _l2, (_l0.b * _l0.a + _l1.b * _l3) / _l2, _l2)
+
+func _card_tint(_l0: float) -> Color:
+	var _l1 := theme_l().panel
+	return Color(_l1.r, _l1.g, _l1.b, _l0)
+
+func behind_glass(_l0: float, _l1: Color) -> Array:
+	var _l2 := theme_l()
+	var _l3: Array = [Color.BLACK, Color.WHITE] if TygaZenThemeSlot.is_set(_l2.panel_frame) else [over(_l2.panel, Color(_l1, 1.0))]
+	var _l4: Array = []
+	for _l5 in _l3:
+		_l4.append(over(_card_tint(_l0), over(_card_tint(BOARD_DIM), _l5)))
+	return _l4
+
+func _glass_palette(_l0: Dictionary) -> void:
+	glass_alpha = GLASS_ALPHA
+	if not board_shows():
+		return
+	var _l1 := GLASS_ALPHA
+	while true:
+		var _l2 := behind_glass(_l1, _l0["background"])
+		var _l3 := {}
+		var _l4 := true
+		for _l5 in ["text", "dim", "accent", "accent2"]:
+			_l3[_l5] = TygaZenTheme.readable(_l0[_l5], 4.5, _l2)
+			for _l6 in _l2:
+				if TygaZenTheme.contrast(_l3[_l5], _l6) < 4.5:
+					_l4 = false
+		if _l4 or _l1 >= 1.0:
+			for _l5 in _l3:
+				_l0[_l5] = _l3[_l5]
+			glass_alpha = _l1
+			return
+		_l1 = minf(1.0, _l1 + 0.04)
+
+func _glass(_l0: Control, _l1 := 12.0, _l2 := 16.0) -> Control:
+	if not board_shows():
+		return _l0
+	var _l3 := PanelContainer.new()
+	_l3.add_to_group(GLASS_CLASS)
+	_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l4 := theme_l().panel_radius
+	var _l5 := box(_card_tint(glass_alpha), Color(0, 0, 0, 0), 0, maxf(_cell_radius(), minf(_l4, 16.0)) if _l4 > 0 else 0.0)
+	_l5.content_margin_left = _l2
+	_l5.content_margin_right = _l2
+	_l5.content_margin_top = _l1
+	_l5.content_margin_bottom = _l1
+	_l3.add_theme_stylebox_override("panel", _l5)
+	_l3.add_child(_l0)
+	return _l3
 
 static func from_theme(_l0: TygaZenTheme) -> Dictionary:
 	var _l1 := TygaZenTheme.readable(_l0.heading, 4.5, [_l0.panel, _l0.cell_bg])
@@ -225,6 +295,15 @@ func _frame(_l0: VBoxContainer, _l1: MarginContainer) -> VBoxContainer:
 	_l5.add_child(_l7)
 	var _l14 := VBoxContainer.new()
 	_l14.add_theme_constant_override("separation", 0)
+	if board_shows():
+		var _l15 := PanelContainer.new()
+		_l15.name = BOARD_NAME
+		var _l16 := box(_card_tint(BOARD_DIM), Color(0, 0, 0, 0), 0, maxf(0.0, _l2.panel_radius - _l10))
+		_l16.set_content_margin_all(8.0 if _l3 else 16.0)
+		_l15.add_theme_stylebox_override("panel", _l16)
+		_l7.add_child(_l15)
+		_l15.add_child(_l14)
+		return _l14
 	_l7.add_child(_l14)
 	return _l14
 
@@ -347,7 +426,7 @@ func _compose() -> void:
 	var _l3 := VBoxContainer.new()
 	_l3.alignment = BoxContainer.ALIGNMENT_CENTER
 	_l3.add_theme_constant_override("separation", 0)
-	_col.add_child(_l3)
+	_col.add_child(_glass(_l3))
 	var _l4 := text("", 11, _l1, true, null, false, TygaZenTheme.TypeRole.CAPTION)
 	_kicker = _l4
 	var _l5 := PanelContainer.new()
@@ -385,17 +464,28 @@ func _compose() -> void:
 	_l11.size = _l11.custom_minimum_size
 	count_label.custom_minimum_size = _l11.custom_minimum_size
 	count_label.add_child(_l11)
-	_col.add_child(count_label)
-	_col.add_child(gap(_gap("count_noun")))
 	count_noun = text(words().line("many", null, true), 11, _l2, false, null, false, TygaZenTheme.TypeRole.CAPTION)
 	count_noun.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_col.add_child(count_noun)
+	_count_glass = null
+	if board_shows():
+		var _l12 := VBoxContainer.new()
+		_l12.add_theme_constant_override("separation", 0)
+		_l12.add_child(count_label)
+		_l12.add_child(gap(_gap("count_noun")))
+		_l12.add_child(count_noun)
+		_count_glass = _glass(_l12, 8.0)
+		_count_glass.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_col.add_child(_count_glass)
+	else:
+		_col.add_child(count_label)
+		_col.add_child(gap(_gap("count_noun")))
+		_col.add_child(count_noun)
 	_col.add_child(gap(_gap("noun_panel")))
 	wall_panel = PanelContainer.new()
 	wall_panel.name = PANEL_NAME
-	var _l12 := box(Color(0, 0, 0, 0) if one_glass() else _pc("panel"), _pc("line"), 0 if themed() else 2, _cell_radius() if themed() else 20.0)
-	_l12.set_content_margin_all(_gap("panel_pad"))
-	wall_panel.add_theme_stylebox_override("panel", _l12)
+	var _l13 := box(_card_tint(glass_alpha) if board_shows() else Color(0, 0, 0, 0) if one_glass() else _pc("panel"), _pc("line"), 0 if themed() else 2, _cell_radius() if themed() else 20.0)
+	_l13.set_content_margin_all(_gap("panel_pad"))
+	wall_panel.add_theme_stylebox_override("panel", _l13)
 	_col.add_child(wall_panel)
 	_inner = VBoxContainer.new()
 	_inner.add_theme_constant_override("separation", 0)
@@ -414,6 +504,7 @@ func _compose() -> void:
 	more_button = _pill(words().line("more", opts.get("more")), _pc("card"), _pc("text"),
 		_pc("line"), 15, func() -> void: _load(false), false)
 	more_button.name = MORE_NAME
+	fit_label_share(more_button)
 	more_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	more_button.visible = false
 	_inner.add_child(gap(_gap("more")))
@@ -423,21 +514,25 @@ func _compose() -> void:
 	cta_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_col.add_child(gap(_gap("cta")))
 	_col.add_child(cta_box)
-	var _l13 := _os("wishlistUrl")
-	if _l13.is_empty():
+	var _l14 := _os("wishlistUrl")
+	if _l14.is_empty():
 		cta_box.visible = false
 		_put_words()
 		return
 	cta_button = _pill(words().line("cta", opts.get("cta")), _l0, _pc("background"), _l0, 16,
-		func() -> void: OS.shell_open(_l13), true)
+		func() -> void: OS.shell_open(_l14), true)
 	TygaZenNav.mark_primary(cta_button)
+	fit_label_share(cta_button)
 	cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_box.add_child(cta_button)
 	cta_note = wrapped(text("", 14, _l2))
-	var _l14 := CenterContainer.new()
-	_l14.add_child(cta_note)
+	var _l15 := CenterContainer.new()
+	_l15.add_child(cta_note)
 	cta_box.add_child(gap(10))
-	cta_box.add_child(_l14)
+	var _l16 := _glass(_l15, 8.0, 12.0)
+	if _l16 != _l15:
+		_l16.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cta_box.add_child(_l16)
 	_put_words()
 	if opts.get("launchedAt") != null:
 		_close_cta_at(str(opts["launchedAt"]))
@@ -665,6 +760,8 @@ func _show_count(_l0: int) -> void:
 		count_label.custom_minimum_size = Vector2.ZERO
 	count_label.visible = _l0 >= 0
 	count_noun.visible = _l0 >= 0
+	if _count_glass != null and is_instance_valid(_count_glass):
+		_count_glass.visible = _l0 >= 0
 	if _l0 < 0:
 		return
 	count_label.text = WORDS[_l0] if _l0 <= 20 else n0(_l0)
@@ -707,6 +804,7 @@ func _stale(_l0: String) -> void:
 	_l1.add_child(gap(8))
 	var _l3 := _pill(words().line("retry", opts.get("retry")), Color(0, 0, 0, 0), _pc("accent2"), _pc("accent2"), 15, reload,
 		false)
+	fit_label_share(_l3)
 	_l3.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_l1.add_child(_l3)
 	_l1.add_child(gap(12))
@@ -760,6 +858,7 @@ func _message(_l0: String, _l1: bool) -> void:
 	if _l1:
 		var _l4 := _pill(words().line("retry", opts.get("retry")), Color(0, 0, 0, 0), _pc("accent2"),
 			_pc("accent2"), 15, reload, false)
+		fit_label_share(_l4)
 		_l4.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		message_box.add_child(_l4)
 

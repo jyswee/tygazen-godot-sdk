@@ -258,6 +258,42 @@ func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: 
 	_l0.add_child(_l20)
 	set_pill_text(_l0, _l0.text)
 
+const WRAPPED_META := "tz_kept_whole"
+
+static func keep_whole(_l0: Control) -> void:
+	_l0.set("clip_text", false)
+	_l0.set("text_overrun_behavior", TextServer.OVERRUN_NO_TRIMMING)
+	_l0.set("autowrap_mode", TextServer.AUTOWRAP_WORD_SMART)
+	_l0.set_meta(WRAPPED_META, true)
+	_l0.update_minimum_size()
+
+static func one_line_width(_l0: Control) -> float:
+	var _l1 := str(_l0.get("text"))
+	var _l2: Font = null
+	var _l3 := 0
+	if _l0 is Label and (_l0 as Label).label_settings != null:
+		_l2 = (_l0 as Label).label_settings.font
+		_l3 = (_l0 as Label).label_settings.font_size
+	if _l2 == null:
+		_l2 = _l0.get_theme_font("font")
+	if _l3 <= 0:
+		_l3 = _l0.get_theme_font_size("font_size")
+	return _l2.get_string_size(_l1, HORIZONTAL_ALIGNMENT_LEFT, -1, _l3).x if _l2 != null and not _l1.is_empty() else 0.0
+
+static func wrap_when_cut(_l0: Control, _l1 := 0.0) -> void:
+	_l0.set("autowrap_mode", TextServer.AUTOWRAP_OFF)
+	_l0.set("clip_text", true)
+	_l0.set("text_overrun_behavior", TextServer.OVERRUN_NO_TRIMMING)
+	var _l2 := func() -> void:
+		if not is_instance_valid(_l0) or _l0.has_meta(WRAPPED_META):
+			return
+		var _l3 := _l0.size.x - _l1
+		var _l4 := one_line_width(_l0)
+		if _l3 <= 1.0 or _l4 <= _l3 + 0.5:
+			return
+		keep_whole(_l0)
+	_l0.resized.connect(_l2, CONNECT_DEFERRED)
+
 const LABEL_SHARE := 0.62
 
 static func fit_label_share(_l0: Button) -> void:

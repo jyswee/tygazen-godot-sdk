@@ -207,9 +207,7 @@ func redraw() -> void:
 		_l8.add_child(_l10)
 		_l10.add_child(face_well(_l6, p.avatar_url))
 		var _l11 := _t(TygaZenSafetyCopy.SOMEONE if p.handle.is_empty() else p.handle, TygaZenTheme.TypeRole.BODY, style.ink, true)
-		_l11.autowrap_mode = TextServer.AUTOWRAP_OFF
-		_l11.clip_text = true
-		_l11.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		wrap_when_cut(_l11)
 		_l11.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_l11.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		_l10.add_child(_l11)

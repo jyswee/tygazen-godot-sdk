@@ -230,6 +230,7 @@ func _goal() -> PanelContainer:
 	_l13.pressed.connect(v.show_all)
 	if v.themed():
 		v.themed_pill(_l13, false, 44.0, 0, 1.0, 16.0)
+	TygaZenSdkView.fit_label_share(_l13)
 	_l11.add_child(_l13)
 	v.see_all = _l13
 	v.sup_row = _l11
@@ -406,6 +407,7 @@ func _compose_panel() -> void:
 	v._pad_pill(_l18, 16)
 	if v.themed():
 		v.themed_pill(_l18, false, 48.0, 0, 1.0, 16.0)
+	TygaZenSdkView.fit_label_share(_l18)
 	v.copy_button = _l18
 	_l16.add_child(_l18)
 	_l15.add_child(_l16)

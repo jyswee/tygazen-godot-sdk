@@ -137,7 +137,10 @@ func word(_l0: String) -> String:
 
 func min_text(_l0: int) -> float:
 	var v := min_text_phone if _l0 == TextTier.PHONE else (min_text_tablet if _l0 == TextTier.TABLET else min_text_desktop)
-	return maxf(1.0, v)
+	return maxf(fleet_floor(_l0), v)
+
+static func fleet_floor(_l0: int) -> float:
+	return _default_floor(_l0)
 
 func text_size(_l0: float, _l1: int) -> int:
 	return maxi(roundi(_l0), ceili(min_text(_l1)))

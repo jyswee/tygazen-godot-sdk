@@ -525,6 +525,7 @@ func _build() -> void:
 	_pad_pill(recentre_button, _gap("recentre_pad"))
 	if themed():
 		themed_pill(recentre_button, false, _gap("recentre_h"), 0, 1.0, 14.0)
+	fit_label_share(recentre_button)
 	recentre_button.visible = false
 	add_child(recentre_button)
 	if full_screen:
@@ -788,6 +789,7 @@ func _compose_goal() -> void:
 	see_all.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l3))
 	see_all.add_theme_font_size_override("font_size", _l3)
 	see_all.pressed.connect(show_all)
+	fit_label_share.call_deferred(see_all)
 	if themed():
 		themed_pill(see_all, false, _gap("see_all_h"), 0, 1.0, -1.0)
 	sup_row.add_child(see_all)
@@ -912,6 +914,7 @@ func _compose_panel() -> void:
 	if themed():
 		themed_pill(_l9, false, _gap("copy_h"), 0, 1.0, 14.0)
 		_l8.add_theme_constant_override("separation", 6)
+	fit_label_share(_l9)
 	_l8.add_child(_l9)
 	dash.add_child(_l8)
 	dash.add_child(gap(8))

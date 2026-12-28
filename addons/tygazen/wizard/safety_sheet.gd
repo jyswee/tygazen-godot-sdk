@@ -488,8 +488,7 @@ func _head() -> void:
 		TygaZenTheme.TypeRole.HEADING)
 	_l2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l2.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_l2.clip_text = true
-	_l2.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	wrap_when_cut(_l2)
 	_l0.add_child(_l2)
 	_top.add_child(_l0)
 
@@ -616,8 +615,6 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 		TygaZenNav.mark_primary(_l6)
 	_l6.add_to_group(PILL_CLASS)
 	_l6.focus_mode = Control.FOCUS_NONE
-	_l6.clip_text = true
-	_l6.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	var _l7 := 46.0 if _l5 else (56.0 if tier == TygaZenTheme.TextTier.DESKTOP else 52.0)
 	var _l8: Color = style.accent if _l2 == "pri" else (style.panel if _l2 == "dan" else style.secondary)
 	var _l9: Color = style.accent_ink if _l2 == "pri" else (danger_text if _l2 == "dan" else style.secondary_ink)
@@ -643,7 +640,8 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 	if _l5:
 		var _l19: Font = _l6.get_theme_font("font")
 		_l6.custom_minimum_size.x = maxf(44.0, _l19.get_string_size(_l1, HORIZONTAL_ALIGNMENT_LEFT, -1, _l11).x + 4 + _l13 * 2)
-		_l6.clip_text = false
+	else:
+		wrap_when_cut(_l6, 4.0 + _l15 + _l13)
 	if _l2 == "dan" and not _l4:
 		var _l20 := Control.new()
 		_l20.name = BLOCK_ICON_NAME

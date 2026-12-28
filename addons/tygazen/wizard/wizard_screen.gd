@@ -2205,10 +2205,11 @@ func _country_field() -> Control:
 	var _l4 := ctl.country.is_empty() and not ctl.country_picked
 	var _l5 := _text("Pick your flag" if _l4 else ("Prefer not to say" if ctl.country.is_empty() else
 		TygaZenCountries.name_of(ctl.country)), TR.BODY, theme.muted if _l4 else theme.field_ink, not _l4)
-	_l5.autowrap_mode = TextServer.AUTOWRAP_OFF
-	_l5.clip_text = true
-	_l5.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	TygaZenSdkView.wrap_when_cut(_l5)
 	_l5.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l5.minimum_size_changed.connect(func() -> void:
+		if is_instance_valid(_l0) and _l5.has_meta(TygaZenSdkView.WRAPPED_META):
+			_l0.custom_minimum_size.y = maxf(_field_h(), _l5.get_minimum_size().y + 2.0 * S2))
 	FX.margins(_l5, 0, 0, S2, 0)
 	FX.grow(_l5, 1.0)
 	_l3.add_child(_l5)
@@ -2595,6 +2596,8 @@ func _fit_board_handle(_l0, _l1: bool, _l2: Callable) -> void:
 	var _l10 := maxf(ceilf(theme.min_text(_tier)), floorf(_l7 * _l5 / _l9))
 	if absf(_l10 - _l6) > 0.01:
 		_set_handle_size(_l3, int(_l10))
+	elif _l8 > _l5 + 0.5 and _l10 <= ceilf(theme.min_text(_tier)) + 0.01 and not _l3.has_meta(TygaZenSdkView.WRAPPED_META):
+		TygaZenSdkView.keep_whole(_l3)
 
 func _set_handle_size(_l0: Label, _l1: int) -> void:
 	var _l2 := _l0.label_settings
@@ -4575,7 +4578,7 @@ func _spacing(_l0: Label, _l1: float) -> void:
 func _one_line(_l0: Label) -> void:
 	_l0.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_l0.clip_text = true
-	_l0.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_l0.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_l0.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
 func _label(_l0: String, _l1: bool = false) -> Label:
