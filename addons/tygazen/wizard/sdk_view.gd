@@ -471,6 +471,8 @@ func _circle_shader() -> Shader:
 
 var _pictures: Dictionary = {}
 
+const WANT_META := "tz_want_url"
+
 func picture(_l0: String, _l1: TextureRect) -> void:
 	if _pictures.has(_l0):
 		_l1.texture = _pictures[_l0]
@@ -487,7 +489,7 @@ func picture(_l0: String, _l1: TextureRect) -> void:
 			return
 		_pictures[_l0] = _l7
 		var _l8: Variant = _l2.get_ref()
-		if _l8 != null:
+		if _l8 != null and str((_l8 as TextureRect).get_meta(WANT_META, _l0)) == _l0:
 			(_l8 as TextureRect).texture = _l7)
 	if _l3.request(_l0) != OK:
 		_l3.queue_free()

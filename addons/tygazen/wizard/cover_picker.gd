@@ -17,6 +17,9 @@ const GROUP_GROUP := "tz-cover-group"
 const FADE_NAME := "tz-cover-fade"
 const FOOT_NAME := "tz-cover-foot"
 const COLS_META := "tz_cover_cols"
+const GRID_NAME := "tz-cover-grid"
+const DEFAULT_COVER_NAME := "tz-cover-default"
+const INITIAL_NAME := "tz-cover-initial"
 const FADE_H := 40.0
 const SHEET_PANEL := Color("1b1d24")
 const SHEET_FIELD := Color("2b2e38")
@@ -56,6 +59,18 @@ var _fade: TextureRect
 var _groups: Array[GridContainer] = []
 var _heads: Dictionary = {}
 var _at_worn := false
+var _grid: VBoxContainer
+var _preview_slot: MarginContainer
+var _status_slot: VBoxContainer
+var _foot: HBoxContainer
+var _inner_w := 0.0
+var _placing := false
+var _pv_cap := INF
+var _pv_room := Vector2.ZERO
+var _pv_want := 0.0
+var _still := 0
+var _still_key: Array = []
+var safe_area_override := Rect2()
 var _worn_running := false
 
 static func show_picker(_l0: Node, _l1: Callable = Callable(), _l2: Dictionary = {}, _l3 := true) -> TygaZenCoverPicker:
@@ -150,6 +165,15 @@ func box_panel() -> PanelContainer:
 func preview() -> TygaZenCoverCard:
 	return _preview
 
+func grid() -> Control:
+	return _grid
+
+func foot() -> Control:
+	return _foot
+
+func _device_points() -> bool:
+	return true
+
 func _enter_tree() -> void:
 	super._enter_tree()
 	var _l0: Variant = opts.get("theme")
@@ -174,31 +198,38 @@ func _ready() -> void:
 		_l0.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_l0.mouse_filter = Control.MOUSE_FILTER_STOP
 		add_child(_l0)
-	_scroll = ScrollContainer.new()
-	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
-	add_child(_scroll)
-	var _l1 := VBoxContainer.new()
-	_l1.add_theme_constant_override("separation", 12)
-	_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_scroll.add_child(_l1)
-	_box = PanelContainer.new()
-	_box.name = STRIP_NAME
-	var _l2 := box(style.panel, style.panel_stroke, style.panel_stroke_width, style.panel_radius)
-	_l2.content_margin_left = style.panel_stroke_width + 16
-	_l2.content_margin_right = style.panel_stroke_width + 16
-	_l2.content_margin_top = style.panel_stroke_width + 20
-	_l2.content_margin_bottom = style.panel_stroke_width + 20
-	_box.add_theme_stylebox_override("panel", _l2)
-	_l1.add_child(_box)
-	_col = VBoxContainer.new()
-	_col.add_theme_constant_override("separation", 0)
-	_box.add_child(_col)
-	if full_screen and not editor:
-		_close_pill = _pill(CLOSE, false, false, close)
-		_close_pill.name = CLOSE_NAME
-		_close_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l1.add_child(_close_pill)
+		if editor:
+			_l0.gui_input.connect(func(e: InputEvent) -> void:
+				if e is InputEventMouseButton and e.pressed and (e as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT:
+					cancel_edit())
+	if editor:
+		_compose_editor()
+	else:
+		_scroll = ScrollContainer.new()
+		_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+		add_child(_scroll)
+		var _l1 := VBoxContainer.new()
+		_l1.add_theme_constant_override("separation", 12)
+		_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_scroll.add_child(_l1)
+		_box = PanelContainer.new()
+		_box.name = STRIP_NAME
+		var _l2 := box(style.panel, style.panel_stroke, style.panel_stroke_width, style.panel_radius)
+		_l2.content_margin_left = style.panel_stroke_width + 16
+		_l2.content_margin_right = style.panel_stroke_width + 16
+		_l2.content_margin_top = style.panel_stroke_width + 20
+		_l2.content_margin_bottom = style.panel_stroke_width + 20
+		_box.add_theme_stylebox_override("panel", _l2)
+		_l1.add_child(_box)
+		_col = VBoxContainer.new()
+		_col.add_theme_constant_override("separation", 0)
+		_box.add_child(_col)
+		if full_screen:
+			_close_pill = _pill(CLOSE, false, false, close)
+			_close_pill.name = CLOSE_NAME
+			_close_pill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_l1.add_child(_close_pill)
 	_fade = TextureRect.new()
 	_fade.name = FADE_NAME
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -218,7 +249,8 @@ func _ready() -> void:
 	add_child(_fade)
 	_scroll.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _update_fade())
 	_scroll.get_v_scroll_bar().changed.connect(_update_fade)
-	_l1.resized.connect(_update_fade)
+	if not editor:
+		(_scroll.get_child(0) as Control).resized.connect(_update_fade)
 	_place()
 	resized.connect(_place)
 	redraw()
@@ -229,7 +261,154 @@ func _ready() -> void:
 		elif full_screen:
 			close(), {"autofocus": false, "surfaces": [style.panel]})
 
+func _compose_editor() -> void:
+	_box = PanelContainer.new()
+	_box.name = STRIP_NAME
+	var _l0 := box(style.panel, style.panel_stroke, style.panel_stroke_width, style.panel_radius)
+	_l0.content_margin_left = style.panel_stroke_width + 16
+	_l0.content_margin_right = style.panel_stroke_width + 16
+	_l0.content_margin_top = style.panel_stroke_width + 20
+	_l0.content_margin_bottom = style.panel_stroke_width + 20
+	_box.add_theme_stylebox_override("panel", _l0)
+	add_child(_box)
+	_col = VBoxContainer.new()
+	_col.add_theme_constant_override("separation", 0)
+	_box.add_child(_col)
+	var _l1 := _t(EDIT_TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
+	_l1.name = TITLE_NAME
+	_col.add_child(_l1)
+	_col.add_child(gap(12))
+	_preview_slot = MarginContainer.new()
+	_col.add_child(_preview_slot)
+	_col.add_child(gap(4))
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
+	_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_scroll.follow_focus = true
+	_col.add_child(_scroll)
+	_grid = VBoxContainer.new()
+	_grid.name = GRID_NAME
+	_grid.add_theme_constant_override("separation", 0)
+	_grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_scroll.add_child(_grid)
+	_status_slot = VBoxContainer.new()
+	_status_slot.add_theme_constant_override("separation", 0)
+	_col.add_child(_status_slot)
+	_col.add_child(gap(16))
+	_foot = HBoxContainer.new()
+	_foot.name = FOOT_NAME
+	_foot.alignment = BoxContainer.ALIGNMENT_END
+	_foot.add_theme_constant_override("separation", 12)
+	_col.add_child(_foot)
+	_grid.minimum_size_changed.connect(_place_later)
+	_box.minimum_size_changed.connect(_place_later)
+	_grid.resized.connect(_update_fade)
+	_scroll.resized.connect(_update_fade)
+
+func _place_later() -> void:
+	if _placing:
+		return
+	_placing = true
+	(func() -> void:
+		_placing = false
+		if is_instance_valid(self) and is_inside_tree():
+			_place()).call_deferred()
+
+func insets() -> Array:
+	var _l0 := get_viewport().get_visible_rect().size if is_inside_tree() else size
+	var _l1 := Rect2(Vector2.ZERO, _l0)
+	if safe_area_override.has_area():
+		_l1 = safe_area_override
+	elif OS.has_feature("mobile"):
+		var _l2 := Vector2(DisplayServer.window_get_size())
+		var _l3 := Rect2(DisplayServer.get_display_safe_area())
+		if _l2.x > 0 and _l2.y > 0 and _l3.has_area():
+			_l0 = _l2
+			_l1 = _l3
+	if _l0.x <= 0.0 or _l0.y <= 0.0:
+		return [0.0, 0.0, 0.0, 0.0]
+	var _l4 := size.x / _l0.x
+	var _l5 := size.y / _l0.y
+	return [maxf(0.0, _l1.position.x * _l4), maxf(0.0, _l1.position.y * _l5), maxf(0.0, (_l0.x - _l1.end.x) * _l4),
+		maxf(0.0, (_l0.y - _l1.end.y) * _l5)]
+
+func _place_editor() -> void:
+	if _box == null or size.x < 1.0 or size.y < 1.0:
+		return
+	var _l0 := _box.get_theme_stylebox("panel") as StyleBoxFlat
+	var _l1 := tier == TygaZenTheme.TextTier.PHONE
+	var _l2 := Rect2(Vector2.ZERO, size)
+	if full_screen:
+		var _l3 := insets()
+		var _l4: float = _l3[0] + (0.0 if _l1 else 16.0)
+		var _l5: float = _l3[2] + (0.0 if _l1 else 16.0)
+		var _l6: float = _l3[1] + (16.0 if _l1 else 24.0)
+		var _l7: float = 0.0 if _l1 else _l3[3] + 24.0
+		_l2 = Rect2(_l4, _l6, maxf(1.0, size.x - _l4 - _l5), maxf(1.0, size.y - _l6 - _l7))
+		if _l1:
+			_l0.corner_radius_bottom_left = 0
+			_l0.corner_radius_bottom_right = 0
+			_l0.corner_radius_top_left = 20
+			_l0.corner_radius_top_right = 20
+			_l0.border_width_bottom = 0
+			_l0.content_margin_bottom = 16.0 + _l3[3]
+	var _l8 := minf(MAX_WIDTH, _l2.size.x) if full_screen and not _l1 else _l2.size.x
+	_inner_w = _l8 - _l0.get_margin(SIDE_LEFT) - _l0.get_margin(SIDE_RIGHT)
+	var _l9 := maxf(240.0, _l2.size.y * 0.25 * 6.0)
+	if not _pv_room.is_equal_approx(_l2.size):
+		_pv_room = _l2.size
+		_pv_cap = INF
+	_l9 = minf(_l9, _pv_cap)
+	var _l10 := roundi(maxf(0.0, (_inner_w - _l9) / 2.0))
+	if _preview_slot.get_theme_constant("margin_left") != _l10:
+		_preview_slot.add_theme_constant_override("margin_left", _l10)
+		_preview_slot.add_theme_constant_override("margin_right", _l10)
+	_fit_cells()
+	var _l11 := _box.get_combined_minimum_size().y + _grid.get_combined_minimum_size().y
+	var _l12 := minf(_l2.size.y, _l11) if full_screen else _l2.size.y
+	var _l13 := Vector2(_l2.position.x + (_l2.size.x - _l8) / 2.0, (_l2.end.y - _l12) if _l1 or not full_screen else _l2.position.y + (_l2.size.y - _l12) / 2.0)
+	if not full_screen:
+		_l13 = Vector2.ZERO
+	if not _box.position.is_equal_approx(_l13) or not _box.size.is_equal_approx(Vector2(_l8, _l12)):
+		_box.position = _l13
+		_box.size = Vector2(_l8, _l12)
+	_pv_want = minf(_l9, _inner_w)
+	if full_screen:
+		_still = 0
+		set_process(true)
+	_update_fade()
+
+func _process(_l0: float) -> void:
+	if not editor or _box == null or _scroll == null or not is_instance_valid(_preview):
+		set_process(false)
+		return
+	var _l1 := [_box.size, _scroll.size, _preview.size, _grid.size]
+	if _l1 != _still_key:
+		_still_key = _l1
+		_still = 0
+		return
+	_still += 1
+	if _still < 3:
+		return
+	set_process(false)
+	if _groups.is_empty() or not is_instance_valid(_groups[0]) or _groups[0].get_child_count() == 0:
+		return
+	var _l2 := _groups[0]
+	var _l3 := 0.0
+	for _l4 in _grid.get_children():
+		if _l4 == _l2:
+			break
+		_l3 += (_l4 as Control).get_combined_minimum_size().y
+	_l3 += (_l2.get_child(0) as Control).custom_minimum_size.y
+	if _scroll.size.y < _l3 - 0.5 and _pv_want > 240.5:
+		_pv_cap = maxf(240.0, _pv_want - 6.0 * ceilf(_l3 - _scroll.size.y))
+		_place()
+
 func _place() -> void:
+	if editor:
+		_place_editor()
+		return
 	if _scroll == null:
 		return
 	var _l0 := 16.0 if full_screen else 0.0
@@ -245,6 +424,10 @@ func _place() -> void:
 
 func _update_fade() -> void:
 	if _fade != null and is_instance_valid(_fade):
+		if editor and _scroll != null and is_inside_tree():
+			var _l0 := _scroll.get_global_rect()
+			_fade.position = _l0.position - global_position + Vector2(0, maxf(0.0, _l0.size.y - FADE_H))
+			_fade.size = Vector2(_l0.size.x, minf(FADE_H, _l0.size.y))
 		_fade.visible = more_below()
 
 func _to_worn() -> void:
@@ -318,7 +501,7 @@ func press(_l0: String) -> void:
 			return
 		current = _l0
 		error = ""
-		redraw()
+		_refresh_editor()
 		return
 	if busy or (current is String and _l0 == current):
 		return
@@ -346,7 +529,7 @@ func save_edit() -> void:
 		return
 	busy = true
 	error = ""
-	redraw()
+	_refresh_editor()
 	var _l0 := await _save(current)
 	if not is_instance_valid(self):
 		return
@@ -357,7 +540,7 @@ func save_edit() -> void:
 		close()
 	else:
 		error = failure_line(_l0)
-		redraw()
+		_refresh_editor()
 
 func cancel_edit() -> void:
 	if not busy:
@@ -385,10 +568,95 @@ func shown_cover() -> Variant:
 	var _l0: Variant = TygaZenCovers.find(catalogue, current)
 	if _l0 != null:
 		return _l0
-	return opts.get("current") if current == null else null
+	if current != null:
+		return null
+	var _l1: Variant = opts.get("current")
+	return _l1 if _l1 is Dictionary else default_of(catalogue)
+
+static func default_of(_l0: Dictionary) -> Variant:
+	var _l1: Variant = TygaZenCovers.find(_l0, _l0.get("default")) if str(_l0.get("default", "")) != "" else null
+	if _l1 != null:
+		return _l1
+	for _l2 in _l0.get("covers", []):
+		if _l2 is Dictionary and _l2.get("isDefault") == true:
+			return _l2
+	return null
+
+func _draw_editor() -> void:
+	for _l0 in _grid.get_children():
+		_grid.remove_child(_l0)
+		_l0.queue_free()
+	_cells.clear()
+	_groups.clear()
+	_heads.clear()
+	var _l1 := TygaZenCovers.is_empty(catalogue)
+	_box.visible = not _l1
+	if _l1:
+		return
+	_groups_into(_grid)
+	var _l2 := cols()
+	for _l3 in _groups:
+		_l3.columns = group_cols(_l3.get_child_count(), _l2)
+		_l3.set_meta(COLS_META, _l3.columns)
+	_refresh_editor()
+	_place()
+	_update_fade.call_deferred()
+	_to_worn()
+
+func _refresh_editor() -> void:
+	if not editor or _grid == null or TygaZenCovers.is_empty(catalogue):
+		return
+	for _l0 in _cells:
+		if not is_instance_valid(_l0):
+			continue
+		var _l1: bool = current is String and _l0.get_meta("tz_cover_id", "") == current
+		_l0.set_meta(ON_META, _l1)
+		var _l2 := _l0.get_node_or_null("tz-cover-ring") as Panel
+		if _l2 != null:
+			var _l3 := _l2.get_theme_stylebox("panel") as StyleBoxFlat
+			_l3.border_color = style.ink if _l1 else style.field_stroke
+			_l3.set_border_width_all(3 if _l1 else 1)
+			_l2.queue_redraw()
+		_l0.disabled = busy
+	var _l4: Variant = shown_cover()
+	if _preview == null or not is_instance_valid(_preview):
+		_preview = TygaZenCoverCard.build(null, {"theme": opts.get("theme"), "cover": _l4,
+			"handle": opts.get("handle"), "line": opts.get("line"), "avatarUrl": opts.get("avatarUrl"), "own": false,
+			"device": opts.get("device")}, z, pictures)
+		_preview_slot.add_child(_preview)
+		_preview.name = PREVIEW_NAME
+	elif _preview.cover != _l4:
+		_preview.set_cover(_l4)
+	for _l5 in _status_slot.get_children():
+		_status_slot.remove_child(_l5)
+		_l5.queue_free()
+	if not error.is_empty():
+		_status_slot.add_child(gap(12))
+		var e := _t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error)
+		e.name = STATUS_NAME
+		_status_slot.add_child(e)
+	for _l5 in _foot.get_children():
+		_foot.remove_child(_l5)
+		_l5.queue_free()
+	var _l6 := _pill(CANCEL, false, busy, cancel_edit)
+	_l6.name = CANCEL_NAME
+	var _l7: bool = busy or not (current is String) or (saved is String and current == saved)
+	var _l8 := _pill(SAVE, true, _l7, save_edit)
+	_l8.name = SAVE_NAME
+	var _l9 := maxf(_l6.custom_minimum_size.x, _l8.custom_minimum_size.x)
+	_l6.custom_minimum_size.x = _l9
+	_l8.custom_minimum_size.x = _l9
+	if tier == TygaZenTheme.TextTier.PHONE:
+		_l6.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l8.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_foot.add_child(_l6)
+	_foot.add_child(_l8)
 
 func redraw() -> void:
 	if _col == null:
+		return
+	if editor:
+		_draw_editor()
 		return
 	for _l0 in _col.get_children():
 		_col.remove_child(_l0)
@@ -403,82 +671,54 @@ func redraw() -> void:
 		_close_pill.visible = true
 	if _l1:
 		return
-	if editor:
-		var _l2 := _t(EDIT_TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
-		_l2.name = TITLE_NAME
-		_col.add_child(_l2)
-		_col.add_child(gap(12))
-		_preview = TygaZenCoverCard.build(null, {"theme": opts.get("theme"), "cover": shown_cover(),
-			"handle": opts.get("handle"), "line": opts.get("line"), "avatarUrl": opts.get("avatarUrl"), "own": false,
-			"device": opts.get("device")}, z, pictures)
-		_col.add_child(_preview)
-		_preview.name = PREVIEW_NAME
-	else:
-		var _l2 := _t(TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
-		_l2.name = TITLE_NAME
-		_col.add_child(_l2)
-		_col.add_child(gap(4))
-		_col.add_child(_t(HINT, TygaZenTheme.TypeRole.CAPTION, style.muted))
-	var _l3 := "\u0001"
-	var _l4: GridContainer = null
-	for _l5 in catalogue["covers"]:
-		if _l4 == null or str(_l5["tag"]) != _l3:
-			_l3 = str(_l5["tag"])
-			var _l6: Control = null
-			if not _l3.is_empty():
-				_col.add_child(gap(16))
-				var _l7 := _t(_l3.to_upper(), TygaZenTheme.TypeRole.CAPTION, style.muted, true)
-				_l7.add_to_group(TAG_GROUP)
-				_col.add_child(_l7)
-				_l6 = _l7
-			_col.add_child(gap(8 if not _l3.is_empty() else 24))
-			_l4 = GridContainer.new()
-			_l4.add_to_group(GROUP_GROUP)
-			_groups.append(_l4)
-			_heads[_l4] = _l6 if _l6 != null else _l4
-			_l4.columns = cols()
-			_l4.add_theme_constant_override("h_separation", roundi(CELL_GAP))
-			_l4.add_theme_constant_override("v_separation", roundi(CELL_GAP))
-			_l4.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-			_col.add_child(_l4)
-		_l4.add_child(_cell(_l5))
+	var _l2 := _t(TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
+	_l2.name = TITLE_NAME
+	_col.add_child(_l2)
+	_col.add_child(gap(4))
+	_col.add_child(_t(HINT, TygaZenTheme.TypeRole.CAPTION, style.muted))
+	_groups_into(_col)
 	if not error.is_empty():
 		_col.add_child(gap(12))
-		var _l8 := _t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error)
-		_l8.name = STATUS_NAME
-		_col.add_child(_l8)
-	elif not status.is_empty() and not editor:
+		var e := _t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error)
+		e.name = STATUS_NAME
+		_col.add_child(e)
+	elif not status.is_empty():
 		_col.add_child(gap(12))
-		var _l9 := _t(status, TygaZenTheme.TypeRole.CAPTION, style.muted)
-		_l9.name = STATUS_NAME
-		_col.add_child(_l9)
-	if editor:
-		_col.add_child(gap(16))
-		var _l10 := HBoxContainer.new()
-		_l10.name = FOOT_NAME
-		_l10.alignment = BoxContainer.ALIGNMENT_END
-		_l10.add_theme_constant_override("separation", 12)
-		var _l11 := _pill(CANCEL, false, busy, cancel_edit)
-		_l11.name = CANCEL_NAME
-		var _l12: bool = busy or not (current is String) or (saved is String and current == saved)
-		var _l13 := _pill(SAVE, true, _l12, save_edit)
-		_l13.name = SAVE_NAME
-		var _l14 := maxf(_l11.custom_minimum_size.x, _l13.custom_minimum_size.x)
-		_l11.custom_minimum_size.x = _l14
-		_l13.custom_minimum_size.x = _l14
-		if tier == TygaZenTheme.TextTier.PHONE:
-			_l11.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_l13.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l10.add_child(_l11)
-		_l10.add_child(_l13)
-		_col.add_child(_l10)
-	var _l15 := cols()
-	for _l16 in _groups:
-		_l16.columns = group_cols(_l16.get_child_count(), _l15)
-		_l16.set_meta(COLS_META, _l16.columns)
+		var _l3 := _t(status, TygaZenTheme.TypeRole.CAPTION, style.muted)
+		_l3.name = STATUS_NAME
+		_col.add_child(_l3)
+	var _l4 := cols()
+	for _l5 in _groups:
+		_l5.columns = group_cols(_l5.get_child_count(), _l4)
+		_l5.set_meta(COLS_META, _l5.columns)
 	_fit_cells()
 	_update_fade.call_deferred()
 	_to_worn()
+
+func _groups_into(_l0: Control) -> void:
+	var _l1 := "\u0001"
+	var _l2: GridContainer = null
+	for _l3 in catalogue["covers"]:
+		if _l2 == null or str(_l3["tag"]) != _l1:
+			_l1 = str(_l3["tag"])
+			var _l4: Control = null
+			if not _l1.is_empty():
+				_l0.add_child(gap(4 if editor and _l0.get_child_count() == 0 else 16))
+				var _l5 := _t(_l1.to_upper(), TygaZenTheme.TypeRole.CAPTION, style.muted, true)
+				_l5.add_to_group(TAG_GROUP)
+				_l0.add_child(_l5)
+				_l4 = _l5
+			_l0.add_child(gap(8 if not _l1.is_empty() else 24))
+			_l2 = GridContainer.new()
+			_l2.add_to_group(GROUP_GROUP)
+			_groups.append(_l2)
+			_heads[_l2] = _l4 if _l4 != null else _l2
+			_l2.columns = cols()
+			_l2.add_theme_constant_override("h_separation", roundi(CELL_GAP))
+			_l2.add_theme_constant_override("v_separation", roundi(CELL_GAP))
+			_l2.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+			_l0.add_child(_l2)
+		_l2.add_child(_cell(_l3))
 
 func _cell(_l0: Dictionary) -> Button:
 	var _l1: bool = current is String and _l0["id"] == current
@@ -489,6 +729,7 @@ func _cell(_l0: Dictionary) -> Button:
 	_l2.set_meta("tz_cover_id", _l0["id"])
 	_l2.focus_mode = Control.FOCUS_ALL
 	_l2.clip_contents = false
+	_l2.mouse_filter = Control.MOUSE_FILTER_PASS
 	_l2.tooltip_text = str(_l0["id"]) if str(_l0["tag"]).is_empty() else str(_l0["tag"]) + " " + str(_l0["id"])
 	_l2.custom_minimum_size = Vector2(44, 44)
 	for _l3 in ["normal", "hover", "pressed", "focus", "disabled"]:
@@ -529,7 +770,7 @@ func _fit_cells() -> void:
 	if _box == null or _scroll == null:
 		return
 	var _l0 := _box.get_theme_stylebox("panel")
-	var _l1 := _scroll.size.x - _l0.get_margin(SIDE_LEFT) - _l0.get_margin(SIDE_RIGHT)
+	var _l1 := _inner_w if editor else _scroll.size.x - _l0.get_margin(SIDE_LEFT) - _l0.get_margin(SIDE_RIGHT)
 	if _l1 <= 0.0:
 		return
 	for _l2 in _groups:

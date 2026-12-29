@@ -16,6 +16,7 @@ var _panel: PanelContainer
 var _banner: Control
 var _picture: TextureRect
 var _editor: TygaZenCoverPicker
+var _default: Control
 
 static func build(_l0: Control, _l1: Dictionary = {}, _l2: Node = null, _l3 := true) -> TygaZenCoverCard:
 	var _l4 := TygaZenCoverCard.new()
@@ -50,6 +51,49 @@ func set_cover(_l0: Variant) -> void:
 		return
 	_picture.texture = null
 	_load_banner()
+
+func _default_banner(_l0: float) -> Control:
+	var _l1 := Control.new()
+	_l1.name = TygaZenCoverPicker.DEFAULT_COVER_NAME
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l1.material = TygaZenCoverPicker.round_material(_l0, true)
+	_l1.resized.connect(func() -> void: TygaZenCoverPicker.round_size(_l1))
+	var _l2 := 2166136261
+	var _l3 := str(opts.get("handle")) if opts.get("handle") is String and not (opts["handle"] as String).is_empty() else "tygazen"
+	for _l4 in _l3.to_utf32_buffer().to_int32_array():
+		_l2 = ((_l2 ^ _l4) * 16777619) & 0xFFFFFFFF
+	var _l5 := style.accent.lerp(Color.BLACK, 0.45)
+	var _l6 := style.accent.lerp(style.panel, 0.55)
+	var _l7 := style.panel.lerp(style.accent, 0.30)
+	var _l8 := style.panel.lerp(Color.BLACK, 0.25)
+	_l5.a = 1.0
+	_l6.a = 1.0
+	_l7.a = 1.0
+	_l8.a = 1.0
+	_l1.draw.connect(func() -> void:
+		var _l9 := _l1.size.x
+		var _l10 := _l1.size.y
+		if _l9 <= 0.0 or _l10 <= 0.0:
+			return
+		_l1.draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(_l9, 0), Vector2(_l9, _l10), Vector2(0, _l10)]),
+			PackedColorArray([_l5, _l5, _l6, _l6]))
+		var _l11 := maxf(4.0, roundf(_l10 / 12.0))
+		var _l12 := _l2
+		for _l13 in ceili(_l9 / _l11):
+			_l12 = (_l12 * 1664525 + 1013904223) & 0xFFFFFFFF
+			var _l14 := 3 + ((_l12 >> 24) % 4)
+			var _l15 := 1 + ((_l12 >> 16) % 3)
+			var _l16 := _l13 * _l11
+			var _l17 := minf(_l9, _l16 + _l11)
+			_l1.draw_rect(Rect2(_l16, _l10 - _l14 * _l11, _l17 - _l16, _l14 * _l11), _l7)
+			_l1.draw_rect(Rect2(_l16, _l10 - _l15 * _l11, _l17 - _l16, _l15 * _l11), _l8))
+	return _l1
+
+static func initial_ink(_l0: TygaZenTheme) -> Color:
+	if TygaZenTheme.contrast(_l0.accent_ink, _l0.accent) >= 4.5:
+		return _l0.accent_ink
+	return Color.WHITE if TygaZenTheme.contrast(Color.WHITE, _l0.accent) >= TygaZenTheme.contrast(Color.BLACK, _l0.accent) else Color.BLACK
 
 func face_size() -> float:
 	return 56.0 if tier == TygaZenTheme.TextTier.PHONE else 72.0
@@ -89,6 +133,8 @@ func _compose() -> void:
 	_l4.add_theme_stylebox_override("panel", _l5)
 	_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_banner.add_child(_l4)
+	_default = _default_banner(_l3)
+	_banner.add_child(_default)
 	_picture = TextureRect.new()
 	_picture.name = PICTURE_NAME
 	_picture.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -128,27 +174,41 @@ func _compose() -> void:
 	var _l11 := face_well(_l7, str(opts.get("avatarUrl", "")) if pictures and opts.get("avatarUrl") is String else "")
 	_l11.name = FACE_NAME
 	(_l11.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
+	(_l11.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = style.accent
 	_l11.position = Vector2(0, -_l7 / 2.0)
 	_l11.size = Vector2(_l7, _l7)
+	var _l12 := text(TygaZenFoundersWall.initial(str(opts.get("handle")) if opts.get("handle") is String else ""),
+		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), initial_ink(style), true, null, true, TygaZenTheme.TypeRole.HEADING)
+	_l12.name = TygaZenCoverPicker.INITIAL_NAME
+	_l12.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l12.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l12.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l11.add_child(_l12)
+	_l11.move_child(_l12, 0)
+	for _l13 in _l11.get_children():
+		if _l13 is TextureRect:
+			var _l14 := _l13 as TextureRect
+			_l14.draw.connect(func() -> void:
+				if _l14.texture != null and is_instance_valid(_l12) and not _l12.is_queued_for_deletion():
+					_l12.queue_free())
 	_l10.add_child(_l11)
-	var _l12 := VBoxContainer.new()
-	_l12.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l12.add_theme_constant_override("separation", 0)
-	_l12.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l9.add_child(_l12)
-	_l12.add_child(gap(6))
-	var _l13: Font = style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body)
-	var _l14 := text(str(opts.get("handle", "")) if opts.get("handle") is String else "",
-		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true, _l13, true, TygaZenTheme.TypeRole.HEADING)
-	_l14.name = HANDLE_NAME
-	_l14.clip_text = true
-	_l14.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_l12.add_child(_l14)
+	var _l15 := VBoxContainer.new()
+	_l15.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l15.add_theme_constant_override("separation", 0)
+	_l15.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l9.add_child(_l15)
+	_l15.add_child(gap(6))
+	var _l16: Font = style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body)
+	var _l17 := text(str(opts.get("handle", "")) if opts.get("handle") is String else "",
+		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true, _l16, true, TygaZenTheme.TypeRole.HEADING)
+	_l17.name = HANDLE_NAME
+	wrap_when_cut(_l17)
+	_l15.add_child(_l17)
 	if opts.get("line") is String and not (opts["line"] as String).is_empty():
-		var _l15 := wrapped(text(opts["line"], style.role_size(TygaZenTheme.TypeRole.CAPTION, tier), style.muted, false, null,
+		var _l18 := wrapped(text(opts["line"], style.role_size(TygaZenTheme.TypeRole.CAPTION, tier), style.muted, false, null,
 			true, TygaZenTheme.TypeRole.CAPTION), false)
-		_l15.name = LINE_NAME
-		_l12.add_child(_l15)
+		_l18.name = LINE_NAME
+		_l15.add_child(_l18)
 	_load_banner()
 
 func _pencil() -> Button:
@@ -198,10 +258,14 @@ func open_editor() -> void:
 	_editor = TygaZenCoverPicker.show_editor(_facade(), Callable(), _l1, pictures)
 
 func _load_banner() -> void:
-	if not pictures or _picture == null:
+	if _picture == null:
 		return
-	var _l0 := TygaZenCovers.url_for(cover, get_viewport().get_visible_rect().size.x if is_inside_tree() else 1344.0)
-	if not _l0.is_empty():
+	if _default != null:
+		_default.visible = not (cover is Dictionary)
+	var _l0 := TygaZenCovers.url_for(cover, get_viewport().get_visible_rect().size.x if is_inside_tree() else 1344.0) \
+		if cover is Dictionary else ""
+	_picture.set_meta(WANT_META, _l0)
+	if pictures and not _l0.is_empty():
 		picture(_l0, _picture)
 
 func _fit_card() -> void:

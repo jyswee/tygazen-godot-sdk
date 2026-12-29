@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.39.0"
+const VERSION := "0.39.1"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -1063,6 +1063,7 @@ class CoversApi:
 		var _l6 := _l5.duplicate()
 		_l6.merge({"cover": _l1, "handle": _l2, "line": _l3, "own": _l4}, true)
 		return TygaZenCoverCard.build(_l0, _l6, _z)
+	const SheetElementName := TygaZenCoverPicker.ROOT_NAME
 	func ShowEditor(_l0: Callable = Callable(), _l1: Dictionary = {}) -> TygaZenCoverPicker:
 		return TygaZenCoverPicker.show_editor(_z, _l0, _l1)
 	func ShowPicker(_l0: Callable = Callable(), _l1: Dictionary = {}) -> TygaZenCoverPicker:
