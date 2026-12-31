@@ -5,10 +5,12 @@ const WISHLIST_KEYS := ["kicker", "heading", "lead", "memberLead", "hint", "mapL
 	"emailPh", "submit", "sending", "sent", "sentTo", "already", "badEmail", "badHandle", "failed", "offline", "resting",
 	"linkBad", "note", "dashKicker", "position", "numbered", "grow", "copy", "copied", "shareNote", "next", "allDone",
 	"seeAll", "recentre", "you", "founder", "close", "peopleHead", "peopleNone", "peopleMore", "shipped", "unshipped",
-	"soon", "metaBranch", "metaDream", "metaShipped"]
+	"soon", "metaBranch", "metaDream", "metaShipped",
+	"retry", "unreadable", "stale", "peopleLoading", "peopleFailed", "peopleEnd", "peopleShowMore"]
 const KINDS := ["dream", "world", "mode", "mechanic", "feature", "content", "branch", "harvester", "root"]
 const FOUNDERS_KEYS := ["kicker", "title", "sub", "one", "many", "recruiter", "since", "more", "retry", "offline",
-	"unreadable", "empty", "cta", "ctaNote", "closed"]
+	"unreadable", "empty", "cta", "ctaNote", "closed",
+	"loadingMore", "moreFailed", "end"]
 
 static var _slot: RegEx
 static var _bold: RegEx
@@ -103,6 +105,10 @@ static func wishlist_defaults(_l0: String) -> Dictionary:
 		"metaBranch": "Its parts are open on the map now. <b>Pick one</b> to vote on it.",
 		"metaDream": "Vote here to <b>bring this wish into the game</b>.",
 		"metaShipped": "Vote here to back this part of the game.",
+		"retry": "Retry", "unreadable": "The wishlist could not be read right now.",
+		"stale": "Showing the last count read. It may be out of date.",
+		"peopleLoading": "Loading more", "peopleFailed": "More could not be loaded.", "peopleEnd": "That's everyone so far.",
+		"peopleShowMore": "Show more",
 		"kinds.dream": "Dream wish", "kinds.world": "World", "kinds.mode": "Game mode", "kinds.mechanic": "Mechanic",
 		"kinds.feature": "Feature", "kinds.content": "Content", "kinds.branch": "Category", "kinds.harvester": _l0,
 		"kinds.root": "The whole map",
@@ -122,6 +128,7 @@ static func founders_defaults(_l0: String, _l1: String) -> Dictionary:
 		"cta": "Join the wishlist",
 		"ctaNote": "Confirm your wishlist before launch and you are a " + _l1 + " of " + _l2 + ". Bring 3 or more people with your link and you are a Recruiter.",
 		"closed": _l2 + " has launched: the " + _l3 + "s are final.",
+		"loadingMore": "Loading more", "moreFailed": "More could not be loaded.", "end": "That's everyone so far.",
 	}
 
 static func wishlist(_l0: String, _l1: String, _l2: Variant, _l3: Callable = Callable()) -> TygaZenTitleCopy:

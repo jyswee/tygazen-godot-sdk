@@ -45,6 +45,17 @@ const RECENTRE_NAME := "tz-wishlist-recentre"
 const DETAIL_BODY_NAME := "tz-wishlist-detail-body"
 const HINT_NAME := "tz-wishlist-hint"
 const MORE_NAME := "tz-wishlist-people-more"
+const CRUMB_SEP_NAME := "tz-wishlist-crumb-sep"
+const STALE_NAME := "tz-wishlist-stale"
+const RETRY_NAME := "tz-wishlist-retry"
+const PEOPLE_LOADING_NAME := "tz-wishlist-people-loading"
+const PEOPLE_FAILED_NAME := "tz-wishlist-people-failed"
+const PEOPLE_RETRY_NAME := "tz-wishlist-people-retry"
+const PEOPLE_END_NAME := "tz-wishlist-people-end"
+const PEOPLE_SHOW_MORE_NAME := "tz-wishlist-people-show-more"
+const NEAR_SCREENS := 1.5
+enum ReadFailure { NONE, STALE, FAILED }
+enum PeopleState { IDLE, LOADING, FAILED }
 const CHIP_GROUP := "tz-wishlist-chip"
 const PERSON_GROUP := "tz-wishlist-person"
 const NARROW_WIDTH := 900.0
@@ -78,6 +89,9 @@ class TreeNode:
 	var parent: TreeNode
 	var children: Array = []
 	var people: Array = []
+	var people_cursor := ""
+	var people_state := 0
+	var people_seen := {}
 	var expanded := false
 	var loaded := false
 	var loading := false
@@ -184,6 +198,13 @@ var hover: TreeNode
 var visible_nodes: Array = []
 var hidden_nodes: Dictionary = {}
 var show_root_people := false
+static var _last_trees := {}
+var read_failure := ReadFailure.NONE
+var _fail_box: HFlowContainer
+var _fail_label: Label
+var _fail_retry: Button
+var people_node: TreeNode
+var _wired_people: Node
 var painted_total := 0
 var pill_font := 14
 var cam_x := 0.0
@@ -313,9 +334,11 @@ func _put_words() -> void:
 	_pill_text(recentre_button, _l0.line("recentre", opts.get("recentre")))
 	detail_close.tooltip_text = _l0.line("close", opts.get("close"))
 	_pill_text(close_button, _l0.line("close", opts.get("close")))
+	if read_failure != ReadFailure.NONE:
+		_read_state(read_failure)
 	if _last_totals is Dictionary:
 		_paint_goal(_last_totals)
-	else:
+	elif read_failure != ReadFailure.FAILED:
 		goal_count.text = _count(0)
 	if selected != null or show_root_people:
 		_render_detail(selected if selected != null else ROOT)
@@ -807,6 +830,7 @@ func _compose_goal() -> void:
 	_goal_v.add_child(sup_row)
 	sup_row.visibility_changed.connect(func() -> void: _l4.visible = sup_row.visible)
 	_l4.visible = false
+	_goal_v.add_child(fail_box(12, _gap("see_all_h")))
 	add_child(goal)
 
 func _compose_crumbs() -> void:
@@ -993,13 +1017,20 @@ func _compose_detail() -> void:
 	add_child(detail)
 	detail_close = Button.new()
 	detail_close.name = DETAIL_CLOSE_NAME
-	detail_close.text = "×"
+	detail_close.text = ""
+	var _l3 := TygaZenVectorIcons.cross(18.0, C("dim"), "tz-wishlist-detail-close-mark")
+	_l3.set_anchors_preset(Control.PRESET_CENTER)
+	_l3.offset_left = -9.0
+	_l3.offset_top = -9.0
+	_l3.offset_right = 9.0
+	_l3.offset_bottom = 9.0
+	detail_close.add_child(_l3)
 	detail_close.tooltip_text = words().line("close", opts.get("close"))
 	detail_close.focus_mode = Control.FOCUS_NONE
 	detail_close.flat = true
-	var _l3 := StyleBoxEmpty.new()
-	for _l4 in ["normal", "hover", "pressed", "focus"]:
-		detail_close.add_theme_stylebox_override(_l4, _l3)
+	var _l4 := StyleBoxEmpty.new()
+	for _l5 in ["normal", "hover", "pressed", "focus"]:
+		detail_close.add_theme_stylebox_override(_l5, _l4)
 	for k in ["font_color", "font_hover_color", "font_pressed_color"]:
 		detail_close.add_theme_color_override(k, C("dim"))
 	detail_close.add_theme_font_size_override("font_size", 24)
@@ -1099,6 +1130,36 @@ static func goal_fill_ratio(t: Variant) -> float:
 	var _l2 := at if at > 0.0 else (float(t.get("goal", 0)) if t.get("goal") != null else 0.0)
 	return minf(1.0, _l0 / _l2) if _l2 > 0.0 else 0.0
 
+var goal_under_close := false
+
+func goal_min_width() -> float:
+	if goal == null or not is_instance_valid(goal):
+		return 0.0
+	var _l0 := goal.get_theme_stylebox("panel")
+	var _l1 := (_l0.content_margin_left + _l0.content_margin_right) if _l0 != null else 0.0
+	var _l2 := maxf(0.0, goal.size.x - _l1)
+	var _l3 := 0.0
+	for _l4 in goal.find_children("*", "Label", true, false):
+		var t := _l4 as Label
+		if not t.is_visible_in_tree() or t.text.strip_edges().is_empty() or (sup_row != null and sup_row.is_ancestor_of(t)):
+			continue
+		var _l5 := t.get_theme_font("font")
+		var _l6 := t.get_theme_font_size("font_size")
+		if _l5 == null:
+			continue
+		var measure := func(x: String) -> float: return _l5.get_string_size(x, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6).x
+		if t.autowrap_mode == TextServer.AUTOWRAP_OFF:
+			_l3 = maxf(_l3, measure.call(t.text) + _l1)
+			continue
+		if t.size.x <= 0.0:
+			continue
+		var _l7 := 0.0 if t == goal_next else maxf(0.0, _l2 - t.size.x)
+		for _l8 in t.text.replace("\n", " ").split(" ", false):
+			_l3 = maxf(_l3, measure.call(_l8) + _l7 + _l1)
+	if see_all != null and see_all.is_visible_in_tree() and see_all.size.x > 0.0:
+		_l3 = maxf(_l3, see_all.get_combined_minimum_size().x + _l1)
+	return ceilf(_l3)
+
 func _place_panels() -> void:
 	var _l0 := size.x
 	var _l1 := size.y
@@ -1149,30 +1210,37 @@ func _place_panels() -> void:
 	if not _l3 and _goal_height(_l21) + _l22 + _l2 > panel.position.y:
 		_l20 = panel.position.x - _l2
 		_l21 = minf(_l21, _l20 - _l19)
-	_l21 = maxf(_l21, 0.0)
+	var _l23 := goal_min_width()
+	goal_under_close = false
+	if _l21 < _l23 and close_button != null and close_button.visible and close_button.size.y > 0.0:
+		goal_under_close = true
+		_l19 = _l5
+		_l22 = close_button.position.y + close_button.size.y + 8.0
+		_l21 = minf(_l0 * 0.70 if _l3 else minf(520.0, _l0 * 0.60), _l20 - _l19)
+	_l21 = maxf(_l23, maxf(_l21, 0.0))
 	_goal_height(_l21)
-	var _l23 := clampf(_l0 * (0.58 if _l3 else 0.50) - _l21 / 2.0, _l19, maxf(_l19, _l20 - _l21))
-	goal.position = Vector2(_l23, _l22)
+	var _l24 := clampf(_l0 * (0.58 if _l3 else 0.50) - _l21 / 2.0, _l19, maxf(_l19, _l20 - _l21))
+	goal.position = Vector2(_l24, _l22)
 	goal.size = Vector2(_l21, goal.get_combined_minimum_size().y)
 	_fit_goal()
 	goal.size = Vector2(_l21, goal.get_combined_minimum_size().y)
 	_fit_chips()
-	var _l24 := goal.position.y + goal.size.y
-	var _l25 := _l24
+	var _l25 := goal.position.y + goal.size.y
+	var _l26 := _l25
 	hint_label.visible = not _l3 and not _os("hint").is_empty()
 	if hint_label.visible:
-		var _l26 := minf(_l21 + 96.0, _l20 - _l19)
-		hint_label.size = Vector2(_l26, 0)
-		hint_label.size = Vector2(_l26, hint_label.get_combined_minimum_size().y)
-		hint_label.position = Vector2(clampf(_l23 + _l21 / 2.0 - _l26 / 2.0, _l19, maxf(_l19, _l20 - _l26)), _l24 + _gap("hint_gap"))
-		_l25 = maxf(_l25, hint_label.position.y + hint_label.size.y)
+		var _l27 := minf(_l21 + 96.0, _l20 - _l19)
+		hint_label.size = Vector2(_l27, 0)
+		hint_label.size = Vector2(_l27, hint_label.get_combined_minimum_size().y)
+		hint_label.position = Vector2(clampf(_l24 + _l21 / 2.0 - _l27 / 2.0, _l19, maxf(_l19, _l20 - _l27)), _l25 + _gap("hint_gap"))
+		_l26 = maxf(_l26, hint_label.position.y + hint_label.size.y)
 	_make_way_above(k)
 	side_sheet = detail.visible and not _l3 and _l11 > 0.0 \
 		and (panel.position.x - _l2) - (_l4.position.x + 2.0 * _l2 + _gap("detail_w")) < SIDE_SHEET_FIELD
 	_place_crumbs()
-	if crumbs.visible and crumbs.position.y >= _l24 - 0.5:
-		_l25 = maxf(_l25, crumbs.position.y + crumbs.size.y)
-	_place_detail(_l25)
+	if crumbs.visible and crumbs.position.y >= _l25 - 0.5:
+		_l26 = maxf(_l26, crumbs.position.y + crumbs.size.y)
+	_place_detail(_l26)
 	_place_recentre()
 	_refit_if_moved()
 
@@ -1255,15 +1323,15 @@ func _place_crumbs() -> void:
 func _place_recentre() -> void:
 	recentre_button.size = recentre_button.get_combined_minimum_size()
 	var _l0 := safe_units()
-	var _l1 := _l0.end.x - _gap("recentre_right") - recentre_button.size.x
+	var x := _l0.end.x - _gap("recentre_right") - recentre_button.size.x
 	if narrow:
-		recentre_button.position = Vector2(_l1, panel.position.y - _gap("edge") - _gap("recentre_above") - recentre_button.size.y)
+		recentre_button.position = Vector2(x, panel.position.y - _gap("edge") - _gap("recentre_above") - recentre_button.size.y)
 	else:
-		var _l2 := size.y * 0.5
-		if _l2 + recentre_button.size.y > panel.position.y - _gap("edge"):
-			_l1 = minf(_l1, panel.position.x - _gap("edge") - recentre_button.size.x)
-			_l2 = _l0.end.y - _gap("edge") - recentre_button.size.y
-		recentre_button.position = Vector2(_l1, _l2)
+		var _l1 := size.y * 0.5
+		if _l1 + recentre_button.size.y > panel.position.y - _gap("edge"):
+			x = minf(x, panel.position.x - _gap("edge") - recentre_button.size.x)
+			_l1 = _l0.end.y - _gap("edge") - recentre_button.size.y
+		recentre_button.position = Vector2(x, _l1)
 
 func _make_part(_l0: Dictionary, kind: String, depth: int, parent: TreeNode) -> TreeNode:
 	var n := TreeNode.new()
@@ -1296,17 +1364,22 @@ func _parts_of(_l0: Dictionary, depth: int, parent: TreeNode) -> Array:
 			_l1.append(_make_part(_l2, str(_l2.get("kind", "")) if _l2.get("kind") != null else "", depth, parent))
 	return _l1
 
-func _read_tree(_l0: String) -> Dictionary:
+func _read_tree(_l0: String, _l1 := "") -> Dictionary:
 	if client.client == null:
 		return TygaZenGameCenterClient.fail("wishlist-not-configured")
-	return await client.tree(_l0, _os("personaKey") if _member() else "")
+	return await client.tree(_l0, _os("personaKey") if _member() else "", _l1)
 
 func _boot() -> void:
 	var _l0 := client
 	var _l1: Dictionary = await _read_tree("")
 	if not is_instance_valid(self) or is_queued_for_deletion() or client != _l0:
 		return
-	if not _l1["ok"] or not (_l1["data"] is Dictionary) or _l1["data"].get("ok") != true:
+	var _l2: bool = _l1["ok"] and _l1["data"] is Dictionary and _l1["data"].get("ok") == true
+	var _l3: Variant = _l1["data"] if _l2 else _last_trees.get(tree_key())
+	if _l2:
+		_last_trees[tree_key()] = _l1["data"]
+	if not (_l3 is Dictionary):
+		_read_state(ReadFailure.FAILED)
 		_show_words()
 		if portrait:
 			_portrait.show_resting()
@@ -1314,20 +1387,21 @@ func _boot() -> void:
 			_say(words().line("resting"), C("dim"))
 		_drop_skeleton()
 		return
-	var _l2: Dictionary = _l1["data"]
-	if _take_look(_l2) or (_game_theme() and _title_look() != null and _title_look().key() != look_key):
+	if _take_look(_l3) or (_game_theme() and _title_look() != null and _title_look().key() != look_key):
 		_redraw()
-	_take_words(_l2)
+	_take_words(_l3)
+	_read_state(ReadFailure.NONE if _l2 else ReadFailure.STALE)
 	_show_words()
-	ROOT = _make_part(_l2["node"] if _l2.get("node") is Dictionary else {"key": "root", "label": _os("titleName")}, "root", 0, null)
+	ROOT = _make_part(_l3["node"] if _l3.get("node") is Dictionary else {"key": "root", "label": _os("titleName")}, "root", 0, null)
 	ROOT.expanded = true
 	ROOT.loaded = true
-	ROOT.children = _parts_of(_l2, 1, ROOT)
-	ROOT.people = people_of(_l2)
+	ROOT.children = _parts_of(_l3, 1, ROOT)
+	ROOT.people = people_of(_l3)
+	page_of(ROOT, TygaZenWishlistClient.next_cursor(_l3))
 	_layout()
 	_render_crumbs()
-	_paint_goal(_l2.get("totals"))
-	_paint_supporters(_l2.get("totals"))
+	_paint_goal(_l3.get("totals"))
+	_paint_supporters(_l3.get("totals"))
 	if _os("confirm") == "1" and not _os("id").is_empty():
 		_dashboard(_os("id"))
 	elif _os("confirm") in ["invalid", "expired"]:
@@ -1479,14 +1553,17 @@ func _load_children(n: TreeNode) -> void:
 	n.loading = true
 	var _l0: Array = []
 	var people: Array = []
-	var _l1: Dictionary = await _read_tree(n.key)
-	if _l1["ok"] and _l1["data"] is Dictionary:
-		_l0 = _parts_of(_l1["data"], n.depth + 1, n)
-		people = people_of(_l1["data"])
+	var _l1 := ""
+	var _l2: Dictionary = await _read_tree(n.key)
+	if _l2["ok"] and _l2["data"] is Dictionary:
+		_l0 = _parts_of(_l2["data"], n.depth + 1, n)
+		people = people_of(_l2["data"])
+		_l1 = TygaZenWishlistClient.next_cursor(_l2["data"])
 	n.loading = false
 	n.loaded = true
 	n.children = _l0
 	n.people = people
+	page_of(n, _l1)
 
 func show_all() -> void:
 	if ROOT == null:
@@ -1848,14 +1925,14 @@ func overlapping_pills(_l0 := false) -> Array:
 
 func _world_rect(n: TreeNode, _l0: bool) -> Rect2:
 	var _l1 := metrics(n)
-	var _l2 := n.tx if _l0 else n.vx
-	var _l3 := n.ty if _l0 else n.vy
-	return Rect2(_l2 - _l1[0] / 2.0, _l3 - _l1[1] / 2.0, _l1[0], _l1[1])
+	var x := n.tx if _l0 else n.vx
+	var _l2 := n.ty if _l0 else n.vy
+	return Rect2(x - _l1[0] / 2.0, _l2 - _l1[1] / 2.0, _l1[0], _l1[1])
 
-func _box_at(n: TreeNode, _l0: float, _l1: float) -> Rect2:
-	var _l2 := metrics(n)
-	var _l3 := _gap("pill_gap")
-	return Rect2(_l0 - _l2[0] / 2.0 - _l3 / 2.0, _l1 - _l2[1] / 2.0 - _l3 / 2.0, _l2[0] + _l3, _l2[1] + _l3)
+func _box_at(n: TreeNode, x: float, _l0: float) -> Rect2:
+	var _l1 := metrics(n)
+	var _l2 := _gap("pill_gap")
+	return Rect2(x - _l1[0] / 2.0 - _l2 / 2.0, _l0 - _l1[1] / 2.0 - _l2 / 2.0, _l1[0] + _l2, _l1[1] + _l2)
 
 func _physics(_l0: float) -> bool:
 	if reduced:
@@ -1952,8 +2029,8 @@ func _W() -> float:
 func _H() -> float:
 	return field.size.y if field != null and field.size.y > 1.0 else 600.0
 
-func _to_screen(_l0: float, _l1: float) -> Vector2:
-	return Vector2((_l0 - cam_x) * cam_z + _W() / 2.0, (_l1 - cam_y) * cam_z + _H() / 2.0)
+func _to_screen(x: float, _l0: float) -> Vector2:
+	return Vector2((x - cam_x) * cam_z + _W() / 2.0, (_l0 - cam_y) * cam_z + _H() / 2.0)
 
 func _to_world(_l0: Vector2) -> Vector2:
 	return Vector2((_l0.x - _W() / 2.0) / cam_z + cam_x, (_l0.y - _H() / 2.0) / cam_z + cam_y)
@@ -2579,29 +2656,34 @@ func _render_crumbs() -> void:
 		_l2 = _l2.parent
 	for _l3 in _l1.size():
 		if _l3 > 0:
-			var _l4 := text(" › ", 13, C("line"))
-			_l4.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-			crumbs_row.add_child(_l4)
+			var _l4 := TygaZenVectorIcons.chevron(TygaZenVectorIcons.Kind.CHEVRON_RIGHT, roundf(style.text_size(13, tier) * 0.9), C("line"), CRUMB_SEP_NAME)
+			var _l5 := MarginContainer.new()
+			_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_l5.add_theme_constant_override("margin_left", 2)
+			_l5.add_theme_constant_override("margin_right", 2)
+			_l5.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			_l5.add_child(_l4)
+			crumbs_row.add_child(_l5)
 		var n: TreeNode = _l1[_l3]
-		var _l5 := Button.new()
-		_l5.text = n.name
-		_l5.flat = true
-		_l5.focus_mode = Control.FOCUS_NONE
-		var _l6 := C("accent") if _l3 == _l1.size() - 1 else C("dim")
+		var _l6 := Button.new()
+		_l6.text = n.name
+		_l6.flat = true
+		_l6.focus_mode = Control.FOCUS_NONE
+		var _l7 := C("accent") if _l3 == _l1.size() - 1 else C("dim")
 		for k in ["font_color", "font_hover_color", "font_pressed_color"]:
-			_l5.add_theme_color_override(k, _l6)
-		_l5.add_theme_font_override("font", font_of(_body_font(), false))
-		_l5.add_theme_font_size_override("font_size", style.text_size(13, tier))
-		var _l7 := StyleBoxEmpty.new()
-		_l7.content_margin_left = 2
-		_l7.content_margin_right = 2
-		_l7.content_margin_top = 8
-		_l7.content_margin_bottom = 8
-		for _l8 in ["normal", "hover", "pressed", "focus"]:
-			_l5.add_theme_stylebox_override(_l8, _l7)
-		_l5.custom_minimum_size = Vector2(_gap("crumb_min"), _gap("crumb_min"))
-		_l5.pressed.connect(func() -> void: _focus(n))
-		crumbs_row.add_child(_l5)
+			_l6.add_theme_color_override(k, _l7)
+		_l6.add_theme_font_override("font", font_of(_body_font(), false))
+		_l6.add_theme_font_size_override("font_size", style.text_size(13, tier))
+		var _l8 := StyleBoxEmpty.new()
+		_l8.content_margin_left = 2
+		_l8.content_margin_right = 2
+		_l8.content_margin_top = 8
+		_l8.content_margin_bottom = 8
+		for _l9 in ["normal", "hover", "pressed", "focus"]:
+			_l6.add_theme_stylebox_override(_l9, _l8)
+		_l6.custom_minimum_size = Vector2(_gap("crumb_min"), _gap("crumb_min"))
+		_l6.pressed.connect(func() -> void: _focus(n))
+		crumbs_row.add_child(_l6)
 
 func _focus(n: TreeNode) -> void:
 	_select(n)
@@ -2610,7 +2692,7 @@ func _focus(n: TreeNode) -> void:
 		_tween("camy", func() -> float: return cam_y, func(v: float) -> void: cam_y = v, n.vy, 420.0)
 
 func _paint_goal(t: Variant) -> void:
-	if not (t is Dictionary):
+	if not (t is Dictionary) or read_failure == ReadFailure.FAILED:
 		return
 	_last_totals = t
 	var _l0 := milestones and has_milestones(t)
@@ -2664,18 +2746,18 @@ func _fit_chips() -> void:
 	if not sup_row.visible:
 		return
 	var _l0 := sup_chips.size.x
+	var x := 0.0
 	var _l1 := 0.0
-	var _l2 := 0.0
-	for _l3 in sup_chips.get_children():
-		var _l4 := _l3 as Control
-		_l4.size = _l4.get_combined_minimum_size()
-		_l2 = maxf(_l2, _l4.size.y)
-	sup_chips.custom_minimum_size.y = _l2
-	for _l3 in sup_chips.get_children():
-		var _l4 := _l3 as Control
-		_l4.position = Vector2(_l1, (sup_chips.size.y - _l4.size.y) / 2.0)
-		_l4.visible = _l0 > 0.0 and _l1 + _l4.size.x <= _l0 + 0.5
-		_l1 += _l4.size.x + _gap("chip_gap")
+	for _l2 in sup_chips.get_children():
+		var _l3 := _l2 as Control
+		_l3.size = _l3.get_combined_minimum_size()
+		_l1 = maxf(_l1, _l3.size.y)
+	sup_chips.custom_minimum_size.y = _l1
+	for _l2 in sup_chips.get_children():
+		var _l3 := _l2 as Control
+		_l3.position = Vector2(x, (sup_chips.size.y - _l3.size.y) / 2.0)
+		_l3.visible = _l0 > 0.0 and x + _l3.size.x <= _l0 + 0.5
+		x += _l3.size.x + _gap("chip_gap")
 
 func goal_bottom_and_detail_top() -> Vector2:
 	return Vector2(goal.position.y + goal.size.y, detail.position.y)
@@ -2795,6 +2877,7 @@ func _paint_supporters(t: Variant) -> void:
 	sup_row.visible = n > 0
 
 func _render_people(n: TreeNode) -> void:
+	people_node = n
 	var _l0: Array = n.people if n != null else []
 	var _l1 := painted_total if n == ROOT and painted_total > 0 else _l0.size()
 	people_head.text = words().line("peopleHead", null, false, {"n": TygaZenTitleCopy.n(_l1)})
@@ -2804,6 +2887,7 @@ func _render_people(n: TreeNode) -> void:
 	if _l0.is_empty():
 		var _l3 := wrapped(text(words().line("peopleNone", opts.get("peopleNone")), 13, C("dim")), false)
 		people_list.add_child(_l3)
+		_people_tail(n, 0)
 		return
 	var _l4: Array = _l0.filter(func(p) -> bool: return p.get("you") == true)
 	var _l5: Array = _l4 + _l0.filter(func(p) -> bool: return p.get("you") != true)
@@ -2842,11 +2926,7 @@ func _render_people(n: TreeNode) -> void:
 		_l7.add_child(_l9)
 		people_list.add_child(_l7)
 	var _l15: int = painted_total if n == ROOT else maxi(n.harvesters, _l0.size())
-	if _l15 > _l0.size():
-		var _l16 := wrapped(text(words().line("peopleMore", null, false, {"shown": TygaZenTitleCopy.n(_l0.size()), "total": TygaZenTitleCopy.n(_l15)}), 13, C("dim")), false)
-		_l16.name = MORE_NAME
-		people_list.add_child(gap(_gap("people_more")))
-		people_list.add_child(_l16)
+	_people_tail(n, _l15)
 
 func _say(_l0: String, _l1: Color) -> void:
 	message.text = _l0
@@ -3086,3 +3166,204 @@ static func _unlink(n: TreeNode) -> void:
 
 func _layout_table() -> Dictionary:
 	return LAYOUT
+
+func auto_load() -> bool:
+	return opts.get("autoLoad", true) != false
+
+func tree_key() -> String:
+	var _l0: Variant = client.client.config if client != null and client.client != null else null
+	var _l1: String = _l0.base_url() + "|" + _l0.title_slug if _l0 is TygaZenGameCenterConfig else "|"
+	return _l1 + "|" + _os("personaKey")
+
+static func forget_last_trees() -> void:
+	_last_trees.clear()
+
+static func _offline() -> bool:
+	return TygaZenSafetySheet.offline()
+
+func small_pill(_l0: String, _l1: String, _l2: float, _l3: Callable) -> Button:
+	var _l4 := Button.new()
+	_l4.name = _l0
+	_l4.text = _l1
+	_l4.focus_mode = Control.FOCUS_NONE
+	_l4.custom_minimum_size = Vector2(0, _l2)
+	_l4.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for _l5 in ["normal", "hover", "pressed", "focus"]:
+		var _l6 := box(Color(0, 0, 0, 0) if _l5 != "hover" else Color(C("accent2"), 0.08), C("accent2"), 1, _l2 / 2.0)
+		_l6.content_margin_left = 12
+		_l6.content_margin_right = 12
+		_l4.add_theme_stylebox_override(_l5, _l6)
+	for k in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		_l4.add_theme_color_override(k, C("accent2"))
+	var _l7 := style.text_size(12, tier)
+	_l4.add_theme_font_override("font", font_of(_body_font(), role_bold(TygaZenTheme.TypeRole.BUTTON, true), _l7))
+	_l4.add_theme_font_size_override("font_size", _l7)
+	_l4.pressed.connect(_l3)
+	if themed():
+		themed_pill(_l4, false, _l2, 0, 1.0, -1.0)
+	else:
+		candy(_l4, C("accent2"), C("nodeInk"), _l2, _l2 / 2.0)
+	fit_label_share.call_deferred(_l4)
+	return _l4
+
+func fail_box(_l0: int, _l1: float) -> Control:
+	var _l2 := HFlowContainer.new()
+	_l2.name = STALE_NAME
+	_l2.add_theme_constant_override("h_separation", 8)
+	_l2.add_theme_constant_override("v_separation", 6)
+	_l2.visible = false
+	_fail_label = wrapped(text("", _l0, C("dim")), false)
+	_fail_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fail_label.custom_minimum_size.x = 120
+	_l2.add_child(_fail_label)
+	_fail_retry = small_pill(RETRY_NAME, words().line("retry", opts.get("retry")), _l1, _retry_read)
+	_l2.add_child(_fail_retry)
+	_fail_box = _l2
+	var _l3 := gap(6)
+	_l2.visibility_changed.connect(func() -> void: _l3.visible = _l2.visible)
+	_l3.visible = false
+	var _l4 := VBoxContainer.new()
+	_l4.add_theme_constant_override("separation", 0)
+	_l4.add_child(_l3)
+	_l4.add_child(_l2)
+	return _l4
+
+func _read_state(_l0: int) -> void:
+	read_failure = _l0
+	if _fail_box == null or not is_instance_valid(_fail_box):
+		return
+	_fail_box.visible = _l0 != ReadFailure.NONE
+	_fail_label.text = words().line("stale", opts.get("stale")) if _l0 == ReadFailure.STALE \
+		else words().line("offline") if _offline() else words().line("unreadable", opts.get("unreadable"))
+	_pill_text(_fail_retry, words().line("retry", opts.get("retry")))
+	if _l0 == ReadFailure.FAILED:
+		goal_count.visible = false
+		goal_bar.visible = false
+		_bar_gap.visible = false
+		_next_col.visible = false
+		sup_row.visible = false
+	else:
+		goal_count.visible = true
+
+func _retry_read() -> void:
+	read_failure = ReadFailure.NONE
+	_redraw()
+	_boot()
+
+static func page_of(n: TreeNode, _l0: String) -> void:
+	if n == null:
+		return
+	n.people_cursor = _l0
+	n.people_state = PeopleState.IDLE
+	n.people_seen.clear()
+	for p in n.people:
+		if p is Dictionary and not str(p.get("id", "")).is_empty():
+			n.people_seen[str(p["id"])] = true
+
+func people_scroll() -> ScrollContainer:
+	return _portrait.list if portrait and _portrait != null else detail_body
+
+func _people_tail(n: TreeNode, _l0: int) -> void:
+	var _l1: Array = n.people if n != null else []
+	var _l2 := 13
+	if n != null and not n.people_cursor.is_empty():
+		if auto_load():
+			if n.people_state == PeopleState.LOADING:
+				var _l3 := wrapped(text(words().line("peopleLoading", opts.get("peopleLoading")), _l2, C("dim")), false)
+				_l3.name = PEOPLE_LOADING_NAME
+				people_list.add_child(gap(6))
+				people_list.add_child(_l3)
+			elif n.people_state == PeopleState.FAILED:
+				var _l4 := HFlowContainer.new()
+				_l4.name = PEOPLE_FAILED_NAME
+				_l4.add_theme_constant_override("h_separation", 8)
+				var _l3 := wrapped(text(words().line("peopleFailed", opts.get("peopleFailed")), _l2, C("dim")), false)
+				_l3.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				_l4.add_child(_l3)
+				_l4.add_child(small_pill(PEOPLE_RETRY_NAME, words().line("retry", opts.get("retry")), _gap("see_all_h"),
+					func() -> void: more_people(n)))
+				people_list.add_child(gap(6))
+				people_list.add_child(_l4)
+		else:
+			var _l5 := small_pill(PEOPLE_SHOW_MORE_NAME, words().line("peopleShowMore", opts.get("peopleShowMore")), _gap("see_all_h"),
+				func() -> void: more_people(n))
+			_l5.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+			_l5.disabled = n.people_state == PeopleState.LOADING
+			people_list.add_child(gap(8))
+			people_list.add_child(_l5)
+	elif _l0 > _l1.size():
+		var _l6 := wrapped(text(words().line("peopleMore", null, false, {"shown": TygaZenTitleCopy.n(_l1.size()), "total": TygaZenTitleCopy.n(_l0)}), _l2, C("dim")), false)
+		_l6.name = MORE_NAME
+		people_list.add_child(gap(_gap("people_more")))
+		people_list.add_child(_l6)
+	elif auto_load() and not _l1.is_empty():
+		var _l7 := wrapped(text(words().line("peopleEnd", opts.get("peopleEnd")), _l2, C("dim")), false)
+		_l7.name = PEOPLE_END_NAME
+		people_list.add_child(gap(6))
+		people_list.add_child(_l7)
+	_wire_people()
+	_check_people_near.call_deferred()
+
+func _wire_people() -> void:
+	if not auto_load() or people_list == null or _wired_people == people_list:
+		return
+	_wired_people = people_list
+	people_list.resized.connect(_check_people_near)
+	for _l0 in [detail_body, _portrait.list if _portrait != null else null]:
+		if _l0 != null:
+			(_l0 as ScrollContainer).get_v_scroll_bar().value_changed.connect(func(_v) -> void: _check_people_near())
+
+static func near(_l0: Rect2, _l1: float) -> bool:
+	return _l0.size.y > 0.0 and not is_nan(_l1) and _l1 - _l0.end.y <= NEAR_SCREENS * _l0.size.y
+
+func _check_people_near() -> void:
+	if not is_instance_valid(self) or not is_inside_tree():
+		return
+	var n := people_node
+	if not auto_load() or n == null or n.people_cursor.is_empty() or n.people_state != PeopleState.IDLE or _offline():
+		return
+	var _l0 := people_scroll()
+	if _l0 == null or people_list == null or not people_list.is_inside_tree() or detail == null or not detail.is_visible_in_tree():
+		return
+	if near(_l0.get_global_rect(), people_list.get_global_rect().end.y):
+		more_people(n)
+
+func more_people(n: TreeNode) -> void:
+	if n == null or n.people_cursor.is_empty() or n.people_state == PeopleState.LOADING or _offline():
+		return
+	var at := n.people_cursor
+	n.people_state = PeopleState.LOADING
+	if people_node == n:
+		_redraw_people(n)
+	var _l0: Dictionary = await _read_tree("" if n == ROOT else n.key, at)
+	if not is_instance_valid(self) or is_queued_for_deletion():
+		return
+	if not _l0["ok"] or not (_l0["data"] is Dictionary) or _l0["data"].get("ok") != true:
+		n.people_state = PeopleState.FAILED
+	else:
+		var _l1 := 0
+		for p in people_of(_l0["data"]):
+			var _l2 := str(p.get("id", ""))
+			if not _l2.is_empty():
+				if n.people_seen.has(_l2):
+					continue
+				n.people_seen[_l2] = true
+			n.people.append(p)
+			_l1 += 1
+		n.people_cursor = TygaZenWishlistClient.next_cursor(_l0["data"])
+		if _l1 == 0 and n.people_cursor == at:
+			n.people_cursor = ""
+		n.people_state = PeopleState.IDLE
+	if people_node == n:
+		_redraw_people(n)
+
+func _redraw_people(n: TreeNode) -> void:
+	var _l0 := people_scroll()
+	var _l1 := _l0.scroll_vertical if _l0 != null else 0
+	_render_people(n)
+	if _l0 == null:
+		return
+	_l0.scroll_vertical = _l1
+	await get_tree().process_frame
+	if is_instance_valid(_l0) and _l0.scroll_vertical != _l1:
+		_l0.scroll_vertical = _l1

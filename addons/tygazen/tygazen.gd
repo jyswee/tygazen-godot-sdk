@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.40.0"
+const VERSION := "0.40.1"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -1277,8 +1277,8 @@ class WishlistApi:
 		return await _w().signup(_l0, _l1)
 	func Count() -> Dictionary:
 		return await _w().count()
-	func Tree(_l0 := "", _l1 := "") -> Dictionary:
-		return await _w().tree(_l0, _l1)
+	func Tree(_l0 := "", _l1 := "", _l2 := "", _l3 := 0) -> Dictionary:
+		return await _w().tree(_l0, _l1, _l2, _l3)
 	func Me(_l0: String) -> Dictionary:
 		return await _w().me(_l0)
 	static func Theme(_l0: Variant) -> TygaZenTitleTheme:

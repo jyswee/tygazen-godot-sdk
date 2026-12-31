@@ -6,6 +6,11 @@ const GRID_NAME := "tz-founders-grid"
 const COUNT_NAME := "tz-founders-count"
 const KICKER_NAME := "tz-founders-kicker"
 const MORE_NAME := "tz-founders-more"
+const LOADING_NAME := "tz-founders-loading"
+const MORE_FAILED_NAME := "tz-founders-more-failed"
+const END_NAME := "tz-founders-end"
+const NEAR_SCREENS := 1.5
+enum TailState { IDLE, LOADING, FAILED, END }
 const CTA_NAME := "tz-founders-cta"
 const CLOSE_NAME := "tz-founders-close"
 const SCROLL_NAME := "tz-founders-scroll"
@@ -47,6 +52,15 @@ var wall_panel: PanelContainer
 var cursor := ""
 var shown := 0
 var loading := false
+var reload_queued := false
+var tail_state := TailState.IDLE
+var _tail_box: VBoxContainer
+var _loading_label: Label
+var _more_failed_row: VBoxContainer
+var _more_failed_label: Label
+var _more_retry: Button
+var _end_label: Label
+var _seen := {}
 var grid_width := 0.0
 var columns := 3
 var card_width := 0.0
@@ -105,6 +119,11 @@ func _put_words() -> void:
 	_title.text = _l0.line("title", opts.get("title"))
 	_sub.text = _l0.line("sub", opts.get("sub"))
 	_pill_text(more_button, _l0.line("more", opts.get("more")))
+	if _loading_label != null:
+		_loading_label.text = _l0.line("loadingMore", opts.get("loadingMore"))
+		_more_failed_label.text = _l0.line("moreFailed", opts.get("moreFailed"))
+		_end_label.text = _l0.line("end", opts.get("end"))
+		_pill_text(_more_retry, _l0.line("retry", opts.get("retry")))
 	_pill_text(cta_button, _l0.line("cta", opts.get("cta")))
 	if cta_note != null:
 		cta_note.text = _l0.line("closed", opts.get("closed")) if _cta_closed else _l0.line("ctaNote", opts.get("ctaNote"))
@@ -595,30 +614,68 @@ func _compose() -> void:
 	more_button.visible = false
 	_inner.add_child(gap(_gap("more")))
 	_inner.add_child(more_button)
+	_tail_box = VBoxContainer.new()
+	_tail_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tail_box.add_theme_constant_override("separation", 0)
+	_loading_label = wrapped(text(words().line("loadingMore", opts.get("loadingMore")), 15, _pc("dim")))
+	_loading_label.name = LOADING_NAME
+	_loading_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_loading_label.visible = false
+	_tail_box.add_child(_loading_label)
+	_more_failed_row = VBoxContainer.new()
+	_more_failed_row.name = MORE_FAILED_NAME
+	_more_failed_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_more_failed_row.add_theme_constant_override("separation", 8)
+	_more_failed_row.visible = false
+	_more_failed_label = wrapped(text(words().line("moreFailed", opts.get("moreFailed")), 15, _pc("dim")))
+	_more_failed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_more_failed_row.add_child(_more_failed_label)
+	_more_retry = _pill(words().line("retry", opts.get("retry")), Color(0, 0, 0, 0), _pc("accent2"), _pc("accent2"), 15,
+		func() -> void: _load(false), false)
+	fit_label_share(_more_retry)
+	_more_retry.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_more_failed_row.add_child(_more_retry)
+	_tail_box.add_child(_more_failed_row)
+	_end_label = wrapped(text(words().line("end", opts.get("end")), 15, _pc("dim")))
+	_end_label.name = END_NAME
+	_end_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_label.visible = false
+	_tail_box.add_child(_end_label)
+	_inner.add_child(gap(12))
+	_inner.add_child(_tail_box)
+	if auto_load():
+		scroll.get_v_scroll_bar().value_changed.connect(func(_v) -> void: _check_near())
+		grid.resized.connect(_check_near)
+		scroll.resized.connect(_check_near)
+		var _l15 := Timer.new()
+		_l15.wait_time = 1.0
+		_l15.autostart = true
+		_l15.timeout.connect(_check_near)
+		add_child(_l15)
 	cta_box = VBoxContainer.new()
 	cta_box.name = CTA_NAME
 	cta_box.alignment = BoxContainer.ALIGNMENT_CENTER
 	_col.add_child(gap(_gap("cta")))
 	_col.add_child(cta_box)
-	var _l15 := _os("wishlistUrl")
-	if _l15.is_empty():
+	var _l16 := _os("wishlistUrl")
+	if _l16.is_empty():
 		cta_box.visible = false
 		_put_words()
 		return
 	cta_button = _pill(words().line("cta", opts.get("cta")), _l0, _pc("background"), _l0, 16,
-		func() -> void: OS.shell_open(_l15), true)
+		func() -> void: OS.shell_open(_l16), true)
 	TygaZenNav.mark_primary(cta_button)
 	fit_label_share(cta_button)
 	cta_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	cta_box.add_child(cta_button)
 	cta_note = wrapped(text("", 14, _l2))
-	var _l16 := CenterContainer.new()
-	_l16.add_child(cta_note)
+	var _l17 := CenterContainer.new()
+	_l17.add_child(cta_note)
 	cta_box.add_child(gap(10))
-	var _l17 := _glass(_l16, 8.0, 12.0)
-	if _l17 != _l16:
-		_l17.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	cta_box.add_child(_l17)
+	var _l18 := _glass(_l17, 8.0, 12.0)
+	if _l18 != _l17:
+		_l18.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	cta_box.add_child(_l18)
 	_put_words()
 	if opts.get("launchedAt") != null:
 		_close_cta_at(str(opts["launchedAt"]))
@@ -773,6 +830,8 @@ func reload() -> void:
 
 func _load(_l0: bool) -> void:
 	if loading:
+		if _l0:
+			reload_queued = true
 		return
 	loading = true
 	if _l0 and not _cards_drawn():
@@ -781,6 +840,11 @@ func _load(_l0: bool) -> void:
 		var _l1: Variant = _last_walls.get(_last_key())
 		if not (_l1 is Dictionary and _draw_first(_l1)):
 			_skeleton()
+	if not _l0 and (cursor.is_empty() or TygaZenSafetySheet.offline()):
+		loading = false
+		return
+	if not _l0:
+		_tail(TailState.LOADING)
 	more_button.disabled = true
 	var _l2 := _facade()
 	var _l3 := {"order": "since", "limit": int(_o("limit", 60)) if int(_o("limit", 60)) > 0 else 60, "cursor": cursor,
@@ -791,6 +855,10 @@ func _load(_l0: bool) -> void:
 		return
 	loading = false
 	more_button.disabled = false
+	if reload_queued and not _l0:
+		reload_queued = false
+		_load(true)
+		return
 	var _l5: Variant = _l4.get("data")
 	if _l0 and _l4["ok"] and _l5 is Dictionary and _l5.get("success") == true and _take_look(_l5):
 		_redraw()
@@ -808,20 +876,27 @@ func _load(_l0: bool) -> void:
 			else:
 				_show_count(-1)
 				_message(_l7, true)
+		else:
+			_tail(TailState.FAILED)
 		return
 	if _l0:
 		_last_walls[_last_key()] = {"success": true, "count": _l5.get("count"), "rows": _l5.get("rows", []),
 			"nextCursor": _l5.get("nextCursor")}
 		_draw_first(_l5)
 		return
-	var _l8: Array = _l5.get("rows", []) if _l5.get("rows") is Array else []
-	for _l9 in _l8.size():
-		if _l8[_l9] is Dictionary:
-			grid.add_child(_card(_l8[_l9], shown + _l9))
-	shown += _l8.size()
+	var _l8 := scroll.scroll_vertical if scroll != null else 0
+	var _l9 := cursor
+	var _l10 := _fresh(_l5.get("rows"))
+	for _l11 in _l10.size():
+		grid.add_child(_card(_l10[_l11], shown + _l11))
+	shown += _l10.size()
 	cursor = str(_l5["nextCursor"]) if TygaZenFoundersClient.has_more(_l5) else ""
-	more_button.visible = not cursor.is_empty()
+	if _l10.is_empty() and cursor == _l9:
+		cursor = ""
+	more_button.visible = not cursor.is_empty() and not auto_load()
+	_tail(TailState.IDLE if not cursor.is_empty() else TailState.END)
 	_size_cards()
+	_keep_offset(_l8)
 
 func _last_key() -> String:
 	var _l0 := _facade()
@@ -857,21 +932,72 @@ func _draw_first(_l0: Dictionary) -> bool:
 	_clear_grid()
 	message_box.visible = false
 	shown = 0
+	_seen.clear()
 	_drop_stale()
 	_show_count(int(_l0["count"].get("total", 0)) if _l0.get("count") is Dictionary else 0)
-	var _l1: Array = _l0.get("rows", []) if _l0.get("rows") is Array else []
+	var _l1 := _fresh(_l0.get("rows"))
 	if _l1.is_empty():
 		_message(words().line("empty", opts.get("empty")), false)
 		more_button.visible = false
+		cursor = ""
+		_tail(TailState.IDLE)
 		return false
 	for _l2 in _l1.size():
-		if _l1[_l2] is Dictionary:
-			grid.add_child(_card(_l1[_l2], _l2))
+		grid.add_child(_card(_l1[_l2], _l2))
 	shown = _l1.size()
 	cursor = str(_l0["nextCursor"]) if TygaZenFoundersClient.has_more(_l0) else ""
-	more_button.visible = not cursor.is_empty()
+	more_button.visible = not cursor.is_empty() and not auto_load()
+	_tail(TailState.IDLE if not cursor.is_empty() else TailState.END)
 	_size_cards()
 	return true
+
+func auto_load() -> bool:
+	return opts.get("autoLoad", true) != false
+
+func _tail(_l0: int) -> void:
+	tail_state = _l0 if auto_load() else TailState.IDLE
+	if _loading_label == null:
+		return
+	_loading_label.visible = tail_state == TailState.LOADING
+	_more_failed_row.visible = tail_state == TailState.FAILED
+	_end_label.visible = tail_state == TailState.END
+
+func _fresh(_l0: Variant) -> Array:
+	var _l1 := []
+	if not (_l0 is Array):
+		return _l1
+	for _l2 in _l0:
+		if not (_l2 is Dictionary):
+			continue
+		var _l3 := str(_l2.get("personaKey", "")) if str(_l2.get("personaKey", "")) != "" else str(_l2.get("handle", ""))
+		if not _l3.is_empty():
+			if _seen.has(_l3):
+				continue
+			_seen[_l3] = true
+		_l1.append(_l2)
+	return _l1
+
+static func near(_l0: Rect2, _l1: float) -> bool:
+	return _l0.size.y > 0.0 and not is_nan(_l1) and _l1 - _l0.end.y <= NEAR_SCREENS * _l0.size.y
+
+func _check_near() -> void:
+	if not auto_load() or loading or cursor.is_empty() or tail_state != TailState.IDLE or scroll == null or _tail_box == null \
+			or TygaZenSafetySheet.offline() or not is_inside_tree() or not _cards_drawn():
+		return
+	if _inner.get_node_or_null(STALE_NAME) != null:
+		return
+	if near(scroll.get_global_rect(), _tail_box.get_global_rect().position.y):
+		_load(false)
+
+func _keep_offset(_l0: int) -> void:
+	if scroll == null:
+		return
+	await get_tree().process_frame
+	if not is_instance_valid(self) or scroll == null:
+		return
+	if scroll.scroll_vertical != _l0:
+		scroll.scroll_vertical = _l0
+	_check_near()
 
 func _drop_stale() -> void:
 	var _l0 := _inner.get_node_or_null(STALE_NAME) if _inner != null else null

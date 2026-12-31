@@ -241,6 +241,7 @@ func _goal() -> PanelContainer:
 	_l2.add_child(_l11)
 	_l11.visibility_changed.connect(func() -> void: _l17.visible = _l11.visible)
 	_l17.visible = false
+	_l2.add_child(v.fail_box(body_size(), 44.0))
 	return _l0
 
 func _compose_list() -> void:

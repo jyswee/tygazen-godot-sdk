@@ -146,37 +146,41 @@ func count() -> Dictionary:
 				_l3["reached"] = _l3.get("reached") == true
 	return _l0
 
-func tree(_l0 := "", _l1 := "") -> Dictionary:
-	var _l2: Dictionary
-	var _l3 := _l1.strip_edges().to_lower()
-	var _l4 := client.config.wishlist_proxy_url.strip_edges() if client != null and client.config != null else ""
-	var _l5 := tree_url(client.config if client != null else null, "", _l1)
-	if _l4.is_empty() or not is_persona_key(_l3):
-		var _l6 := PackedStringArray()
+func tree(_l0 := "", _l1 := "", _l2 := "", _l3 := 0) -> Dictionary:
+	var _l4: Dictionary
+	var _l5 := _l1.strip_edges().to_lower()
+	var _l6 := client.config.wishlist_proxy_url.strip_edges() if client != null and client.config != null else ""
+	var _l7 := tree_url(client.config if client != null else null, "", _l1)
+	if _l6.is_empty() or not is_persona_key(_l5):
+		var _l8 := PackedStringArray()
 		if not _l0.is_empty():
-			_l6.append("node=" + _l0.uri_encode())
-		_l2 = _logged(await _read("/tree", _l6), _l5)
+			_l8.append("node=" + _l0.uri_encode())
+		if _l3 > 0:
+			_l8.append("limit=" + str(mini(MAX_TREE_LIMIT, _l3)))
+		if not _l2.is_empty():
+			_l8.append("cursor=" + _l2.uri_encode())
+		_l4 = _logged(await _read("/tree", _l8), _l7)
 	else:
-		var _l7 := _ready_to_send()
-		if not _l7.is_empty():
-			return _logged(_l7, _l5)
-		var _l8 := "/tree?" + ("node=" + _l0.uri_encode() + "&" if not _l0.is_empty() else "") + "viewer=" + _l3
-		_l2 = await TygaZenExtensionTransport.fetch(client, "wishlist", _l4, PREFIX, _l8)
-		_l2["httpStatus"] = _l2["status"]
-		if not _l2["ok"] and _l2["data"] is Dictionary and _l2["data"].get("error") is String and not _l2["data"]["error"].is_empty():
-			_l2["error"] = _l2["data"]["error"]
-		if _l2["ok"] and not (_l2["data"] is Dictionary):
-			_l2 = TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l2["status"])
-		_logged(_l2, _l5)
-	if _l2["ok"]:
-		for _l9 in ["path", "children", "harvesters"]:
-			if not (_l2["data"].get(_l9) is Array):
-				_l2["data"][_l9] = []
-		for _l10 in _l2["data"]["harvesters"]:
-			if _l10 is Dictionary:
-				_l10["founder"] = _l10.get("founder") == true
-				_l10["you"] = _l10.get("you") == true
-	return _l2
+		var _l9 := _ready_to_send()
+		if not _l9.is_empty():
+			return _logged(_l9, _l7)
+		var _l10 := tree_url(client.config, _l0, _l5, _l2, _l3).trim_prefix(_l6.trim_suffix("/"))
+		_l4 = await TygaZenExtensionTransport.fetch(client, "wishlist", _l6, PREFIX, _l10)
+		_l4["httpStatus"] = _l4["status"]
+		if not _l4["ok"] and _l4["data"] is Dictionary and _l4["data"].get("error") is String and not _l4["data"]["error"].is_empty():
+			_l4["error"] = _l4["data"]["error"]
+		if _l4["ok"] and not (_l4["data"] is Dictionary):
+			_l4 = TygaZenGameCenterClient.fail("unparseable", "unparseable response", _l4["status"])
+		_logged(_l4, _l7)
+	if _l4["ok"]:
+		for _l11 in ["path", "children", "harvesters"]:
+			if not (_l4["data"].get(_l11) is Array):
+				_l4["data"][_l11] = []
+		for _l12 in _l4["data"]["harvesters"]:
+			if _l12 is Dictionary:
+				_l12["founder"] = _l12.get("founder") == true
+				_l12["you"] = _l12.get("you") == true
+	return _l4
 
 func me(_l0: String) -> Dictionary:
 	var _l1 := _l0.strip_edges().to_lower()
@@ -187,13 +191,26 @@ func me(_l0: String) -> Dictionary:
 		_l2["data"]["branch"] = []
 	return _l2
 
-static func tree_url(_l0: TygaZenGameCenterConfig, _l1: String, _l2: String) -> String:
-	var _l3 := "" if _l1.is_empty() else "?node=" + _l1.uri_encode()
-	var _l4 := _l2.strip_edges().to_lower()
-	var _l5 := _l0.wishlist_proxy_url.strip_edges() if _l0 != null else ""
-	if _l5.is_empty() or not is_persona_key(_l4):
-		return (_l0.base_url() if _l0 != null else "https://tygazen.com") + PREFIX + "/tree" + _l3
-	return _l5.trim_suffix("/") + "/tree" + (_l3 + "&" if not _l3.is_empty() else "?") + "viewer=" + _l4
+static func tree_url(_l0: TygaZenGameCenterConfig, _l1: String, _l2: String, _l3 := "", _l4 := 0) -> String:
+	var _l5 := "" if _l1.is_empty() else "?node=" + _l1.uri_encode()
+	if _l4 > 0:
+		_l5 += ("&" if not _l5.is_empty() else "?") + "limit=" + str(mini(MAX_TREE_LIMIT, _l4))
+	if not _l3.is_empty():
+		_l5 += ("&" if not _l5.is_empty() else "?") + "cursor=" + _l3.uri_encode()
+	var _l6 := _l2.strip_edges().to_lower()
+	var _l7 := _l0.wishlist_proxy_url.strip_edges() if _l0 != null else ""
+	if _l7.is_empty() or not is_persona_key(_l6):
+		return (_l0.base_url() if _l0 != null else "https://tygazen.com") + PREFIX + "/tree" + _l5
+	return _l7.trim_suffix("/") + "/tree" + (_l5 + "&" if not _l5.is_empty() else "?") + "viewer=" + _l6
+
+const MAX_TREE_LIMIT := 200
+
+static func next_cursor(_l0: Variant) -> String:
+	if not (_l0 is Dictionary) or not (_l0.get("paging") is Dictionary):
+		return ""
+	var _l1: Dictionary = _l0["paging"]
+	var _l2: Variant = _l1.get("nextCursor")
+	return str(_l2) if _l1.get("hasMore") == true and _l2 is String and not (_l2 as String).is_empty() else ""
 
 func _base() -> String:
 	return (client.config.base_url() if client != null and client.config != null else "https://tygazen.com") + PREFIX
