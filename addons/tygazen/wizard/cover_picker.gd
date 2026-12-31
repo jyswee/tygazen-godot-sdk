@@ -9,6 +9,8 @@ const ON_META := "tz_selected"
 const STATUS_NAME := "tz-cover-status"
 const CLOSE_NAME := "tz-cover-close"
 const PREVIEW_NAME := "tz-cover-preview"
+const PREVIEW_ROW_H := 64.0
+const PREVIEW_MIN_W := 200.0
 const SAVE_NAME := "tz-cover-save"
 const CANCEL_NAME := "tz-cover-cancel"
 const TITLE_NAME := "tz-cover-title"
@@ -275,6 +277,7 @@ func _compose_editor() -> void:
 	_col.add_theme_constant_override("separation", 0)
 	_box.add_child(_col)
 	var _l1 := _t(EDIT_TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
+	TygaZenTitleGlyphs.treat(_l1, style, style.role_size(TygaZenTheme.TypeRole.HEADING, tier))
 	_l1.name = TITLE_NAME
 	_col.add_child(_l1)
 	_col.add_child(gap(12))
@@ -355,7 +358,7 @@ func _place_editor() -> void:
 			_l0.content_margin_bottom = 16.0 + _l3[3]
 	var _l8 := minf(MAX_WIDTH, _l2.size.x) if full_screen and not _l1 else _l2.size.x
 	_inner_w = _l8 - _l0.get_margin(SIDE_LEFT) - _l0.get_margin(SIDE_RIGHT)
-	var _l9 := maxf(240.0, _l2.size.y * 0.25 * 6.0)
+	var _l9 := maxf(PREVIEW_MIN_W, (_l2.size.y * 0.25 - PREVIEW_ROW_H) * 6.0)
 	if not _pv_room.is_equal_approx(_l2.size):
 		_pv_room = _l2.size
 		_pv_cap = INF
@@ -672,6 +675,7 @@ func redraw() -> void:
 	if _l1:
 		return
 	var _l2 := _t(TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
+	TygaZenTitleGlyphs.treat(_l2, style, style.role_size(TygaZenTheme.TypeRole.HEADING, tier))
 	_l2.name = TITLE_NAME
 	_col.add_child(_l2)
 	_col.add_child(gap(4))
@@ -817,9 +821,19 @@ func _pill(_l0: String, _l1: bool, _l2: bool, _l3: Callable) -> Button:
 	var _l15: Font = _l4.get_theme_font("font")
 	_l4.custom_minimum_size = Vector2(maxf(44.0, ceilf(_l15.get_string_size(_l0, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6).x) + 40.0), _l5)
 	_l4.pressed.connect(_l3)
+	var _l16: TygaZenCandyPill = null
+	if style.gloss and (_l1 or not _l8):
+		var _l17: Array = style.pill_label(_l1)
+		_l16 = TygaZenCandyPill.dress(_l4, _l5, _l7, style.accent if _l1 else style.secondary, _l17[0], _l17[1],
+			style.reduced_motion, Color(0, 0, 0, 0), "")
 	if _l2:
 		_l4.disabled = true
-		if not _l1:
+		if _l16 != null and _l1:
+			_l16.flat(disabled_fill(style), disabled_label(style))
+		elif _l16 != null:
+			_l16.set_disabled(true)
+			_l4.modulate.a = TygaZenCandyButton.DISABLED_OPACITY
+		elif not _l1:
 			_l4.modulate.a = TygaZenCandyButton.DISABLED_OPACITY
 	return _l4
 

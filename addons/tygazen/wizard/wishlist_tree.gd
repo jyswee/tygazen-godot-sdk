@@ -412,6 +412,8 @@ func C(k: String) -> Color:
 	if themed():
 		if _from_theme.is_empty():
 			_from_theme = from_theme(theme_l(), _game_theme())
+			if light_glass_on():
+				_light_glass(_from_theme)
 		if _from_theme.has(k):
 			return _from_theme[k]
 	match k:
@@ -525,6 +527,8 @@ func _build() -> void:
 	_pad_pill(recentre_button, _gap("recentre_pad"))
 	if themed():
 		themed_pill(recentre_button, false, _gap("recentre_h"), 0, 1.0, 14.0)
+	else:
+		candy(recentre_button, C("panel"), C("text"), _gap("recentre_h"), _gap("recentre_h") / 2.0)
 	fit_label_share(recentre_button)
 	recentre_button.visible = false
 	add_child(recentre_button)
@@ -535,6 +539,8 @@ func _build() -> void:
 		close_button.add_theme_font_override("font", font_of(_body_font(), false))
 		if themed():
 			themed_pill(close_button, false, _gap("close_h"), 0, 1.0, -1.0)
+		else:
+			candy(close_button, _opaque(C("panel")), C("text"), _gap("close_h"), _gap("close_h") / 2.0)
 		fit_label_share(close_button)
 		add_child(close_button)
 	narrow = narrow_view(_view_w(), _view_h())
@@ -792,6 +798,8 @@ func _compose_goal() -> void:
 	fit_label_share.call_deferred(see_all)
 	if themed():
 		themed_pill(see_all, false, _gap("see_all_h"), 0, 1.0, -1.0)
+	else:
+		candy(see_all, C("accent2"), C("nodeInk"), _gap("see_all_h"), 16.0)
 	sup_row.add_child(see_all)
 	var _l4 := gap(_gap("bar_chips"))
 	_l4.set_meta("sup_gap", true)
@@ -827,6 +835,8 @@ func _compose_panel() -> void:
 	kicker_label = _last_kicker
 	heading_label = text("", 22, C("accent"), true, _heading_font())
 	heading_shadow(heading_label)
+	if palette_is_default(opts.get("colors"), _palette_defaults()):
+		TygaZenTitleGlyphs.treat(heading_label, theme_l(), float(heading_label.label_settings.font_size))
 	capture.add_child(heading_label)
 	_panel_lead_gap = gap(_gap("heading_lead"))
 	capture.add_child(_panel_lead_gap)
@@ -871,6 +881,8 @@ func _compose_panel() -> void:
 	TygaZenNav.mark_primary(submit_button)
 	if themed():
 		themed_pill(submit_button, true, action_pill_h(), 0, 1.0, -1.0)
+	else:
+		candy(submit_button, C("accent2"), C("nodeInk"), action_pill_h(), action_pill_h() / 2.0)
 	var _l7 := MarginContainer.new()
 	_l7.add_theme_constant_override("margin_left", int(_gap("submit_inset")))
 	_l7.add_theme_constant_override("margin_right", int(_gap("submit_inset")))
@@ -914,6 +926,8 @@ func _compose_panel() -> void:
 	if themed():
 		themed_pill(_l9, false, _gap("copy_h"), 0, 1.0, 14.0)
 		_l8.add_theme_constant_override("separation", 6)
+	else:
+		candy(_l9, C("info"), C("nodeInk"), _gap("copy_h"), _gap("copy_h") / 2.0)
 	fit_label_share(_l9)
 	_l8.add_child(_l9)
 	dash.add_child(_l8)
@@ -2692,6 +2706,41 @@ func _handle_of(p: Dictionary) -> String:
 	var _l1 := int(p.get("seq", 0)) if p.get("seq") != null else 0
 	return _l0 if not _l0.is_empty() else words().line("numbered", null, false, {"seq": TygaZenTitleCopy.seq(_l1)})
 
+var light_glass_alpha := 1.0
+
+func light_glass_on() -> bool:
+	return themed() and theme_l().panel.a < 0.95
+
+func _light_glass(_l0: Dictionary) -> void:
+	var t := theme_l()
+	var _l1: Color = _l0.get("background", C("background"))
+	_l1.a = 1.0
+	var _l2 := TygaZenFoundersWall.over(t.panel, _l1)
+	_l2.a = 1.0
+	var _l3 := TygaZenGlassGrab.dark_ink(t)
+	var _l4 := _l2
+	var _l5 := TygaZenGlassGrab.TINT_FROM
+	while true:
+		_l4 = TygaZenFoundersWall.over(Color(1, 1, 1, _l5), _l2)
+		_l4.a = 1.0
+		if TygaZenTheme.contrast(_l3, _l4) >= TygaZenGlassGrab.TINT_INK or _l5 >= 1.0:
+			break
+		_l5 = minf(1.0, _l5 + TygaZenGlassGrab.TINT_STEP)
+	light_glass_alpha = _l5
+	_l0["panel"] = _l4
+	_l0["text"] = _l0["text"] if TygaZenTheme.contrast(_l0["text"], _l4) >= 4.5 else _l3
+	for k in ["dim", "accent", "info", "accent2", "error"]:
+		if _l0.has(k):
+			_l0[k] = TygaZenTheme.readable(_l0[k], 4.5, [_l4])
+	_l0["line"] = TygaZenTheme.readable(t.cell_stroke, 3.0, [_l4])
+	var _l6: Color = _l0.get("field", t.field)
+	if TygaZenTheme.luminance(Color(_l6, 1.0)) < 0.5:
+		var _l7 := TygaZenFoundersWall.over(Color(1, 1, 1, 0.6), _l4)
+		_l7.a = 1.0
+		_l0["field"] = _l7
+
+const SUP_CHIP_H := 26.0
+
 func _paint_supporters(t: Variant) -> void:
 	var _l0 := int(t.get("confirmed", 0)) if t is Dictionary and t.get("confirmed") != null else 0
 	var n := _l0 if _l0 > 0 else (ROOT.people.size() if ROOT != null else 0)
@@ -2700,24 +2749,49 @@ func _paint_supporters(t: Variant) -> void:
 		sup_chips.remove_child(_l1)
 		_l1.queue_free()
 	var people: Array = ROOT.people if ROOT != null else []
+	var _l2 := theme_l().gloss
 	for p in people.slice(0, 5):
-		var _l2 := PanelContainer.new()
-		_l2.add_to_group(CHIP_GROUP)
-		var _l3 := box(C("field"), C("line"), 1, 12)
-		_l3.content_margin_left = _gap("chip_pad")
-		_l3.content_margin_right = _gap("chip_pad")
-		_l3.content_margin_top = _gap("chip_pad_y")
-		_l3.content_margin_bottom = _gap("chip_pad_y")
-		_l2.add_theme_stylebox_override("panel", _l3)
-		_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var _l3: Control = Button.new() if _l2 else PanelContainer.new()
+		_l3.add_to_group(CHIP_GROUP)
+		_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var _l4 := HBoxContainer.new()
+		_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_l4.add_theme_constant_override("separation", int(_gap("chip_flag")))
 		var _l5 := _flag_of(str(p.get("country", "")), 14.0)
 		if _l5 != null:
 			_l4.add_child(_l5)
-		_l4.add_child(text(_handle_of(p), 12, C("text"), false, null, false, TygaZenTheme.TypeRole.CAPTION))
-		_l2.add_child(_l4)
-		sup_chips.add_child(_l2)
+		var _l6 := text(_handle_of(p), 12, C("text"), false, null, false, TygaZenTheme.TypeRole.CAPTION)
+		_l4.add_child(_l6)
+		if _l2:
+			var _l7 := _l3 as Button
+			_l7.focus_mode = Control.FOCUS_NONE
+			var _l8: Array = theme_l().pill_label(false)
+			var _l9 := TygaZenCandyPill.label_inks(theme_l().secondary, _l8[0], _l8[1])
+			_l6.label_settings.font_color = _l9[0]
+			if _l9[1].a > 0.0:
+				_l6.label_settings.outline_color = _l9[1]
+				_l6.label_settings.outline_size = 1
+			_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			_l4.offset_left = 10.0
+			_l4.offset_right = -10.0
+			_l4.alignment = BoxContainer.ALIGNMENT_CENTER
+			_l7.add_child(_l4)
+			var _l10 := StyleBoxEmpty.new()
+			for _l11 in ["normal", "hover", "pressed", "focus", "disabled"]:
+				_l7.add_theme_stylebox_override(_l11, _l10)
+			var _l1 := TygaZenCandyPill.dress(_l7, SUP_CHIP_H, SUP_CHIP_H / 2.0, theme_l().secondary, _l8[0], _l8[1], true,
+				Color(0, 0, 0, 0), "")
+			_l1.carry(_l4)
+			_l7.custom_minimum_size = Vector2(_l4.get_combined_minimum_size().x + 20.0, SUP_CHIP_H)
+		else:
+			var _l12 := box(C("field"), C("line"), 1, 12)
+			_l12.content_margin_left = _gap("chip_pad")
+			_l12.content_margin_right = _gap("chip_pad")
+			_l12.content_margin_top = _gap("chip_pad_y")
+			_l12.content_margin_bottom = _gap("chip_pad_y")
+			_l3.add_theme_stylebox_override("panel", _l12)
+			_l3.add_child(_l4)
+		sup_chips.add_child(_l3)
 	sup_row.visible = n > 0
 
 func _render_people(n: TreeNode) -> void:

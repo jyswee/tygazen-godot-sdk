@@ -1,0 +1,6 @@
+Fonts bundled as the Tygazen SDK's default faces (pill labels, titles, callouts).
+  ChakraPetch-SemiBold.ttf  (name table: ChakraPetch-SemiBold), SIL Open Font License 1.1
+                            licence text: ChakraPetch-OFL.txt, from https://raw.githubusercontent.com/google/fonts/main/ofl/chakrapetch/OFL.txt
+  Bangers-Regular.ttf       (name table: Bangers-Regular, md5 d78984da4c0f959d08758230f329ecc4), SIL Open Font License 1.1
+                            licence text: Bangers-OFL.txt, from https://raw.githubusercontent.com/google/fonts/main/ofl/bangers/OFL.txt
+  LuckiestGuy-Regular.ttf   Apache License 2.0, licence text: LuckiestGuy-LICENSE.txt

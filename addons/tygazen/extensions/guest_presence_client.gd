@@ -77,7 +77,9 @@ func run(_l0: Variant = null, _l1: Variant = null, _l2: Callable = Callable()) -
 			if _l10 == null:
 				_end(_l3)
 				return
-			await _l10.process_frame
+			if await TygaZenExit.frame():
+				_end(_l3)
+				return
 
 func stop() -> void:
 	_generation += 1

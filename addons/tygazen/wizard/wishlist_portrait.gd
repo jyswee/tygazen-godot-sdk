@@ -128,6 +128,8 @@ func _compose_header() -> void:
 	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var _l0 := TygaZenSdkView.wrapped(v.text("", title_size(), v.C("accent"), true, v._heading_font(), false, ROLE.HEADING), false)
 	v.heading_shadow(_l0)
+	if v.palette_is_default(v.opts.get("colors"), v._palette_defaults()) and TygaZenSdkView.styled_heading_reads(v.C("background")):
+		TygaZenTitleGlyphs.treat(_l0, v.theme_l(), float(title_size()))
 	v.heading_label = _l0
 	header.add_child(_l0)
 	header.add_child(TygaZenSdkView.gap(4))

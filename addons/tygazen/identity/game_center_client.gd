@@ -59,7 +59,6 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 	var _l8 := Time.get_ticks_msec() + int(TIMEOUT_SECONDS * 1000.0)
 	var _l9: Array = []
 	_l4.request_completed.connect(func(a: int, _l10: int, _l11: PackedStringArray, _l12: PackedByteArray) -> void: _l9.append([a, _l10, _l11, _l12]))
-	var _l13 := _l4.get_tree()
 	while _l9.is_empty():
 		if (cancelled.is_valid() and bool(cancelled.call())) or not is_instance_valid(_l4) or not _l4.is_inside_tree():
 			if is_instance_valid(_l4):
@@ -71,26 +70,30 @@ func send(_l0: HTTPClient.Method, _l1: String, _l2: String = "", _l3: PackedStri
 			_l4.cancel_request()
 			_l9.append([HTTPRequest.RESULT_TIMEOUT, 0, PackedStringArray(), PackedByteArray()])
 			break
-		await _l13.process_frame
+		if await TygaZenExit.frame():
+			if is_instance_valid(_l4):
+				_l4.cancel_request()
+			last_result = fail(CANCELLED)
+			return last_result
 	_l7 = _l9[0]
 	if is_instance_valid(_l4):
 		_l4.queue_free()
 	if cancelled.is_valid() and bool(cancelled.call()):
 		last_result = fail(CANCELLED)
 		return last_result
-	var _l14: int = _l7[0]
-	var _l15: int = _l7[1]
-	var _l16: PackedByteArray = _l7[3]
-	var _l17: PackedStringArray = _l7[2]
-	if _l14 != HTTPRequest.RESULT_SUCCESS:
-		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l14), _l15)
-		last_result["headers"] = _l17
+	var _l13: int = _l7[0]
+	var _l14: int = _l7[1]
+	var _l15: PackedByteArray = _l7[3]
+	var _l16: PackedStringArray = _l7[2]
+	if _l13 != HTTPRequest.RESULT_SUCCESS:
+		last_result = fail(TRANSPORT, "HTTPRequest result " + str(_l13), _l14)
+		last_result["headers"] = _l16
 		return last_result
-	last_text = _l16.get_string_from_utf8()
-	last_result = envelope(_l15, last_text)
-	last_result["headers"] = _l17
+	last_text = _l15.get_string_from_utf8()
+	last_result = envelope(_l14, last_text)
+	last_result["headers"] = _l16
 	if not last_result["ok"] and config != null and config.clips_verbose_logging:
-		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l15, last_result["error"]])
+		push_warning("[Tygazen] %s %s -> %d %s" % [_METHOD_NAMES.get(_l0, "GET"), _l1, _l14, last_result["error"]])
 	return last_result
 
 func _http_get(_l0: String) -> Dictionary:
@@ -172,9 +175,9 @@ func _refresh_guest() -> bool:
 	_l2.call()
 	var _l3 := guest_refresh_timeout_override if guest_refresh_timeout_override >= 0.0 else GUEST_REFRESH_TIMEOUT_SECONDS
 	var _l4 := Time.get_ticks_msec() + int(_l3 * 1000.0)
-	var _l5 := _host.get_tree()
 	while not _l1["done"] and Time.get_ticks_msec() < _l4:
-		await _l5.process_frame
+		if await TygaZenExit.frame():
+			return false
 	if not _l1["done"]:
 		push_warning("[Tygazen] the guest refresh hook did not answer within %s s; the claim goes on with the guest it has"
 			% _l3)

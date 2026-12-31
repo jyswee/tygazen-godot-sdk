@@ -54,9 +54,9 @@ extends Resource
 @export var disabled_ink := Color(0, 0, 0, 0)
 @export var secondary_style: PillStyle = PillStyle.FILLED
 @export var button_ink := Color(0, 0, 0, 0)
-@export var button_radius := 0.0
+@export var button_radius := -1.0
 @export var button_height := 40.0
-@export var gloss := false
+@export var gloss := true
 @export var focus_ring := Color(0, 0, 0, 0)
 
 @export_group("Fields and cells")
@@ -73,7 +73,7 @@ extends Resource
 
 @export_group("Words")
 @export var brand := "Tygazen"
-@export var welcome_subtitle := "Join the Tygaria community"
+@export var welcome_subtitle := ""
 @export var home_url := "tygazen.com"
 @export var every_game := "every Tygazen game"
 
@@ -96,6 +96,16 @@ var words: Callable = Callable()
 
 @export_group("Motion")
 @export var reduced_motion := false
+@export_range(0.0, 1.0) var motion_scale := 1.0
+@export_range(0.5, 2.0) var motion_speed := 1.0
+@export_enum("Default", "None", "Game") var burst := 0
+const BURST_DEFAULT := 0
+const BURST_NONE := 1
+const BURST_GAME := 2
+
+@export_group("Sign-up crowd (UI GDD 19)")
+@export_range(0.0, 1.0) var crowd_count := 1.0
+@export_range(0.0, 1.0) var crowd_dim := 0.25
 
 var board_row: Callable = Callable()
 
@@ -173,8 +183,17 @@ func role_bold(_l0: int, _l1: bool) -> bool:
 func role_font(_l0: int, _l1: Font) -> Font:
 	if _l0 == TypeRole.HEADING and heading_font != null:
 		return heading_font
-	if _l0 == TypeRole.BUTTON and button_font != null:
-		return button_font
+	if _l0 == TypeRole.BUTTON:
+		if button_font != null:
+			return button_font
+		if display != null:
+			return display
+		var _l2 := default_button_font()
+		return _l2 if _l2 != null else _l1
+	if _l0 == TypeRole.TITLE and display == null:
+		var _l3 := default_title_font()
+		if _l3 != null:
+			return _l3
 	return _l1
 
 func shadow(_l0: Color, _l1: Vector2) -> Array:
@@ -195,6 +214,29 @@ static func default_face(_l0 := false) -> Font:
 		var _l2: Font = load(_l1) as Font if ResourceLoader.exists(_l1) else null
 		_default_faces[_l0] = _l2 if _l2 != null else ThemeDB.fallback_font
 	return _default_faces[_l0]
+
+const DEFAULT_BUTTON_FACE_PATH := "res://addons/tygazen/fonts/ChakraPetch-SemiBold.ttf"
+const DEFAULT_TITLE_FACE_PATH := "res://addons/tygazen/fonts/LuckiestGuy-Regular.ttf"
+const DEFAULT_CALLOUT_FACE_PATH := "res://addons/tygazen/fonts/Bangers-Regular.ttf"
+static var _bundled_faces := {}
+
+static func _bundled(_l0: String) -> Font:
+	if not _bundled_faces.has(_l0):
+		var _l1: Font = null
+		if ResourceLoader.exists(_l0):
+			_l1 = load(_l0) as Font
+		if _l1 == null and FileAccess.file_exists(_l0):
+			var _l2 := FontFile.new()
+			if _l2.load_dynamic_font(_l0) == OK:
+				_l1 = _l2
+		_bundled_faces[_l0] = _l1
+	return _bundled_faces[_l0]
+
+static func default_button_font() -> Font:
+	return _bundled(DEFAULT_BUTTON_FACE_PATH)
+
+static func default_title_font() -> Font:
+	return _bundled(DEFAULT_TITLE_FACE_PATH)
 
 const DEFAULT_LINE_EM := 2478.0 / 2048.0
 
@@ -289,6 +331,8 @@ static func hold_reference(_l0: Label, _l1: String, _l2: int, _l3: int, _l4: boo
 		var _l8 := _l0.autowrap_mode == TextServer.AUTOWRAP_OFF
 		if _l8 and (_l0.clip_text or _l0.get_parent() is BaseButton):
 			return
+		if _l0.has_meta(&"tz_title_look"):
+			return
 		var _l9 := float(_l0.get_meta(&"tz_ref_y", 0.0))
 		if absf(_l0.custom_minimum_size.y - _l9) > 0.5:
 			_l0.set_meta(&"tz_ref_base", _l0.custom_minimum_size.y)
@@ -339,6 +383,13 @@ static func _worst(_l0: Color, _l1: Array) -> float:
 	for _l3 in _l1:
 		_l2 = minf(_l2, contrast(_l0, _l3))
 	return _l2
+
+func opaque_card() -> TygaZenTheme:
+	if panel.a >= 0.95:
+		return self
+	var _l0 := clone()
+	_l0.panel = Color(panel, 1.0)
+	return _l0
 
 func legible() -> TygaZenTheme:
 	var _l0 := clone()

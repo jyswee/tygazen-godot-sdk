@@ -30,6 +30,7 @@ var _min_font := 14
 var _off := 4.0
 var _lay_extra := 0.0
 var _tween: Tween
+var candy: TygaZenCandyPill
 
 static func make(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5: int = 1,
 		reduced_motion: bool = false) -> TygaZenCandyButton:
@@ -41,10 +42,10 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	primary = _l2
 	gloss = _l1.gloss
 	fill = _l1.accent if primary else _l1.secondary
-	var _l7 := _l1.pill_label(primary)
+	var _l7: Array = _l1.pill_label(primary)
 	var _l8: Color = _l7[0]
-	_off = maxf(1.0, _l1.shadow_offset)
-	_lay_extra = maxf(0.0, maxf(1.0, _l1.layout_shadow()) - _off)
+	_off = 0.0 if gloss else maxf(1.0, _l1.shadow_offset)
+	_lay_extra = 0.0 if gloss else maxf(0.0, maxf(1.0, _l1.layout_shadow()) - _off)
 	_font_size = _l3
 	_min_font = _l5
 	press_ms = 0.0 if _l6 else PRESS_MS
@@ -73,22 +74,22 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	face.offset_bottom = -_off - _lay_extra
 	add_child(face)
 	if gloss:
-		face.add_theme_stylebox_override("panel", _flat(TygaZenTheme.darken(fill, 0.46), _l9))
-		body = Panel.new()
-		body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		body.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		body.offset_left = RING
-		body.offset_top = RING
-		body.offset_right = -RING
-		body.offset_bottom = -RING
-		body.clip_children = CanvasItem.CLIP_CHILDREN_AND_DRAW
-		body.add_theme_stylebox_override("panel", _flat(fill, maxf(0.0, _l9 - RING)))
-		face.add_child(body)
+		shadow.visible = false
+		face.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+		body = face
+		candy = TygaZenCandyPill.new()
+		candy.fill = fill
+		candy.reduced = _l6
+		add_child(candy)
+		move_child(candy, 0)
+		var _l12 := TygaZenCandyPill.label_inks(fill, _l8, _l7[1])
+		_l8 = _l12[0]
+		_l7 = [_l12[0], _l12[1]]
 	else:
-		var _l12 := _flat(fill, _l9)
-		_l12.set_border_width_all(2)
-		_l12.border_color = _l1.ink
-		face.add_theme_stylebox_override("panel", _l12)
+		var _l13 := _flat(fill, _l9)
+		_l13.set_border_width_all(2)
+		_l13.border_color = _l1.ink
+		face.add_theme_stylebox_override("panel", _l13)
 		body = face
 	_label = Label.new()
 	_label.name = PILL_LABEL_NAME
@@ -101,18 +102,26 @@ func _build(_l0: String, _l1: TygaZenTheme, _l2: bool, _l3: int, _l4: float, _l5
 	_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_label.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_label.set_meta("tz_role", TygaZenTheme.TypeRole.BUTTON)
-	var _l13 := LabelSettings.new()
-	_l13.font_size = _l3
-	_l13.font_color = _l8
-	_l13.font = _font(_l1.role_font(TygaZenTheme.TypeRole.BUTTON, _l1.display), PILL_LETTER_SPACING,
+	var _l14 := LabelSettings.new()
+	_l14.font_size = _l3
+	_l14.font_color = _l8
+	_l14.font = _font(_l1.role_font(TygaZenTheme.TypeRole.BUTTON, _l1.display), PILL_LETTER_SPACING,
 		_l1.role_bold(TygaZenTheme.TypeRole.BUTTON, true))
 	if gloss:
-		_l13.shadow_size = 2
-		_l13.shadow_color = TygaZenTheme.darken(fill, 0.55)
-		_l13.shadow_offset = Vector2(0, 1.5)
-	ink_outline(_l13, _l7[1])
-	_label.label_settings = _l13
-	body.add_child(_label)
+		_l14.shadow_size = 2
+		_l14.shadow_color = TygaZenTheme.darken(fill, 0.55)
+		_l14.shadow_offset = Vector2(0, 1.5)
+	ink_outline(_l14, _l7[1])
+	_label.label_settings = _l14
+	if candy != null:
+		add_child(_label)
+		candy.carry(_label)
+		mouse_entered.connect(func() -> void:
+			if not disabled and not disabled_look:
+				candy.set_hover(true))
+		mouse_exited.connect(func() -> void: candy.set_hover(false))
+	else:
+		body.add_child(_label)
 	button_down.connect(press.bind(true))
 	button_up.connect(press.bind(false))
 	mouse_exited.connect(press.bind(false))
@@ -139,6 +148,9 @@ func press(_l0: bool) -> void:
 	if down == _l0:
 		return
 	down = _l0
+	if candy != null:
+		candy.press(_l0)
+		return
 	var _l1 := _off - 1.0 if down else 0.0
 	var _l2 := TygaZenTheme.darken(fill, PRESS_DARKEN) if down else fill
 	var _l3 := body.get_theme_stylebox("panel") as StyleBoxFlat
@@ -153,6 +165,8 @@ func press(_l0: bool) -> void:
 	_tween.tween_property(_l3, "bg_color", _l2, press_ms / 1000.0)
 
 func body_color() -> Color:
+	if candy != null:
+		return fill
 	return (body.get_theme_stylebox("panel") as StyleBoxFlat).bg_color
 
 func disable() -> void:
@@ -162,6 +176,9 @@ func disable() -> void:
 func set_disabled_look(_l0: bool) -> void:
 	disabled_look = _l0
 	modulate.a = DISABLED_OPACITY if _l0 else 1.0
+	if candy != null:
+		candy.set_disabled(_l0)
+		return
 	shadow.visible = not _l0
 	if body != face:
 		body.clip_children = CanvasItem.CLIP_CHILDREN_DISABLED if _l0 else CanvasItem.CLIP_CHILDREN_AND_DRAW
@@ -181,17 +198,17 @@ func label_width() -> float:
 	return _l0.font.get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l0.font_size).x
 
 func measured_need() -> float:
-	return ceilf(label_width()) + 2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off
+	return ceilf(label_width()) + 2.0 * PILL_PAD_X + 4.0 + _off
 
 func floor_need() -> float:
 	var _l0 := _label.label_settings
 	var _l1 := _l0.font.get_string_size(_label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, mini(_min_font, _l0.font_size)).x
-	return ceilf(_l1) + 2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off
+	return ceilf(_l1) + 2.0 * PILL_PAD_X + 4.0 + _off
 
 func _fit_label() -> void:
 	var _l0 := _label.size.x
 	if size.x > 0.0:
-		_l0 = size.x - (2.0 * PILL_PAD_X + (8.0 if gloss else 4.0) + _off)
+		_l0 = size.x - (2.0 * PILL_PAD_X + 4.0 + _off)
 	if _l0 <= 0.0 or _label.text.is_empty():
 		return
 	var _l1 := _label.label_settings

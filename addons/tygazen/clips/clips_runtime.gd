@@ -29,6 +29,8 @@ var _said_not_authorised := false
 var _said_busy := false
 var member: Callable = Callable()
 var _reporting := false
+var _said_guest_set := false
+var _said_meta_key := false
 var _said_rejected := {}
 var waiting_footage: Array[Dictionary] = []
 var _footage_timer: Timer
@@ -70,7 +72,10 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 	_said_not_forwarded = false
 	_said_not_authorised = false
 	_said_busy = false
+	_said_guest_set = false
+	_said_meta_key = false
 	_said_rejected = {}
+	TygaZenClipsConsent.migrate_legacy()
 	queue = TygaZenClipEventQueue.new(config.clips_verbose_logging, _l2)
 	_timer = Timer.new()
 	_timer.wait_time = maxf(1.0, float(config.clips_flush_interval_seconds))
@@ -94,17 +99,31 @@ func start(_l0: TygaZenGameCenterConfig, _l1: Callable = Callable(), _l2: String
 func recording_block() -> String:
 	if config == null or not config.clips_record:
 		return TygaZenReplayBuffer.OFF
-	match TygaZenClipsConsent.answer():
+	var _l0 := _member_key()
+	if _l0.is_empty():
+		return "a guest is never recorded: the player is not signed in to TygaZen"
+	match TygaZenClipsConsent.answer(_l0):
 		TygaZenClipsConsent.UNKNOWN:
 			return "the player has not been asked yet (TygaZen.Clips.AskConsent): nothing is recorded until they say yes"
 		TygaZenClipsConsent.NO:
 			return "the player turned clip recording off"
-	if _member_key().is_empty():
-		return "a guest is never recorded: the player is not signed in to TygaZen"
 	return ""
 
 func _member_key() -> String:
 	return str(member.call()) if member.is_valid() else ""
+
+func stamp_member(_l0: Dictionary) -> Dictionary:
+	var _l1 := _member_key()
+	if _l1.is_empty():
+		return _l0
+	if _l0.has("personaKey") and _l0["personaKey"] != null and str(_l0["personaKey"]) != _l1 and not _said_meta_key:
+		_said_meta_key = true
+		push_warning(("[Tygazen] clip meta.personaKey '%s' is not the signed-in Tygazen's; the SDK sends the signed-in " +
+			"member's personaKey instead (it is set automatically: you do not need to pass it). Said once per run.") %
+			str(_l0["personaKey"]))
+	var _l2 := _l0.duplicate()
+	_l2["personaKey"] = _l1
+	return _l2
 
 func apply_recording() -> void:
 	if replay == null or config == null:
@@ -120,31 +139,40 @@ func apply_recording() -> void:
 		_said_no_footage = false
 
 func set_recording(_l0: bool) -> void:
-	TygaZenClipsConsent.set_answer(_l0)
+	if not TygaZenClipsConsent.set_answer(_member_key(), _l0):
+		warn_guest_set()
+		return
 	apply_recording()
 	report_consent()
+
+func warn_guest_set() -> void:
+	if _said_guest_set:
+		return
+	_said_guest_set = true
+	push_warning("[Tygazen] Clips.SetRecording: no Tygazen is signed in, so there is nobody to keep the answer for. " +
+		"Guests are never recorded; ask again once a member signs in. Said once per run.")
 
 func on_session_changed() -> void:
 	apply_recording()
 	report_consent()
 
 func report_consent() -> bool:
-	var _l0 := TygaZenClipsConsent.answer()
-	var _l1 := _member_key()
-	if transport != Transport.PROXY or _l0 == TygaZenClipsConsent.UNKNOWN or _l1.is_empty() or _reporting:
+	var _l0 := _member_key()
+	var _l1 := TygaZenClipsConsent.answer(_l0)
+	if transport != Transport.PROXY or _l1 == TygaZenClipsConsent.UNKNOWN or _l0.is_empty() or _reporting:
 		return false
-	var _l2 := "%s:%d" % [_l1, _l0]
-	if TygaZenClipsConsent.reported() == _l2:
+	if TygaZenClipsConsent.reported(_l0) == _l1:
 		return true
 	_reporting = true
-	var _l3 := await _request(config.clips_proxy_url.strip_edges().trim_suffix("/") + "/api/gc/clips/consent", _headers(),
-		HTTPClient.METHOD_POST, JSON.stringify({"granted": _l0 == TygaZenClipsConsent.YES, "personaKey": _l1}))
+	var _l2 := await _request(config.clips_proxy_url.strip_edges().trim_suffix("/") + "/api/gc/clips/consent", _headers(),
+		HTTPClient.METHOD_POST, JSON.stringify({"granted": _l1 == TygaZenClipsConsent.YES, "personaKey": _l0}))
 	_reporting = false
-	if _l3["code"] >= 200 and _l3["code"] < 300:
-		TygaZenClipsConsent.set_reported(_l2)
+	if _l2["code"] >= 200 and _l2["code"] < 300:
+		if TygaZenClipsConsent.answer(_l0) == _l1:
+			TygaZenClipsConsent.set_reported(_l0, _l1)
 		return true
 	if config.clips_verbose_logging:
-		push_warning("[Tygazen] the clip consent was not confirmed by your backend (%d): sent again on the next flush" % _l3["code"])
+		push_warning("[Tygazen] the clip consent was not confirmed by your backend (%d): sent again on the next flush" % _l2["code"])
 	return false
 
 func _begin_replay() -> void:
@@ -194,7 +222,7 @@ func _enqueue(_l0: String, start, _l1, _l2: Dictionary, _l3: float = 0.0) -> Str
 		return ""
 	var _l5 := Crypto.new().generate_random_bytes(16).hex_encode()
 	queue.enqueue(TygaZenClipEventQueue.wire(_l4, _l5, Time.get_datetime_string_from_system(true, false) + "Z",
-		session, start, _l1, _l2), _l3)
+		session, start, _l1, stamp_member(_l2)), _l3)
 	return _l5
 
 func _events_url() -> String:
@@ -231,8 +259,9 @@ func _post(_l0: String) -> int:
 	if _l2 != OK:
 		_l1.queue_free()
 		return Outcome.RETRY_LATER
-	var _l3: Array = await _l1.request_completed
-	_l1.queue_free()
+	var _l3: Array = await TygaZenExit.request(_l1)
+	if is_instance_valid(_l1):
+		_l1.queue_free()
 	var _l4: int = _l3[0]
 	var _l5: int = _l3[1]
 	last_response_body = (_l3[3] as PackedByteArray).get_string_from_utf8()
@@ -414,8 +443,9 @@ func _request(_l0: String, _l1: PackedStringArray, _l2: int, _l3, _l4: float = 2
 	if _l6 != OK:
 		_l5.queue_free()
 		return {"code": 0, "json": null}
-	var _l7: Array = await _l5.request_completed
-	_l5.queue_free()
+	var _l7: Array = await TygaZenExit.request(_l5)
+	if is_instance_valid(_l5):
+		_l5.queue_free()
 	var _l8: int = _l7[1] if _l7[0] == HTTPRequest.RESULT_SUCCESS else 0
 	return {"code": _l8, "json": JSON.parse_string((_l7[3] as PackedByteArray).get_string_from_utf8())}
 
@@ -458,8 +488,9 @@ func rates() -> Dictionary:
 	if _l1 != OK:
 		_l0.queue_free()
 		return TygaZenGameCenterClient.fail(TygaZenGameCenterClient.TRANSPORT, error_string(_l1))
-	var _l2: Array = await _l0.request_completed
-	_l0.queue_free()
+	var _l2: Array = await TygaZenExit.request(_l0)
+	if is_instance_valid(_l0):
+		_l0.queue_free()
 	var _l3 := (_l2[3] as PackedByteArray).get_string_from_utf8()
 	var _l4: Variant = JSON.parse_string(_l3)
 	var _l5: bool = _l2[0] == HTTPRequest.RESULT_SUCCESS and _l2[1] >= 200 and _l2[1] < 300 and _l4 != null

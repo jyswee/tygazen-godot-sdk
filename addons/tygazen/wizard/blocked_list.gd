@@ -6,6 +6,7 @@ const LIST_NAME := "tz-blocked-rows"
 const COUNT_NAME := "tz-blocked-count"
 const ROW_CLASS := "tz-blocked-row"
 const CLOSE_NAME := "tz-blocked-close"
+const SHEET_NAME := "tz-blocked-sheet"
 const UNBLOCK_NAME := "tz-blocked-unblock"
 const RESOLVE_WAIT_S := 10.0
 const LAYOUT := {"box_top": 26, "box_bottom": 20, "heading_next": 18, "count_rows": 18, "row_gap": 12, "row_top": 9,
@@ -38,7 +39,7 @@ static func build(_l0: Control, _l1: Dictionary = {}, _l2: Node = null) -> TygaZ
 func _enter_tree() -> void:
 	super._enter_tree()
 	var _l0: Variant = opts.get("theme")
-	style = (_l0 if _l0 is TygaZenTheme else style).legible()
+	style = (_l0 if _l0 is TygaZenTheme else style).opaque_card().legible()
 
 func _ready() -> void:
 	name = ROOT_NAME
@@ -56,22 +57,29 @@ func _ready() -> void:
 	_l1.add_theme_constant_override("separation", 12)
 	_l1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_l1)
+	var _l2 := PanelContainer.new()
+	_l2.name = SHEET_NAME
+	var _l3 := box(style.panel, style.panel_stroke, style.panel_stroke_width, style.panel_radius)
+	_l3.content_margin_left = style.panel_stroke_width + 16
+	_l3.content_margin_right = style.panel_stroke_width + 16
+	_l3.content_margin_top = style.panel_stroke_width + _gap("box_top")
+	_l3.content_margin_bottom = style.panel_stroke_width + _gap("box_bottom")
+	_l2.add_theme_stylebox_override("panel", _l3)
+	_l1.add_child(_l2)
+	var _l4 := VBoxContainer.new()
+	_l4.add_theme_constant_override("separation", 16)
+	_l2.add_child(_l4)
 	_box = PanelContainer.new()
 	_box.name = LIST_NAME
-	var _l2 := box(style.panel, style.panel_stroke, style.panel_stroke_width, style.panel_radius)
-	_l2.content_margin_left = style.panel_stroke_width + 16
-	_l2.content_margin_right = style.panel_stroke_width + 16
-	_l2.content_margin_top = style.panel_stroke_width + _gap("box_top")
-	_l2.content_margin_bottom = style.panel_stroke_width + _gap("box_bottom")
-	_box.add_theme_stylebox_override("panel", _l2)
-	_l1.add_child(_box)
+	_box.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_l4.add_child(_box)
 	_col = VBoxContainer.new()
 	_col.add_theme_constant_override("separation", 0)
 	_box.add_child(_col)
 	if full_screen:
 		_close_pill = _pill(TygaZenSafetyCopy.CLOSE, false, close)
 		_close_pill.name = CLOSE_NAME
-		_l1.add_child(_close_pill)
+		_l4.add_child(_close_pill)
 	_place()
 	resized.connect(_place)
 	redraw()
@@ -162,67 +170,69 @@ func redraw() -> void:
 	for _l0 in _col.get_children():
 		_col.remove_child(_l0)
 		_l0.queue_free()
-	_col.add_child(_t(TygaZenSafetyCopy.LIST_TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true))
-	var _l1: bool = TygaZenSafetySheet.offline()
+	var _l1 := _t(TygaZenSafetyCopy.LIST_TITLE, TygaZenTheme.TypeRole.HEADING, style.heading, true)
+	TygaZenTitleGlyphs.treat(_l1, style, style.role_size(TygaZenTheme.TypeRole.HEADING, tier))
+	_col.add_child(_l1)
+	var _l2: bool = TygaZenSafetySheet.offline()
 	if loading:
-		for _l2 in 3:
-			var _l3 := Panel.new()
-			_l3.custom_minimum_size.y = 56
-			_l3.add_theme_stylebox_override("panel", box(style.field, Color(0, 0, 0, 0), 0, 8))
-			_put(_l3, "gap")
+		for _l3 in 3:
+			var _l4 := Panel.new()
+			_l4.custom_minimum_size.y = 56
+			_l4.add_theme_stylebox_override("panel", box(style.field, Color(0, 0, 0, 0), 0, 8))
+			_put(_l4, "gap")
 		return
 	if failed and rows.is_empty():
 		_put(_t(TygaZenSafetyCopy.no_widow(error), TygaZenTheme.TypeRole.CAPTION, style.field_error), "heading_next")
-		var _l4 := _pill(TygaZenSafetyCopy.RETRY, false, reload, true)
-		_l4.name = "tz-blocked-retry"
-		_l4.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		_put(_l4, "gap")
+		var _l5 := _pill(TygaZenSafetyCopy.RETRY, false, reload, true)
+		_l5.name = "tz-blocked-retry"
+		_l5.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		_put(_l5, "gap")
 		return
-	if _l1:
+	if _l2:
 		_put(offline_chip_node(TygaZenSafetyCopy.OFFLINE, TygaZenSafetySheet.OFFLINE_NAME), "heading_next")
 	if rows.is_empty():
-		_put(_t(TygaZenSafetyCopy.LIST_EMPTY, TygaZenTheme.TypeRole.BODY, style.muted), "gap" if _l1 else "heading_next")
+		_put(_t(TygaZenSafetyCopy.LIST_EMPTY, TygaZenTheme.TypeRole.BODY, style.muted), "gap" if _l2 else "heading_next")
 		_col.add_child(gap(_gap("text_bottom")))
 		return
-	var _l5 := _t(TygaZenSafetyCopy.count_line(rows.size()), TygaZenTheme.TypeRole.CAPTION, style.muted)
-	_l5.name = COUNT_NAME
-	_put(_l5, "gap" if _l1 else "heading_next")
+	var _l6 := _t(TygaZenSafetyCopy.count_line(rows.size()), TygaZenTheme.TypeRole.CAPTION, style.muted)
+	_l6.name = COUNT_NAME
+	_put(_l6, "gap" if _l2 else "heading_next")
 	if not error.is_empty():
 		_put(_t(error, TygaZenTheme.TypeRole.CAPTION, style.field_error), "gap")
-	var _l6 := 40.0 if tier == TygaZenTheme.TextTier.PHONE else (48.0 if tier == TygaZenTheme.TextTier.TABLET else 56.0)
-	var _l7 := true
+	var _l7 := 40.0 if tier == TygaZenTheme.TextTier.PHONE else (48.0 if tier == TygaZenTheme.TextTier.TABLET else 56.0)
+	var _l8 := true
 	for p in rows:
-		var _l8 := PanelContainer.new()
-		_l8.add_to_group(ROW_CLASS)
-		var _l9 := StyleBoxFlat.new()
-		_l9.bg_color = Color(0, 0, 0, 0)
-		_l9.border_width_top = 1
-		_l9.border_color = style.field_stroke
-		_l9.content_margin_top = _gap("row_top")
-		_l9.content_margin_bottom = _gap("row_bottom")
-		_l8.add_theme_stylebox_override("panel", _l9)
-		_l8.custom_minimum_size.y = 56
-		var _l10 := HBoxContainer.new()
-		_l10.add_theme_constant_override("separation", 12)
-		_l8.add_child(_l10)
-		_l10.add_child(face_well(_l6, p.avatar_url))
-		var _l11 := _t(TygaZenSafetyCopy.SOMEONE if p.handle.is_empty() else p.handle, TygaZenTheme.TypeRole.BODY, style.ink, true)
-		wrap_when_cut(_l11)
-		_l11.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		_l11.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_l10.add_child(_l11)
-		var _l12: String = p.persona_key
-		var _l13 := _pill(TygaZenSafetyCopy.UNBLOCK_SHORT, _l1 or not busy_key.is_empty(), func() -> void: press_unblock(_l12), true)
-		_l13.name = UNBLOCK_NAME
-		_l13.custom_minimum_size.x = maxf(128.0, _l13.custom_minimum_size.x)
-		var _l14 := MarginContainer.new()
-		_l14.add_theme_constant_override("margin_top", int(_gap("unblock_margin")))
-		_l14.add_theme_constant_override("margin_bottom", int(_gap("unblock_margin")))
-		_l14.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		_l14.add_child(_l13)
-		_l10.add_child(_l14)
-		_put(_l8, "count_rows" if _l7 and error.is_empty() else "row_gap")
-		_l7 = false
+		var _l9 := PanelContainer.new()
+		_l9.add_to_group(ROW_CLASS)
+		var _l10 := StyleBoxFlat.new()
+		_l10.bg_color = Color(0, 0, 0, 0)
+		_l10.border_width_top = 1
+		_l10.border_color = style.field_stroke
+		_l10.content_margin_top = _gap("row_top")
+		_l10.content_margin_bottom = _gap("row_bottom")
+		_l9.add_theme_stylebox_override("panel", _l10)
+		_l9.custom_minimum_size.y = 56
+		var _l11 := HBoxContainer.new()
+		_l11.add_theme_constant_override("separation", 12)
+		_l9.add_child(_l11)
+		_l11.add_child(face_well(_l7, p.avatar_url))
+		var _l12 := _t(TygaZenSafetyCopy.SOMEONE if p.handle.is_empty() else p.handle, TygaZenTheme.TypeRole.BODY, style.ink, true)
+		wrap_when_cut(_l12)
+		_l12.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		_l12.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_l11.add_child(_l12)
+		var _l13: String = p.persona_key
+		var _l14 := _pill(TygaZenSafetyCopy.UNBLOCK_SHORT, _l2 or not busy_key.is_empty(), func() -> void: press_unblock(_l13), true)
+		_l14.name = UNBLOCK_NAME
+		_l14.custom_minimum_size.x = maxf(128.0, _l14.custom_minimum_size.x)
+		var _l15 := MarginContainer.new()
+		_l15.add_theme_constant_override("margin_top", int(_gap("unblock_margin")))
+		_l15.add_theme_constant_override("margin_bottom", int(_gap("unblock_margin")))
+		_l15.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		_l15.add_child(_l14)
+		_l11.add_child(_l15)
+		_put(_l9, "count_rows" if _l8 and error.is_empty() else "row_gap")
+		_l8 = false
 
 func _put(_l0: Control, _l1: String) -> void:
 	_col.add_child(gap(_gap(_l1)))
@@ -261,7 +271,13 @@ func _pill(_l0: String, _l1: bool, _l2: Callable, _l3 := false) -> Button:
 	else:
 		_l4.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l4.pressed.connect(_l2)
+	var _l12: TygaZenCandyPill = null
+	if style.gloss:
+		_l12 = TygaZenCandyPill.dress(_l4, _l5, -1.0 if style.button_radius < 0 else style.button_radius, style.secondary,
+			style.secondary_ink, style.pill_label(false)[1], style.reduced_motion)
 	if _l1:
 		_l4.disabled = true
 		_l4.modulate.a = 0.45
+		if _l12 != null:
+			_l12.set_disabled(true)
 	return _l4

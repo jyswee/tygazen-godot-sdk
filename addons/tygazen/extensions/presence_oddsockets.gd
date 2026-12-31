@@ -39,7 +39,8 @@ func connect_now() -> String:
 	var _l0: Variant = await _rt.connect_async()
 	var _l1 := Time.get_ticks_msec() + CONNECT_WAIT_MS
 	while state_name() == "connecting" and Time.get_ticks_msec() < _l1:
-		await (Engine.get_main_loop() as SceneTree).process_frame
+		if await TygaZenExit.frame():
+			return "quitting"
 	return str(_l0.get("error", "")) if _l0 is Dictionary else ""
 
 func channel(_l0: String) -> Object:

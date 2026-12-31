@@ -37,6 +37,12 @@ var text_shadow: Variant = null
 var background_kind := ""
 var background_image_url := ""
 var frames: Dictionary = {}
+var motion_scale: Variant = null
+var motion_speed: Variant = null
+var motion_burst := ""
+var motion_reduced: Variant = null
+var crowd_count: Variant = null
+var crowd_dim: Variant = null
 var raw := ""
 
 func has_chrome() -> bool:
@@ -131,12 +137,27 @@ static func parse(_l0: Variant) -> TygaZenTitleTheme:
 			if _l23 is Dictionary and not _asset(_str(_l23, "url")).is_empty():
 				_l1.frames[_l11] = _l23
 
-	var _l24 := _l1.has_chrome() or not _l1.display_family.is_empty() or not _l1.body_family.is_empty() \
+	var _l24: Variant = _l0.get("motion")
+	if _l24 is String and _l24 == "reduced":
+		_l1.motion_reduced = true
+	elif _l24 is Dictionary:
+		_l1.motion_scale = _num(_l24, "scale", 0, 1)
+		_l1.motion_speed = _num(_l24, "speed", 0.5, 2)
+		var _l25 := _str(_l24, "burst")
+		if _l25 in ["default", "none", "game"]:
+			_l1.motion_burst = _l25
+		_l1.motion_reduced = _bool(_l24, "reduced")
+	var _l26: Variant = _l0.get("crowd")
+	_l1.crowd_count = _num(_l26, "count", 0, 1)
+	_l1.crowd_dim = _num(_l26, "dim", 0, 1)
+
+	var _l27 := _l1.motion_scale != null or _l1.motion_speed != null or not _l1.motion_burst.is_empty() \
+		or _l1.motion_reduced != null or _l1.crowd_count != null or _l1.crowd_dim != null or _l1.has_chrome() or not _l1.display_family.is_empty() or not _l1.body_family.is_empty() \
 		or not _l1.heading_family.is_empty() or not _l1.button_family.is_empty() or not _l1.bold.is_empty() \
 		or not _l1.pixel_family.is_empty() or _l1.floor_phone != null or _l1.floor_tablet != null or _l1.floor_desktop != null \
 		or _l1.upper_headings != null or _l1.text_shadow != null or not _l1.background_kind.is_empty() or not _l1.palette.is_empty() \
 		or not _l1.saucer.is_empty() or not _l1.badge.is_empty() or not _l1.frames.is_empty()
-	return _l1 if _l24 else null
+	return _l1 if _l27 else null
 
 static func parse_color(_l0: Variant) -> Variant:
 	if not (_l0 is String):

@@ -158,5 +158,45 @@ func all(_l0: Dictionary = {}, _l1: int = 1000) -> Dictionary:
 	_l4["personas"] = _l5
 	return _l4
 
+const FACE_RE := "^https://prodmedia\\.tyga\\.host/public/[A-Za-z0-9._~/-]+\\.png$"
+
+func pick(_l0: int, _l1 := "", _l2: Array = [], _l3: Dictionary = {}) -> Dictionary:
+	var _l4 := _l3 if not _l3.is_empty() else {"limit": 200}
+	var _l5 := await list(_l4)
+	if not _l5["ok"]:
+		_l5["faces"] = []
+		return _l5
+	_l5["faces"] = daily_pick(_l5["personas"], maxi(1, _l0), config.title_slug, Time.get_datetime_string_from_system(true).substr(0, 10),
+		_l1, _l2)
+	return _l5
+
+static func daily_pick(_l0: Array, _l1: int, _l2: String, _l3: String, _l4 := "", _l5: Array = []) -> Array:
+	var _l6 := RegEx.create_from_string(FACE_RE)
+	var _l7 := _l2 + "|" + _l3 + "|"
+	var _l8 := []
+	var _l9 := {}
+	for _l10 in _l0:
+		if not _l10 is Dictionary:
+			continue
+		var _l11 := str(_l10.get("personaKey", ""))
+		var _l12 := str(_l10.get("avatar", ""))
+		if _l11.is_empty() or _l12.is_empty() or _l6.search(_l12) == null:
+			continue
+		if _l11 == _l4 or _l5.has(_l11) or _l9.has(_l11):
+			continue
+		_l9[_l11] = true
+		_l8.append([_fnv(_l7 + _l11), _l11, str(_l10.get("handle", "")), _l12])
+	_l8.sort_custom(func(a, _l13) -> bool: return a[0] < _l13[0] if a[0] != _l13[0] else a[1] < _l13[1])
+	var _l14 := []
+	for _l15 in mini(_l1, _l8.size()):
+		_l14.append({"personaKey": _l8[_l15][1], "handle": _l8[_l15][2], "face": _l8[_l15][3]})
+	return _l14
+
+static func _fnv(_l0: String) -> int:
+	var _l1 := 2166136261
+	for _l2 in _l0.to_utf8_buffer():
+		_l1 = ((_l1 ^ _l2) * 16777619) & 0xFFFFFFFF
+	return _l1
+
 static func scaffolding(_l0: String) -> bool:
 	return TygaZenRules.scaffolding(_l0)

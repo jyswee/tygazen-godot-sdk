@@ -1143,8 +1143,9 @@ func open_pad_keyboard(_l0: Control, _l1 := "") -> Control:
 	_l29.name = "tz-nav-pad-echo"
 	_l29.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l29.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l29.clip_text = true
-	_l29.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_l29.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_l29.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	_l29.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_l29.add_theme_font_size_override("font_size", _l26)
 	_l29.add_theme_font_override("font", _l2.body if _l2.body != null else TygaZenTheme.default_face())
 	_l29.add_theme_color_override("font_color", _l2.ink)

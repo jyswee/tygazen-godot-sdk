@@ -21,10 +21,12 @@ static func present() -> bool:
 	return not TygaZenClipEncoders.name().is_empty()
 
 func available() -> bool:
-	return present()
+	return present() and TygaZenClipFrames.async_readback()
 
 func unavailable_reason() -> String:
-	return "" if present() else TygaZenClipEncoder.new().error()
+	if not present():
+		return TygaZenClipEncoder.new().error()
+	return "" if TygaZenClipFrames.async_readback() else TygaZenClipFrames.NO_ASYNC
 
 func last_error() -> String:
 	return _error
@@ -42,6 +44,9 @@ func begin(_l0: String, _l1: Dictionary) -> int:
 		_enc = _l2.encoder
 		_shared = true
 	else:
+		if not TygaZenClipFrames.async_readback():
+			_error = TygaZenClipFrames.NO_ASYNC
+			return ERR_UNAVAILABLE
 		_enc = TygaZenClipEncoders.create()
 		if _enc == null:
 			return ERR_UNAVAILABLE

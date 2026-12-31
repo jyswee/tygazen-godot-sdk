@@ -155,6 +155,7 @@ var _portrait_band: Control
 var _folds: Array = []
 var _settle_frames := 0
 var _chip_pad := S2
+var _chip_fs := 0
 var _back_frame := -1
 var _down: Dictionary = {}
 var _down_at := 0
@@ -202,20 +203,21 @@ var _nav_country := false
 
 static func open(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable, edit: TygaZenPixelConfig = null) -> TygaZenWizardScreen:
-	var _l4 := TygaZenWizardScreen.new()
-	_l4.name = "TygaZenSignup"
-	_l4.layer = TygaZenSdkView.OVER_GAME_LAYER
-	_l4.theme = (_l1 if _l1 != null else TygaZenTheme.default_theme()).legible()
-	_l4.reduced_motion = _l4.theme.reduced_motion
-	_l4.client = _l2
-	_l4.config = _l3
-	_l4.session = p_session
-	_l4.on_done = p_on_done
-	_l4.ctl = TygaZenWizardController.new()
+	var s := TygaZenWizardScreen.new()
+	s.name = "TygaZenSignup"
+	s.layer = TygaZenSdkView.OVER_GAME_LAYER
+	s._src_theme = _l1 if _l1 != null else TygaZenTheme.default_theme()
+	s.theme = s._src_theme.legible()
+	s.reduced_motion = s.theme.reduced_motion
+	s.client = _l2
+	s.config = _l3
+	s.session = p_session
+	s.on_done = p_on_done
+	s.ctl = TygaZenWizardController.new()
 	if edit != null:
-		_l4.ctl.start_edit(edit)
-	_l0.add_child(_l4)
-	return _l4
+		s.ctl.start_edit(edit)
+	_l0.add_child(s)
+	return s
 
 static var _layout_theme: Theme
 
@@ -255,15 +257,15 @@ static func layout_theme() -> Theme:
 
 static func open_login(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable) -> TygaZenWizardScreen:
-	var _l4 := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
-	_l4.ctl.start_login(true)
-	return _l4
+	var s := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
+	s.ctl.start_login(true)
+	return s
 
 static func open_resume(_l0: Node, _l1: TygaZenTheme, _l2: TygaZenGameCenterClient, _l3: TygaZenGameCenterConfig,
 		p_session: TygaZenSession, p_on_done: Callable, r: Dictionary) -> TygaZenWizardScreen:
-	var _l4 := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
-	_l4.ctl.resume_inbox(bool(r["login"]), str(r["email"]), str(r["poll"]), str(r["sentTo"]))
-	return _l4
+	var s := open(_l0, _l1, _l2, _l3, p_session, p_on_done)
+	s.ctl.resume_inbox(bool(r["login"]), str(r["email"]), str(r["poll"]), str(r["sentTo"]))
+	return s
 
 func _ready() -> void:
 	ctl.changed.connect(_rebuild)
@@ -272,6 +274,7 @@ func _ready() -> void:
 	_sfx.bus = theme.sound_bus
 	add_child(_sfx)
 	get_tree().node_added.connect(_on_node_added)
+	_grab_game_frame()
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -317,6 +320,7 @@ func _on_viewport_changed() -> void:
 	_rebuild()
 
 func _process(_l0: float) -> void:
+	_apply_motion()
 	if _closed or _frame == null:
 		return
 	if not _down.is_empty() and Time.get_ticks_msec() - _down_at > 10000:
@@ -359,9 +363,9 @@ func _answer_by_number(_l0: int) -> bool:
 	if nav == null:
 		return false
 	var _l1: Array = []
-	for _l2 in nav.order():
-		if _l2 is Control and String((_l2 as Control).name).begins_with("Check_"):
-			_l1.append(_l2)
+	for c in nav.order():
+		if c is Control and String((c as Control).name).begins_with("Check_"):
+			_l1.append(c)
 	if _l0 > _l1.size():
 		return false
 	nav.activate(_l1[_l0 - 1], "key")
@@ -442,22 +446,22 @@ func _fit_scale() -> bool:
 	var w := maxf(1.0, _l0.x)
 	var _l1 := maxf(1.0, _l0.y)
 	var _l2 := w > _l1
-	var _l3 := TygaZenDevice.panel_scale(Vector2(w, _l1))
+	var s := TygaZenDevice.panel_scale(Vector2(w, _l1))
 	var tier := TygaZenDevice.device_class(Vector2(w, _l1))
-	var _l4 := _l2 != _land or absf(_l3 - _scale) > 0.0001 or tier != _tier
+	var _l3 := _l2 != _land or absf(s - _scale) > 0.0001 or tier != _tier
 	_land = _l2
 	_tier = tier
-	_scale = _l3
-	_frame.scale = Vector2(_l3, _l3)
+	_scale = s
+	_frame.scale = Vector2(s, s)
 	_frame.position = Vector2.ZERO
-	_frame.size = _l0 / _l3
-	var _l5 := safe_area()
-	_last_safe = _l5
-	_insets = Vector4(_l5.position.x / _l3, _l5.position.y / _l3, (_l0.x - _l5.end.x) / _l3, (_l0.y - _l5.end.y) / _l3)
-	if _l4 and not _logged_for == Vector3(w, _l1, _l3):
-		_logged_for = Vector3(w, _l1, _l3)
-		print(TygaZenDevice.log_line("wizard", Vector2(w, _l1), _l3, tier) + ", safe area %s" % [_insets.round()])
-	return _l4
+	_frame.size = _l0 / s
+	var _l4 := safe_area()
+	_last_safe = _l4
+	_insets = Vector4(_l4.position.x / s, _l4.position.y / s, (_l0.x - _l4.end.x) / s, (_l0.y - _l4.end.y) / s)
+	if _l3 and not _logged_for == Vector3(w, _l1, s):
+		_logged_for = Vector3(w, _l1, s)
+		print(TygaZenDevice.log_line("wizard", Vector2(w, _l1), s, tier) + ", safe area %s" % [_insets.round()])
+	return _l3
 
 func card_rect_pt() -> Rect2:
 	if _card == null or not is_instance_valid(_card) or not _card.is_inside_tree():
@@ -468,7 +472,10 @@ func card_rect_pt() -> Rect2:
 
 func card_room_pt() -> Rect2:
 	var _l0 := TygaZenDevice.pt_per_vp(get_viewport().get_visible_rect().size)
-	return Rect2(safe_area().position * _l0, safe_area().size * _l0).grow(-GUTTER * unit_points())
+	return Rect2(safe_area().position * _l0, safe_area().size * _l0).grow(-page_gutter() * unit_points())
+
+func page_gutter() -> float:
+	return _glass_gutter() if first_page() else GUTTER
 
 func _log_card(_l0: float) -> void:
 	if _settle_frames > 0 or _card_box.size.x < 1.0:
@@ -617,8 +624,8 @@ func play_sound(_l0: AudioStream) -> void:
 	_sfx.play()
 	sound_played.emit(_l0)
 
-func w(_l0: String) -> String:
-	return theme.word(_l0)
+func w(s: String) -> String:
+	return theme.word(s)
 
 func refresh() -> void:
 	_rebuild()
@@ -671,15 +678,29 @@ func _rebuild() -> void:
 	if not _shows_body() and _body_preview != null:
 		_body_preview.queue_free()
 		_body_preview = null
-	for _l1 in _frame.get_children():
-		_frame.remove_child(_l1)
-		_l1.queue_free()
+	for c in _frame.get_children():
+		_frame.remove_child(c)
+		c.queue_free()
 	_backdrop.color = Color(0, 0, 0, theme.dim_alpha) if theme.dim_over_game else theme.background
-	var _l2 := TygaZenWizardController.Step
+	var _l1 := TygaZenWizardController.Step
 	_compact = _land and _card_h() < DESK_CARD_H - 0.5
 	_single = single_column(ctl.step) and not _compact
-	var _l3 := _grid_step()
-	_tall = _land and (_l3 or _compact or hero_3d())
+	var _l2 := _grid_step()
+	_tall = _land and (_l2 or _compact or hero_3d())
+	_page_theme()
+	if first_page():
+		_card_col = null
+		_left = null
+		_right = null
+		_grid = null
+		_box_fixed = -1.0
+		var _l3 := _build_glass_page()
+		_card_min_y = _card.custom_minimum_size.y
+		TygaZenNav.mark_pad_column(_work)
+		_settle_frames = 4
+		_apply_keyboard(true)
+		_after_build(_l3)
+		return
 	var _l4 := theme.shadow_offset
 	var _l5 := theme.layout_shadow()
 
@@ -738,7 +759,7 @@ func _rebuild() -> void:
 		if _tier != TT.PHONE:
 			_l17 = minf(_l17, TABLET_CARD_W + _l4)
 		_l9.custom_minimum_size.x = _l17
-		if _l3:
+		if _l2:
 			if _tier == TT.PHONE:
 				FX.grow(_l9, 1.0)
 			else:
@@ -756,7 +777,7 @@ func _rebuild() -> void:
 	_spacing(_l18, 1.0)
 	FX.margin_bottom(_l18, S4 if _land and not _compact else (S2 if _compact else S3))
 	var _l19: Control = _l18
-	if _compact and ctl.step == _l2.CLAIM:
+	if _compact and ctl.step == _l1.CLAIM:
 		var _l20 := HFlowContainer.new()
 		_l20.name = "tz-title-line"
 		_l20.alignment = FlowContainer.ALIGNMENT_CENTER
@@ -769,13 +790,13 @@ func _rebuild() -> void:
 		_l20.add_child(_l21)
 		FX.margin_bottom(_l20, S2)
 		_l19 = _l20
-	var _l22 := not (ctl.step == _l2.REVEAL and not _compact)
+	var _l22 := not (ctl.step == _l1.REVEAL and not _compact)
 	if _l22 and not _compact:
 		_card_col.add_child(_l19)
 
 	var _l23 := FX.make(_land and not _single, "tz-cols")
 	_cols = _l23
-	if _l3 or _tall:
+	if _l2 or _tall:
 		FX.grow(_l23, 1.0)
 	_left = FX.make(false, LEFT_NAME)
 	_right = FX.make(false, RIGHT_NAME)
@@ -789,7 +810,7 @@ func _rebuild() -> void:
 		FX.margin_right(_l27, COL_GAP)
 		var _l28 := FX.make(false, RIGHT_COL_NAME)
 		FX.grow(_l28, 1.0)
-		if _l3:
+		if _l2:
 			var _l29 := _fold(true)
 			FX.grow(_l29.wrap, 1.0)
 			_l27.add_child(_l29.wrap)
@@ -799,7 +820,7 @@ func _rebuild() -> void:
 			FX.grow(_left, 1.0)
 			_left.justify = FX.Justify.CENTER
 			_l27.add_child(_left)
-		if ctl.step == _l2.REVEAL:
+		if ctl.step == _l1.REVEAL:
 			FX.grow(_right, 1.0)
 			_right.justify = FX.Justify.CENTER
 			_right.add_child(_l19)
@@ -807,7 +828,7 @@ func _rebuild() -> void:
 		else:
 			if _l22:
 				_l28.add_child(_l19)
-			if _l3:
+			if _l2:
 				FX.grow(_right, 1.0)
 				_l28.add_child(_right)
 				TygaZenNav.mark_pad_column(_right)
@@ -856,7 +877,7 @@ func _rebuild() -> void:
 		_l23.add_child(_l27)
 		_l23.add_child(_right)
 		_card_col.add_child(_kb_wrap(_l23))
-	elif _l3 and not _customise_memo().get("scroll", false):
+	elif _l2 and not _customise_memo().get("scroll", false):
 		if _portrait_grow():
 			FX.grow(_left, 1.0)
 		else:
@@ -881,31 +902,31 @@ func _rebuild() -> void:
 
 	var _l36: Array = [null, null]
 	match ctl.step:
-		_l2.WELCOME, _l2.ROLL:
+		_l1.WELCOME, _l1.ROLL:
 			_build_spawn(_l36)
-		_l2.CUSTOMISE:
+		_l1.CUSTOMISE:
 			_build_customise(_l36)
-		_l2.HANDLE, _l2.BOARD:
+		_l1.HANDLE, _l1.BOARD:
 			_build_handle(_l36)
-		_l2.CLAIM:
+		_l1.CLAIM:
 			_build_claim(_l36)
-		_l2.INBOX:
+		_l1.INBOX:
 			_build_inbox(_l36)
-		_l2.DONE:
+		_l1.DONE:
 			_build_done(_l36)
-		_l2.CODE:
+		_l1.CODE:
 			_build_code(_l36)
-		_l2.BODY:
+		_l1.BODY:
 			_build_body(_l36)
-		_l2.REVEAL:
+		_l1.REVEAL:
 			_build_reveal(_l36)
-		_l2.LOGIN:
+		_l1.LOGIN:
 			_build_login(_l36)
-	var _l37 := ctl.step in [_l2.HANDLE, _l2.BOARD]
+	var _l37 := ctl.step in [_l1.HANDLE, _l1.BOARD]
 	if _l26 != null:
-		for _l1 in _left.get_children():
-			if not _l1.has_meta(PLAYER_META):
-				_l1.reparent(_l26, false)
+		for c in _left.get_children():
+			if not c.has_meta(PLAYER_META):
+				c.reparent(_l26, false)
 
 	var _l38: TygaZenCandyButton = _l36[0]
 	var _l39: TygaZenCandyButton = _l36[1]
@@ -921,10 +942,10 @@ func _rebuild() -> void:
 	else:
 		_l40 = _card_col
 		_l41 = _single_w() if _land and _single else _inner_w()
-	var _l42 := _tier == TT.PHONE and not _land
+	var _l42 := _tier == TT.PHONE and not _land and not phone_row()
 	var _l43 := _actions_lead != null or (not _l42 and (_l38 == null or _l39 == null
 		or _l38.measured_need() + _l39.measured_need() + S2 <= _l41))
-	var _l44 := _l24 and (_l3 or _tall)
+	var _l44 := _l24 and (_l2 or _tall)
 	if _l44:
 		FX.auto_before(_pills)
 		FX.margin_top(_pills, S4)
@@ -967,6 +988,10 @@ func _rebuild() -> void:
 		else:
 			nav.drop_focus()
 	_nav_country = _country_open
+	_after_build(_l39)
+
+func phone_row() -> bool:
+	return _single or ctl.step in [TygaZenWizardController.Step.ROLL, TygaZenWizardController.Step.WELCOME]
 
 func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, _l3: float) -> void:
 	_pills.row = _l2
@@ -978,13 +1003,13 @@ func _layout_pills(_l0: TygaZenCandyButton, _l1: TygaZenCandyButton, _l2: bool, 
 	if _l0 != null:
 		FX.margins(_l0, 0, 0 if _l2 else S2, 0, S2 if _l2 else 0)
 	if _l0 != null and _l1 != null:
-		var _l6 := minf(secondary_width(_l0), maxf(MIN_HIT, _l3 - S2 - _l1.floor_need()) if _l2 else _l3)
+		if not _l2:
+			_l0.custom_minimum_size.x = 0.0
+			return
+		var _l6 := minf(secondary_width(_l0), maxf(MIN_HIT, _l3 - S2 - _l1.floor_need()))
 		_l0.custom_minimum_size.x = _l6
-		if _l2:
-			FX.fixed(_l0, _l6)
-			FX.grow(_l1, 1.0)
-		else:
-			FX.align(_l0, FX.Align.CENTER)
+		FX.fixed(_l0, _l6)
+		FX.grow(_l1, 1.0)
 		return
 	for _l4 in [_l0, _l1]:
 		if _l4 != null:
@@ -1204,14 +1229,17 @@ static func _fold_box(v: Node) -> bool:
 		and not _has_ancestor_of(v, "BaseButton"))
 
 var _fade_tex: ImageTexture
+var _fade_for := Color(0, 0, 0, -1)
+
 func _fade_texture() -> ImageTexture:
-	if _fade_tex != null:
+	var c := glass_fill() if not _glass.is_empty() else theme.panel
+	if _fade_tex != null and _fade_for == c:
 		return _fade_tex
+	_fade_for = c
 	var _l0 := Image.create(1, 16, false, Image.FORMAT_RGBA8)
-	var _l1 := theme.panel
-	for _l2 in 16:
-		var _l3 := _l2 / 15.0
-		_l0.set_pixel(0, _l2, Color(_l1.r, _l1.g, _l1.b, _l3 * _l3 * (3.0 - 2.0 * _l3)))
+	for _l1 in 16:
+		var _l2 := _l1 / 15.0
+		_l0.set_pixel(0, _l1, Color(c.r, c.g, c.b, _l2 * _l2 * (3.0 - 2.0 * _l2)))
 	_fade_tex = ImageTexture.create_from_image(_l0)
 	return _fade_tex
 
@@ -1222,7 +1250,65 @@ func _scroller() -> ScrollContainer:
 	_l0.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_SHOW_NEVER
 	_l0.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_l0.follow_focus = true
+	_scroll_cue(_l0)
 	return _l0
+
+const SCROLL_CUE_NAME := "tz-scroll-cue"
+const SCROLL_THUMB_NAME := "tz-scroll-thumb"
+const THUMB_ROOM := 8.0
+
+func _scroll_cue(_l0: ScrollContainer) -> void:
+	var _l1 := TextureRect.new()
+	_l1.name = SCROLL_CUE_NAME
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l1.texture = _fade_texture()
+	_l1.stretch_mode = TextureRect.STRETCH_SCALE
+	_l1.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_l1.visible = false
+	var _l2 := Panel.new()
+	_l2.name = SCROLL_THUMB_NAME
+	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l3 := _flat(theme.muted, 1.5)
+	_l2.add_theme_stylebox_override("panel", _l3)
+	_l2.visible = false
+	_l0.add_child(_l1, false, Node.INTERNAL_MODE_BACK)
+	_l0.add_child(_l2, false, Node.INTERNAL_MODE_BACK)
+	var _l4 := func() -> void:
+		if not is_instance_valid(_l0) or _l0.get_child_count() == 0:
+			return
+		var _l5 := _l0.get_child(0) as Control
+		var _l6 := _l0.size.y
+		var _l7 := _l5.size.y if _l5 != null else 0.0
+		if _l6 < 1.0:
+			return
+		var _l8 := _l7 > _l6 + 1.0
+		_l2.visible = _l8
+		if _l5 is MarginContainer:
+			_l5.add_theme_constant_override("margin_right", roundi(THUMB_ROOM if _l8 else 0.0))
+		var _l9 := float(_l0.scroll_vertical)
+		var _l10 := maxf(1.0, _l7 - _l6)
+		_l1.visible = _l8 and _l9 < _l10 - 1.0
+		_l1.position = Vector2(0, _l6 - S6)
+		_l1.size = Vector2(_l0.size.x, S6)
+		if not _l8:
+			return
+		var _l11 := maxf(MIN_HIT * 0.5, _l6 * _l6 / _l7)
+		_l2.size = Vector2(3, _l11)
+		_l2.position = Vector2(_l0.size.x - 1.0 - 3.0, (_l6 - _l11) * clampf(_l9 / _l10, 0.0, 1.0))
+	_l0.resized.connect(_l4)
+	_l0.get_v_scroll_bar().value_changed.connect(func(_v: float) -> void: _l4.call())
+	_l0.get_v_scroll_bar().changed.connect(_l4)
+	_l0.child_entered_tree.connect(func(c: Node) -> void:
+		if c is Control and c.get_parent() == _l0 and not (c as Control).resized.is_connected(_l4):
+			(c as Control).resized.connect(_l4))
+
+static func cue_shown(_l0: ScrollContainer) -> bool:
+	if _l0 == null:
+		return false
+	for c in _l0.get_children(true):
+		if c.name == SCROLL_THUMB_NAME:
+			return (c as Control).visible
+	return false
 
 func _settle() -> void:
 	if _portrait_scroll != null and is_instance_valid(_portrait_scroll):
@@ -1543,132 +1629,132 @@ func _pad_aside(_l0: Control, _l1: String) -> Dictionary:
 		return {}
 	var _l3: Control = null
 	var _l4: Control = null
-	for _l5 in _cols.get_children():
-		if not (_l5 is Control) or not (_l5 as Control).visible:
+	for c in _cols.get_children():
+		if not (c is Control) or not (c as Control).visible:
 			continue
-		if (_l5 as Control).is_ancestor_of(_l0):
-			_l3 = _l5
+		if (c as Control).is_ancestor_of(_l0):
+			_l3 = c
 		elif _l4 == null:
-			_l4 = _l5
+			_l4 = c
 	if _l3 == null:
 		return {}
-	var _l6 := get_viewport().get_visible_rect().size
-	var _l7 := TygaZenDevice.viewport_pt(_l6).y < 480.0
-	var _l8 := TygaZenNav.MIN_HIT if TygaZenDevice.device_class(_l6) == TT.PHONE or _l7 else 52.0
-	var _l9 := _l4 != null and _cols.row
-	var _l10: float
-	var _l11 := S3 if _compact else COL_GAP
+	var _l5 := get_viewport().get_visible_rect().size
+	var _l6 := TygaZenDevice.viewport_pt(_l5).y < 480.0
+	var _l7 := TygaZenNav.MIN_HIT if TygaZenDevice.device_class(_l5) == TT.PHONE or _l6 else 52.0
+	var _l8 := _l4 != null and _cols.row
+	var _l9: float
+	var _l10 := S3 if _compact else COL_GAP
 	if _compact:
-		_l10 = ceilf(TygaZenNav.pad_need_wide()) if _l1 != "numeric" else TygaZenNav.pad_measures(_l1, _left_w(), _l8, _l7).width
-	elif _l9:
-		_l10 = _l4.size.x
+		_l9 = ceilf(TygaZenNav.pad_need_wide()) if _l1 != "numeric" else TygaZenNav.pad_measures(_l1, _left_w(), _l7, _l6).width
+	elif _l8:
+		_l9 = _l4.size.x
 	else:
-		_l10 = TygaZenNav.pad_measures(_l1, _single_w(), _l8, _l7).width
-		_l10 = minf(_l10, 440.0) if _l1 != "numeric" else _l10
-	var _l12 := S2 if _compact and _card_scroll == null else 0.0
-	var _l13 := _inner_w() - _l10 - _l11 + _l12
+		_l9 = TygaZenNav.pad_measures(_l1, _single_w(), _l7, _l6).width
+		_l9 = minf(_l9, 440.0) if _l1 != "numeric" else _l9
+	var _l11 := S2 if _compact and _card_scroll == null else 0.0
+	var _l12 := _inner_w() - _l9 - _l10 + _l11
 	if not _compact:
-		var _l14 := _card.get_theme_stylebox("panel")
-		var _l15 := _card_room().y - _box_pad().y - _l14.get_margin(SIDE_TOP) - _l14.get_margin(SIDE_BOTTOM)
-		var _l16 := (_l3 as Control).size.x
-		var _l17 := _card_col.get_combined_minimum_size().y + 8.0 \
-			+ float(TygaZenNav.pad_measures(_l1, _l16, _l8, _l7).height)
-		if _l17 <= _l15 + 0.5:
+		var _l13 := _card.get_theme_stylebox("panel")
+		var _l14 := _card_room().y - _box_pad().y - _l13.get_margin(SIDE_TOP) - _l13.get_margin(SIDE_BOTTOM)
+		var _l15 := (_l3 as Control).size.x
+		var _l16 := _card_col.get_combined_minimum_size().y + 8.0 \
+			+ float(TygaZenNav.pad_measures(_l1, _l15, _l7, _l6).height)
+		if _l16 <= _l14 + 0.5:
 			return {}
-		if not _l9 and _l13 < TygaZenNav.pad_need(_l1):
+		if not _l8 and _l12 < TygaZenNav.pad_need(_l1):
 			return {}
-	if _l13 < 120.0:
+	if _l12 < 120.0:
 		return {}
-	var _l18 := FX.make(false, PAD_ASIDE_NAME)
-	_l18.justify = FX.Justify.CENTER
-	FX.fixed(_l18, _l10)
-	TygaZenNav.mark_pad_column(_l18)
-	var _l19 := {"row": _cols.row, "justify": _cols.justify}
-	var _l20 := {"min_x": (_l3 as Control).custom_minimum_size.x}
-	var _l21 := Vector4.ZERO
-	if _l9:
-		_l21 = _l4.get_meta("fx_m", Vector4.ZERO)
+	var _l17 := FX.make(false, PAD_ASIDE_NAME)
+	_l17.justify = FX.Justify.CENTER
+	FX.fixed(_l17, _l9)
+	TygaZenNav.mark_pad_column(_l17)
+	var _l18 := {"row": _cols.row, "justify": _cols.justify}
+	var _l19 := {"min_x": (_l3 as Control).custom_minimum_size.x}
+	var _l20 := Vector4.ZERO
+	if _l8:
+		_l20 = _l4.get_meta("fx_m", Vector4.ZERO)
 		_l4.visible = false
 		if _l4.get_index() < _l3.get_index():
-			FX.margins(_l18, 0, 0, _l11, -_l12)
-			_cols.add_child(_l18)
-			_cols.move_child(_l18, _l3.get_index() + 1)
+			FX.margins(_l17, 0, 0, _l10, -_l11)
+			_cols.add_child(_l17)
+			_cols.move_child(_l17, _l3.get_index() + 1)
 		else:
-			FX.margins(_l18, _l21.x, _l21.y, _l21.z, _l21.w)
-			_cols.add_child(_l18)
-			_cols.move_child(_l18, _l4.get_index())
+			FX.margins(_l17, _l20.x, _l20.y, _l20.z, _l20.w)
+			_cols.add_child(_l17)
+			_cols.move_child(_l17, _l4.get_index())
 	else:
 		_cols.row = true
 		_cols.justify = FX.Justify.CENTER
-		(_l3 as Control).custom_minimum_size.x = _l13
-		FX.margins(_l18, 0, 0, _l11, 0)
-		_cols.add_child(_l18)
-	var _l22: TygaZenCandyButton = _pill_pair[0]
-	var _l23: TygaZenCandyButton = _pill_pair[1]
-	var _l24 := _l13 if (_compact or not _l9) else _pill_host_w
-	var _l25 := _pills != null and is_instance_valid(_pills) and _pill_row and _l22 != null and _l23 != null \
-		and _l3.is_ancestor_of(_pills) and _l22.measured_need() + _l23.measured_need() + S2 > _l24
-	if _l25:
-		_layout_pills(_l22, _l23, false, _l24)
-	elif _pills != null and is_instance_valid(_pills) and _pill_row and _l3.is_ancestor_of(_pills) and _l24 != _pill_host_w:
-		_layout_pills(_l22, _l23, true, _l24)
-	var _l26 := maxf(0.0, _ref_dx())
+		(_l3 as Control).custom_minimum_size.x = _l12
+		FX.margins(_l17, 0, 0, _l10, 0)
+		_cols.add_child(_l17)
+	var _l21: TygaZenCandyButton = _pill_pair[0]
+	var _l22: TygaZenCandyButton = _pill_pair[1]
+	var _l23 := _l12 if (_compact or not _l8) else _pill_host_w
+	var _l24 := _pills != null and is_instance_valid(_pills) and _pill_row and _l21 != null and _l22 != null \
+		and _l3.is_ancestor_of(_pills) and _l21.measured_need() + _l22.measured_need() + S2 > _l23
+	if _l24:
+		_layout_pills(_l21, _l22, false, _l23)
+	elif _pills != null and is_instance_valid(_pills) and _pill_row and _l3.is_ancestor_of(_pills) and _l23 != _pill_host_w:
+		_layout_pills(_l21, _l22, true, _l23)
+	var _l25 := maxf(0.0, _ref_dx())
 	if _compact:
-		for _l5 in _below_actions:
-			if is_instance_valid(_l5) and _l5.has_meta(KB_ASIDE_META) and (_l5 as Control).visible:
-				(_l5 as Control).visible = false
-				_made_way.append(_l5)
-		var _l27 := _l3.find_child("tz-title-line", true, false) as HFlowContainer
-		if _l27 != null and _l27.get_child_count() == 2:
-			var _l28 := _l27.get_child(0) as Control
-			var _l29 := _l27.get_child(1) as Control
-			if _l29.visible and _l28.get_combined_minimum_size().x + float(_l27.get_theme_constant("h_separation")) \
-					+ _l29.get_combined_minimum_size().x > _l13 + 0.5:
-				_l29.visible = false
-				_made_way.append(_l29)
-	var _l30: Array = []
-	for _l31 in _l3.find_children("*", "Label", true, false):
-		var _l32 := _l31 as Label
-		if _l32.is_visible_in_tree() and _l32.autowrap_mode == TextServer.AUTOWRAP_OFF and _l32.get_combined_minimum_size().x > _l13 \
-				and not _has_ancestor_of(_l32, "BaseButton"):
-			_l30.append([_l32, _l32.custom_minimum_size.x])
-			_l32.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			if _l32.get_parent() is HFlowContainer:
-				_l32.custom_minimum_size.x = _l13
-	var _l33: Array = []
-	if _compact or not _l9:
-		for _l34 in _l3.find_children("*", "TygaZenFlexBox", true, false):
-			var _l35 := _l34 as TygaZenFlexBox
-			if _l35.row and _l35.has_meta(STACK_META) and _l35.get_combined_minimum_size().x + STACK_ROOM > _l13 + _l26 + 0.5:
-				_l33.append(_stack_row(_l35, null))
+		for c in _below_actions:
+			if is_instance_valid(c) and c.has_meta(KB_ASIDE_META) and (c as Control).visible:
+				(c as Control).visible = false
+				_made_way.append(c)
+		var _l26 := _l3.find_child("tz-title-line", true, false) as HFlowContainer
+		if _l26 != null and _l26.get_child_count() == 2:
+			var _l27 := _l26.get_child(0) as Control
+			var _l28 := _l26.get_child(1) as Control
+			if _l28.visible and _l27.get_combined_minimum_size().x + float(_l26.get_theme_constant("h_separation")) \
+					+ _l28.get_combined_minimum_size().x > _l12 + 0.5:
+				_l28.visible = false
+				_made_way.append(_l28)
+	var _l29: Array = []
+	for _l30 in _l3.find_children("*", "Label", true, false):
+		var _l31 := _l30 as Label
+		if _l31.is_visible_in_tree() and _l31.autowrap_mode == TextServer.AUTOWRAP_OFF and _l31.get_combined_minimum_size().x > _l12 \
+				and not _has_ancestor_of(_l31, "BaseButton"):
+			_l29.append([_l31, _l31.custom_minimum_size.x])
+			_l31.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			if _l31.get_parent() is HFlowContainer:
+				_l31.custom_minimum_size.x = _l12
+	var _l32: Array = []
+	if _compact or not _l8:
+		for _l33 in _l3.find_children("*", "TygaZenFlexBox", true, false):
+			var _l34 := _l33 as TygaZenFlexBox
+			if _l34.row and _l34.has_meta(STACK_META) and _l34.get_combined_minimum_size().x + STACK_ROOM > _l12 + _l25 + 0.5:
+				_l32.append(_stack_row(_l34, null))
 	_relay(_cols)
 	_settle_frames = maxi(_settle_frames, 4)
-	var _l36 := func() -> void:
-		for _l37 in _l30:
+	var _l35 := func() -> void:
+		for _l36 in _l29:
+			if is_instance_valid(_l36[0]):
+				(_l36[0] as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
+				(_l36[0] as Label).custom_minimum_size.x = _l36[1]
+		for _l37 in _l32:
 			if is_instance_valid(_l37[0]):
-				(_l37[0] as Label).autowrap_mode = TextServer.AUTOWRAP_OFF
-				(_l37[0] as Label).custom_minimum_size.x = _l37[1]
-		for _l38 in _l33:
-			if is_instance_valid(_l38[0]):
-				_stack_row(_l38[0], _l38)
-		if is_instance_valid(_l18):
-			if _l18.get_parent() != null:
-				_l18.get_parent().remove_child(_l18)
-			_l18.queue_free()
+				_stack_row(_l37[0], _l37)
+		if is_instance_valid(_l17):
+			if _l17.get_parent() != null:
+				_l17.get_parent().remove_child(_l17)
+			_l17.queue_free()
 		if is_instance_valid(_l4):
 			_l4.visible = true
 		if is_instance_valid(_l3):
-			(_l3 as Control).custom_minimum_size.x = _l20.min_x
+			(_l3 as Control).custom_minimum_size.x = _l19.min_x
 		if is_instance_valid(_cols):
-			_cols.row = _l19.row
-			_cols.justify = _l19.justify
+			_cols.row = _l18.row
+			_cols.justify = _l18.justify
 			_relay(_cols)
-		if _pills != null and is_instance_valid(_pills) and is_instance_valid(_l22) and is_instance_valid(_l23) \
-				and (_l25 or _l24 != _pill_host_w):
-			_layout_pills(_l22, _l23, _pill_row, _pill_host_w)
+		if _pills != null and is_instance_valid(_pills) and is_instance_valid(_l21) and is_instance_valid(_l22) \
+				and (_l24 or _l23 != _pill_host_w):
+			_layout_pills(_l21, _l22, _pill_row, _pill_host_w)
 			_relay(_pills)
 		_settle_frames = maxi(_settle_frames, 4)
-	return {"slot": _l18, "width": _l10, "undo": _l36, "wide": _compact}
+	return {"slot": _l17, "width": _l9, "undo": _l35, "wide": _compact}
 
 func _fields_span(_l0: Node) -> float:
 	var _l1 := INF
@@ -1689,24 +1775,24 @@ func _fields_span(_l0: Node) -> float:
 		_l2 = maxf(_l2, _l5.end.y)
 	return _l2 - _l1 if _l2 > _l1 else 0.0
 
-func _gives(_l0: Control, _l1: int) -> Control:
-	_l0.set_meta(GIVE_META, _l1)
-	return _l0
+func _gives(c: Control, _l0: int) -> Control:
+	c.set_meta(GIVE_META, _l0)
+	return c
 
 func _give_way(_l0: Node, _l1 := -1.0) -> bool:
 	var _l2: Control = null
 	var _l3 := 1 << 20
 	for _l4 in _l0.find_children("*", "Control", true, false):
-		var _l5 := _l4 as Control
-		if _l5.has_meta(GIVE_META) and _l5.is_visible_in_tree() and int(_l5.get_meta(GIVE_META)) < _l3:
-			_l2 = _l5
-			_l3 = int(_l5.get_meta(GIVE_META))
+		var c := _l4 as Control
+		if c.has_meta(GIVE_META) and c.is_visible_in_tree() and int(c.get_meta(GIVE_META)) < _l3:
+			_l2 = c
+			_l3 = int(c.get_meta(GIVE_META))
 	if (_l2 == null or _l3 >= GIVE_HELPER) and _card_col != null and is_instance_valid(_card_col) \
 			and _card_col.get_child_count() > 0:
-		var _l6 := _card_col.get_child(0) as Control
-		if _l6 is Label and _l6.visible and not _l6.is_ancestor_of(_l0) and _l1 >= 0.0 \
+		var _l5 := _card_col.get_child(0) as Control
+		if _l5 is Label and _l5.visible and not _l5.is_ancestor_of(_l0) and _l1 >= 0.0 \
 				and (_l2 != null or _fields_span(_l0) > _l1 + 0.5):
-			_l2 = _l6
+			_l2 = _l5
 	if _l2 == null:
 		return false
 	_l2.visible = false
@@ -1772,13 +1858,13 @@ func _band_gives() -> void:
 		var _l5 := _l4.position.y
 		var _l6 := _l4.end.y + TygaZenNav.RING_GAP + TygaZenNav.RING_WIDTH + 1.0
 		for _l7 in _l2.find_children("*", "Control", true, false):
-			var _l8 := _l7 as Control
-			if not _l8.is_visible_in_tree() or not TygaZenNav.scroll_atom(_l8):
+			var c := _l7 as Control
+			if not c.is_visible_in_tree() or not TygaZenNav.scroll_atom(c):
 				continue
-			var _l9 := _unit_rect(_l8)
-			_l5 = minf(_l5, _l9.position.y)
-			if int(_l8.get_meta(GIVE_META, 0)) == GIVE_HELPER and _l9.position.y >= _l4.end.y - 0.5:
-				_l6 = maxf(_l6, _l9.end.y)
+			var _l8 := _unit_rect(c)
+			_l5 = minf(_l5, _l8.position.y)
+			if int(c.get_meta(GIVE_META, 0)) == GIVE_HELPER and _l8.position.y >= _l4.end.y - 0.5:
+				_l6 = maxf(_l6, _l8.end.y)
 		if _l6 - _l5 > _unit_rect(_l3).size.y + 0.5:
 			_give_way(_l2)
 		return
@@ -1854,13 +1940,13 @@ func _pin_legal() -> void:
 func _stack_row(_l0: TygaZenFlexBox, _l1: Variant) -> Array:
 	if _l1 == null:
 		var _l2 := [_l0, _l0.align_items]
-		for _l3 in _l0.get_children():
-			if _l3 is Control:
-				_l2.append([_l3, _l3.get_meta("fx_m", Vector4.ZERO), _l3.get_meta("fx_grow", null)])
-				var _l4: Vector4 = _l3.get_meta("fx_m", Vector4.ZERO)
-				FX.margins(_l3, _l4.x, _l4.y + (S2 if _l3.get_index() < _l0.get_child_count() - 1 else 0.0), 0, 0)
-				if _l3.has_meta("fx_grow"):
-					_l3.remove_meta("fx_grow")
+		for c in _l0.get_children():
+			if c is Control:
+				_l2.append([c, c.get_meta("fx_m", Vector4.ZERO), c.get_meta("fx_grow", null)])
+				var _l3: Vector4 = c.get_meta("fx_m", Vector4.ZERO)
+				FX.margins(c, _l3.x, _l3.y + (S2 if c.get_index() < _l0.get_child_count() - 1 else 0.0), 0, 0)
+				if c.has_meta("fx_grow"):
+					c.remove_meta("fx_grow")
 		_l0.row = false
 		_l0.align_items = FX.Align.STRETCH
 		_relay(_l0)
@@ -1868,31 +1954,31 @@ func _stack_row(_l0: TygaZenFlexBox, _l1: Variant) -> Array:
 	var w: Array = _l1
 	_l0.row = true
 	_l0.align_items = w[1]
-	for _l5 in range(2, w.size()):
-		var _l3: Control = w[_l5][0]
-		if not is_instance_valid(_l3):
+	for _l4 in range(2, w.size()):
+		var c: Control = w[_l4][0]
+		if not is_instance_valid(c):
 			continue
-		_l3.set_meta("fx_m", w[_l5][1])
-		if w[_l5][2] != null:
-			_l3.set_meta("fx_grow", w[_l5][2])
+		c.set_meta("fx_m", w[_l4][1])
+		if w[_l4][2] != null:
+			c.set_meta("fx_grow", w[_l4][2])
 	_relay(_l0)
 	return w
 
-func _relay(_l0: Control) -> void:
-	var _l1: Node = _l0
-	while _l1 != null and _l1 != _frame and _l1 is Control:
-		(_l1 as Control).update_minimum_size()
-		if _l1 is Container:
-			(_l1 as Container).queue_sort()
-		_l1 = _l1.get_parent()
+func _relay(c: Control) -> void:
+	var _l0: Node = c
+	while _l0 != null and _l0 != _frame and _l0 is Control:
+		(_l0 as Control).update_minimum_size()
+		if _l0 is Container:
+			(_l0 as Container).queue_sort()
+		_l0 = _l0.get_parent()
 
-func _unit_rect(_l0: Control) -> Rect2:
-	var _l1 := _l0.get_global_rect()
-	var _l2 := _frame.get_global_transform().affine_inverse()
-	return Rect2(_l2 * _l1.position, _l1.size / _scale)
+func _unit_rect(c: Control) -> Rect2:
+	var _l0 := c.get_global_rect()
+	var _l1 := _frame.get_global_transform().affine_inverse()
+	return Rect2(_l1 * _l0.position, _l0.size / _scale)
 
-func unit_rect(_l0: Control) -> Rect2:
-	return _unit_rect(_l0)
+func unit_rect(c: Control) -> Rect2:
+	return _unit_rect(c)
 
 func _build_spawn(_l0: Array) -> void:
 	_left.add_child(_preview(_preview_h(0.80, 140.0)))
@@ -1933,7 +2019,7 @@ func _build_customise(_l0: Array) -> void:
 		_left.add_child(_balanced(_hint("Skin, hair, eyes, mouth, clothes, beard, hat, glasses, extras.")))
 	var _l1: Array = []
 	for _l2 in TygaZenWizardController.TABS:
-		var _l3 := _chip(TygaZenWizardController.tab_label(_l2), _l2 == ctl.tab, ctl.select_tab.bind(_l2))
+		var _l3 := _chip(TygaZenWizardController.tab_label(_l2), _l2 == ctl.tab, ctl.select_tab.bind(_l2), true)
 		_l3.name = "Tab_" + _l2
 		_l1.append(_l3)
 	var _l4 := _tab_rows(_l1, _right_w())
@@ -1959,24 +2045,24 @@ func _build_customise(_l0: Array) -> void:
 	elif _l6.size() > 0:
 		var _l10 := _grid_box(_l8, _l6.size())
 		var _l14 := ctl.current_color(ctl.tab)
-		for _l15 in _l6:
-			var _l16 := ctl.config.clone()
-			_l16.colors[ctl.tab] = _l15.trim_prefix("#")
-			_l10.content.add_child(_cell(_thumb(_l16), _l15.trim_prefix("#").to_lower() == _l14.to_lower(), ctl.set_color.bind(ctl.tab, _l15), _l10.cell))
+		for c in _l6:
+			var _l15 := ctl.config.clone()
+			_l15.colors[ctl.tab] = c.trim_prefix("#")
+			_l10.content.add_child(_cell(_thumb(_l15), c.trim_prefix("#").to_lower() == _l14.to_lower(), ctl.set_color.bind(ctl.tab, c), _l10.cell))
 		_right.add_child(_l10.view)
 		_l7 = false
-	var _l17 := _left if _compact else _right
+	var _l16 := _left if _compact else _right
 	if _l7:
-		var _l18 := _label("Colour", true)
-		_l18.set_meta(PLAYER_META, true)
-		_l17.add_child(_l18)
+		var _l17 := _label("Colour", true)
+		_l17.set_meta(PLAYER_META, true)
+		_l16.add_child(_l17)
 		var _l14 := ctl.current_color(ctl.tab)
-		var _l19: Array = []
-		for _l15 in _l6:
-			_l19.append(_swatch(_l15, _l15.to_lower() == _l14.to_lower(), ctl.set_color.bind(ctl.tab, _l15)))
-		var _l20 := _swatch_rows(_l19, _left_w() if _l17 == _left else _right_w(), "tz-swatches")
-		_l20.set_meta(PLAYER_META, true)
-		_l17.add_child(_l20)
+		var _l18: Array = []
+		for c in _l6:
+			_l18.append(_swatch(c, c.to_lower() == _l14.to_lower(), ctl.set_color.bind(ctl.tab, c)))
+		var _l19 := _swatch_rows(_l18, _left_w() if _l16 == _left else _right_w(), "tz-swatches")
+		_l19.set_meta(PLAYER_META, true)
+		_l16.add_child(_l19)
 	_left.add_child(_kind_chips())
 	if ctl.edit_only:
 		_l0[0] = _button("Cancel", _finish.bind(null), false)
@@ -2171,17 +2257,17 @@ func _flag_chip(_l0: String, _l1: float, _l2: bool = false) -> Control:
 		_l3.add_child(_l7)
 	return _l3
 
-func _chevron(up: bool, _l0: Color, _l1: float) -> Control:
-	var _l2 := Control.new()
-	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l2.custom_minimum_size = Vector2(_l1, _l1)
-	_l2.draw.connect(func() -> void:
-		var _l3 := _l2.size * 0.5
-		var _l4 := _l1 * 0.3
-		var _l5 := PackedVector2Array([_l3 + Vector2(-_l4, _l4 * 0.5), _l3 + Vector2(_l4, _l4 * 0.5), _l3 + Vector2(0, -_l4 * 0.6)]) if up \
-			else PackedVector2Array([_l3 + Vector2(-_l4, -_l4 * 0.5), _l3 + Vector2(_l4, -_l4 * 0.5), _l3 + Vector2(0, _l4 * 0.6)])
-		_l2.draw_colored_polygon(_l5, _l0))
-	return _l2
+func _chevron(up: bool, _l0: Color, s: float) -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	c.custom_minimum_size = Vector2(s, s)
+	c.draw.connect(func() -> void:
+		var _l1 := c.size * 0.5
+		var _l2 := s * 0.3
+		var _l3 := PackedVector2Array([_l1 + Vector2(-_l2, _l2 * 0.5), _l1 + Vector2(_l2, _l2 * 0.5), _l1 + Vector2(0, -_l2 * 0.6)]) if up \
+			else PackedVector2Array([_l1 + Vector2(-_l2, -_l2 * 0.5), _l1 + Vector2(_l2, -_l2 * 0.5), _l1 + Vector2(0, _l2 * 0.6)])
+		c.draw_colored_polygon(_l3, _l0))
+	return c
 
 func _country_field() -> Control:
 	var _l0 := Button.new()
@@ -2275,55 +2361,55 @@ func _country_grid() -> Control:
 	var _l4 := _l3 - 2.0 * S2
 	var _l5 := floorf(_l4 * 0.7)
 	var _l6 := S2 + _l5 + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2
-	for _l7 in TygaZenCountries.LIST:
-		var _l8: String = _l7[0]
-		var _l9 := _l8 == ctl.country and (not _l8.is_empty() or ctl.country_picked)
-		var _l10 := Button.new()
-		_l10.focus_mode = Control.FOCUS_NONE
-		_l10.custom_minimum_size = Vector2(_l3, _l6)
-		var _l11 := _flat(theme.cell_bg, _cell_radius())
-		_l11.set_border_width_all(3 if _l9 else 1)
-		_l11.border_color = theme.ink if _l9 else theme.cell_stroke
-		for _l12 in ["normal", "hover", "pressed", "focus"]:
-			_l10.add_theme_stylebox_override(_l12, _l11)
-		_l10.pressed.connect(func() -> void:
-			ctl.country = _l8
+	for c in TygaZenCountries.LIST:
+		var _l7: String = c[0]
+		var _l8 := _l7 == ctl.country and (not _l7.is_empty() or ctl.country_picked)
+		var _l9 := Button.new()
+		_l9.focus_mode = Control.FOCUS_NONE
+		_l9.custom_minimum_size = Vector2(_l3, _l6)
+		var _l10 := _flat(theme.cell_bg, _cell_radius())
+		_l10.set_border_width_all(3 if _l8 else 1)
+		_l10.border_color = theme.ink if _l8 else theme.cell_stroke
+		for _l11 in ["normal", "hover", "pressed", "focus"]:
+			_l9.add_theme_stylebox_override(_l11, _l10)
+		_l9.pressed.connect(func() -> void:
+			ctl.country = _l7
 			ctl.country_picked = true
 			_country_open = false
 			_country_query = ""
 			_rebuild())
-		_country_cells.append([_l10, _l8, _l7[1]])
-		var _l13 := _flag_chip(_l8, _l5, true)
-		_l13.position = Vector2(S2, S2)
-		_l13.size = Vector2(_l4, _l5)
-		_l13.custom_minimum_size = Vector2(_l4, _l5)
-		_l10.add_child(_l13)
-		var _l14 := _text("Prefer not to say" if _l8.is_empty() else _l7[1], TR.CAPTION, theme.ink if _l9 else theme.muted, _l9)
-		_l14.name = "Name"
-		_l14.set_meta(CAPTION_META, true)
-		_l14.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		_l14.autowrap_mode = TextServer.AUTOWRAP_WORD
-		_l14.position = Vector2(S2, S2 + _l5 + S1)
-		_l14.size = Vector2(_l4, _l6 - (S2 + _l5 + S1) - S2)
-		_l10.add_child(_l14)
-		var _l15 := _l10
+		_country_cells.append([_l9, _l7, c[1]])
+		var _l12 := _flag_chip(_l7, _l5, true)
+		_l12.position = Vector2(S2, S2)
+		_l12.size = Vector2(_l4, _l5)
+		_l12.custom_minimum_size = Vector2(_l4, _l5)
+		_l9.add_child(_l12)
+		var _l13 := _text("Prefer not to say" if _l7.is_empty() else c[1], TR.CAPTION, theme.ink if _l8 else theme.muted, _l8)
+		_l13.name = "Name"
+		_l13.set_meta(CAPTION_META, true)
+		_l13.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_l13.autowrap_mode = TextServer.AUTOWRAP_WORD
+		_l13.position = Vector2(S2, S2 + _l5 + S1)
+		_l13.size = Vector2(_l4, _l6 - (S2 + _l5 + S1) - S2)
+		_l9.add_child(_l13)
+		var _l14 := _l9
+		var _l15 := _l12
 		var _l16 := _l13
-		var _l17 := _l14
-		_l10.set_meta(CELL_MIN_META, _l2 * 6.1 + 2.0 * S2)
-		_l10.set_meta(CELL_H_META, func(cell_w: float) -> float:
+		_l9.set_meta(CELL_MIN_META, _l2 * 6.1 + 2.0 * S2)
+		_l9.set_meta(CELL_H_META, func(cell_w: float) -> float:
 			return S2 + floorf((cell_w - 2.0 * S2) * 0.7) + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2)
-		_l10.set_meta(CELL_FIT_META, func(cell_w: float) -> float:
-			var _l18 := cell_w - 2.0 * S2
-			var _l19 := floorf(_l18 * 0.7)
-			var _l20 := S2 + _l19 + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2
-			_l15.custom_minimum_size = Vector2(cell_w, _l20)
-			_l16.size = Vector2(_l18, _l19)
-			_l16.custom_minimum_size = Vector2(_l18, _l19)
-			_l17.position = Vector2(S2, S2 + _l19 + S1)
-			_l17.size = Vector2(_l18, _l20 - (S2 + _l19 + S1) - S2)
-			return _l20)
-		_l10.set_meta(SELECTED_META, _l9)
-		_l1.content.add_child(_l10)
+		_l9.set_meta(CELL_FIT_META, func(cell_w: float) -> float:
+			var _l17 := cell_w - 2.0 * S2
+			var _l18 := floorf(_l17 * 0.7)
+			var _l19 := S2 + _l18 + S1 + ceilf(2.0 * _l2 * TygaZenTheme.line_height(TR.CAPTION)) + S2
+			_l14.custom_minimum_size = Vector2(cell_w, _l19)
+			_l15.size = Vector2(_l17, _l18)
+			_l15.custom_minimum_size = Vector2(_l17, _l18)
+			_l16.position = Vector2(S2, S2 + _l18 + S1)
+			_l16.size = Vector2(_l17, _l19 - (S2 + _l18 + S1) - S2)
+			return _l19)
+		_l9.set_meta(SELECTED_META, _l8)
+		_l1.content.add_child(_l9)
 	return _l1.view
 
 func _ask_board() -> Dictionary:
@@ -2346,25 +2432,25 @@ static func nearest(_l0: Variant, _l1: bool, _l2: int = 2) -> Array:
 func _update_board_row() -> void:
 	if _board_host == null or not is_instance_valid(_board_host):
 		return
-	for _l0 in _board_host.get_children():
-		_board_host.remove_child(_l0)
-		_l0.queue_free()
-	var _l1 := nearest(_board_around.get("above"), true, _board_most)
-	var _l2 := nearest(_board_around.get("below"), false, _board_most)
-	var _l3 := _l1.size() + _l2.size() > 0
+	for c in _board_host.get_children():
+		_board_host.remove_child(c)
+		c.queue_free()
+	var _l0 := nearest(_board_around.get("above"), true, _board_most)
+	var _l1 := nearest(_board_around.get("below"), false, _board_most)
+	var _l2 := _l0.size() + _l1.size() > 0
+	for n: Dictionary in _l0:
+		_board_host.add_child(_neighbour_row(n))
+	var _l3: Control = null
+	if theme.board_row.is_valid():
+		_l3 = theme.board_row.call(_face_texture(), ctl.handle, ctl.country)
+	var _l4: Control = _l3 if _l3 != null else _default_board_row(int(_board_around.get("yourRank", 0)), _l2, true)
+	_l4.name = YOUR_ROW_NAME
+	_board_host.add_child(_l4)
 	for n: Dictionary in _l1:
 		_board_host.add_child(_neighbour_row(n))
-	var _l4: Control = null
-	if theme.board_row.is_valid():
-		_l4 = theme.board_row.call(_face_texture(), ctl.handle, ctl.country)
-	var _l5: Control = _l4 if _l4 != null else _default_board_row(int(_board_around.get("yourRank", 0)), _l3, true)
-	_l5.name = YOUR_ROW_NAME
-	_board_host.add_child(_l5)
-	for n: Dictionary in _l2:
-		_board_host.add_child(_neighbour_row(n))
-	for _l6 in range(1, _board_host.get_child_count()):
-		FX.margin_top(_board_host.get_child(_l6), S1)
-	if _l3:
+	for _l5 in range(1, _board_host.get_child_count()):
+		FX.margin_top(_board_host.get_child(_l5), S1)
+	if _l2:
 		_align_rank_column()
 	_settle_frames = maxi(_settle_frames, 2)
 
@@ -2516,9 +2602,9 @@ func _fill_own_row(_l0: PanelContainer, _l1: int, _l2: bool, _l3: bool, _l4: boo
 			if not is_instance_valid(_l0):
 				return
 			_board_stacked = true
-			for _l13 in _l0.get_children():
-				_l0.remove_child(_l13)
-				_l13.queue_free()
+			for c in _l0.get_children():
+				_l0.remove_child(c)
+				c.queue_free()
 			_fill_own_row(_l0, _l1, _l2, true, false)
 	_board_tail(_l0, _l5, _l10, ctl.country, _l11, _l6, _l3, _l12)
 	_l0.add_child(_l5)
@@ -2704,6 +2790,7 @@ func _build_claim(_l0: Array) -> void:
 
 func _build_login(_l0: Array) -> void:
 	var _l1 := _heading("Already a " + theme.brand + "?", TR.HEADING)
+	_title_look(_l1, float(theme.role_size(TR.HEADING, _tier)))
 	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_l1.set_meta(PLAYER_META, true)
 	_left.add_child(_l1)
@@ -2884,15 +2971,15 @@ func _step_aside() -> void:
 	if _card == null or not is_instance_valid(_card):
 		return
 	for _l0 in _card.find_children("*", "Control", true, false):
-		var _l1 := _l0 as Control
-		if _l1.has_meta(KB_ASIDE_META) and _l1.visible:
-			_l1.visible = false
-			_made_way.append(_l1)
+		var c := _l0 as Control
+		if c.has_meta(KB_ASIDE_META) and c.visible:
+			c.visible = false
+			_made_way.append(c)
 			_settle_frames = maxi(_settle_frames, 2)
-	for _l1 in _below_actions:
-		if is_instance_valid(_l1) and _l1.has_meta(KB_ASIDE_META) and _l1.visible:
-			_l1.visible = false
-			_made_way.append(_l1)
+	for c in _below_actions:
+		if is_instance_valid(c) and c.has_meta(KB_ASIDE_META) and c.visible:
+			c.visible = false
+			_made_way.append(c)
 
 func _code_row() -> Control:
 	_code_boxes.clear()
@@ -3027,16 +3114,16 @@ func _code_state() -> void:
 			_send_again.modulate.a = 1.0 if _l11 else TygaZenCandyButton.DISABLED_OPACITY
 
 func _set_link_text(_l0: Button, _l1: String) -> void:
-	for _l2 in _l0.get_children():
-		if _l2 is Label:
-			var _l3 := _l2 as Label
+	for c in _l0.get_children():
+		if c is Label:
+			var _l2 := c as Label
 			var t := w(_l1)
-			if _l3.text == t:
+			if _l2.text == t:
 				return
-			_l3.text = t
-			var _l4 := _l3.label_settings
-			_l0.custom_minimum_size.x = maxf(MIN_HIT, ceilf(_l4.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _l4.font_size).x) + 2.0 * QUIET_PAD)
-			_l3.queue_redraw()
+			_l2.text = t
+			var _l3 := _l2.label_settings
+			_l0.custom_minimum_size.x = maxf(MIN_HIT, ceilf(_l3.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, _l3.font_size).x) + 2.0 * QUIET_PAD)
+			_l2.queue_redraw()
 			return
 
 func submit_typed_code() -> void:
@@ -3339,9 +3426,9 @@ func _kind_chips() -> Control:
 		return _l0
 	for _l1 in TygaZenAvatarLook.BODY_KINDS:
 		var _l2 := String(_l1.id)
-		var _l3 := _chip(String(_l1.label), ctl.body_kind == _l2, ctl.set_body_kind.bind(_l2))
-		_l3.name = "Kind_" + _l2
-		_l0.add_child(_l3)
+		var c := _chip(String(_l1.label), ctl.body_kind == _l2, ctl.set_body_kind.bind(_l2))
+		c.name = "Kind_" + _l2
+		_l0.add_child(c)
 	return _l0
 
 func _build_body(_l0: Array) -> void:
@@ -3390,15 +3477,15 @@ func _build_body(_l0: Array) -> void:
 	var _l19 := HFlowContainer.new()
 	_l19.add_theme_constant_override("h_separation", 0)
 	for _l20 in [["qr", "QR code"], ["pixel", "Pixel tag"]]:
-		var _l21 := _chip(_l20[1], String(ctl.body_picks.get("idTag", "qr")) == _l20[0], ctl.choose_body.bind("idTag", _l20[0]))
-		_l21.name = "Body_id_" + _l20[0]
-		_l19.add_child(_l21)
+		var c := _chip(_l20[1], String(ctl.body_picks.get("idTag", "qr")) == _l20[0], ctl.choose_body.bind("idTag", _l20[0]))
+		c.name = "Body_id_" + _l20[0]
+		_l19.add_child(c)
 	_l7.add_child(_pick_row("Back ID", _l19, _l9, _l8))
 	if not _l9 or _land:
-		var _l22 := _hint("The QR on your back is your citizen ID: scan it to find you.")
-		_l22.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		FX.margin_top(_l22, S3)
-		_l7.add_child(_l22)
+		var _l21 := _hint("The QR on your back is your citizen ID: scan it to find you.")
+		_l21.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		FX.margin_top(_l21, S3)
+		_l7.add_child(_l21)
 	_right.add_child(_boxed(_l7))
 	_l0[0] = _button("Back", ctl.back, false)
 	_l0[1] = _button("Save", _save_edit, true) if ctl.edit_only else _button("Next", ctl.body_next, true)
@@ -3644,36 +3731,71 @@ func _add_check(_l0: Control, _l1: float) -> void:
 		var _l2: Array = []
 		for _l3 in ctl.check_options:
 			var _l4: String = _l3
-			var _l5 := _chip(_l4, _l4 == ctl.check_answer, func() -> void: ctl.answer_check(_l4))
+			var _l5 := _chip(_l4, _l4 == ctl.check_answer, func() -> void: ctl.answer_check(_l4), true)
 			_l5.name = "Check_" + _l4
 			_l2.append(_l5)
 		_l0.add_child(_even_rows(_l2, _l1, CHECK_ROW_NAME, MIN_HIT if _tier == TT.PHONE else 48.0))
 		return
+	if theme.gloss:
+		_chip_pad = TygaZenCandyButton.PILL_PAD_X
+		_chip_fs = 0
+		var _l6 := _check_chips()
+		var _l7 := 0.0
+		for w in (_l6.get_meta("tz_widths") as Array):
+			_l7 += float(w)
+		var _l8 := ceili(min_text())
+		if _l7 > _l1 + 0.5 and _l8 < _rs(TR.CAPTION):
+			_l6.free()
+			_chip_fs = _l8
+			_l6 = _check_chips()
+			_l7 = 0.0
+			for w in (_l6.get_meta("tz_widths") as Array):
+				_l7 += float(w)
+			if _l7 > _l1 + 0.5:
+				_l6.free()
+				_chip_fs = 0
+				_l6 = _check_chips()
+		_balance_check_row(_l6, _l1)
+		_l0.add_child(_l6)
+		_chip_fs = 0
+		return
 	_chip_pad = S2
-	var _l6 := _check_chips()
-	var _l7: Array[float] = _l6.get_meta("tz_widths")
-	var _l8 := 0.0
-	for w in _l7:
-		_l8 += w
-	if _compact and _l8 > _l1 + 0.5:
-		_l6.free()
+	var _l9 := _check_chips()
+	var _l10: Array[float] = _l9.get_meta("tz_widths")
+	var _l11 := 0.0
+	for w in _l10:
+		_l11 += w
+	if _compact and _l11 > _l1 + 0.5:
+		_l9.free()
 		_chip_pad = S1
-		_l6 = _check_chips()
-		_l7 = _l6.get_meta("tz_widths")
-		_l8 = 0.0
-		for w in _l7:
-			_l8 += w
-	if _l8 > _l1 + 0.5 and _l7.size() > 1:
-		_l7.sort()
-		_l7.reverse()
-		var _l9 := (_l7.size() + 1) / 2
-		var _l10 := 0.0
-		for _l11 in _l9:
-			_l10 += _l7[_l11]
-		if _l10 <= _l1:
-			_l6.custom_minimum_size.x = ceilf(_l10) + 2.0
-			FX.align(_l6, FX.Align.START)
-	_l0.add_child(_l6)
+		_l9 = _check_chips()
+		_l10 = _l9.get_meta("tz_widths")
+		_l11 = 0.0
+		for w in _l10:
+			_l11 += w
+	_balance_check_row(_l9, _l1)
+	_l0.add_child(_l9)
+
+func _balance_check_row(_l0: HFlowContainer, _l1: float) -> void:
+	var _l2: Array = (_l0.get_meta("tz_widths") as Array).duplicate()
+	var _l3 := 0.0
+	for w in _l2:
+		_l3 += float(w)
+	if _l3 <= _l1 + 0.5 or _l2.size() < 2:
+		return
+	var _l4 := 2
+	while _l4 < _l2.size():
+		_l2.sort()
+		_l2.reverse()
+		var _l5 := (_l2.size() + _l4 - 1) / _l4
+		var _l6 := 0.0
+		for _l7 in _l5:
+			_l6 += float(_l2[_l7])
+		if _l6 <= _l1:
+			_l0.custom_minimum_size.x = ceilf(_l6) + 2.0
+			FX.align(_l0, FX.Align.START)
+			return
+		_l4 += 1
 
 func _check_chips() -> HFlowContainer:
 	var _l0 := HFlowContainer.new()
@@ -3683,7 +3805,7 @@ func _check_chips() -> HFlowContainer:
 	var _l1: Array[float] = []
 	for _l2 in ctl.check_options:
 		var _l3: String = _l2
-		var _l4 := _chip(_l3, _l3 == ctl.check_answer, func() -> void: ctl.answer_check(_l3))
+		var _l4 := _chip(_l3, _l3 == ctl.check_answer, func() -> void: ctl.answer_check(_l3), true)
 		_l4.name = "Check_" + _l3
 		_l0.add_child(_l4)
 		_l1.append(_chip_width(_l4) + S1)
@@ -3700,17 +3822,17 @@ func _load_check() -> void:
 	if _closed or ctl.step != _l0:
 		return
 	var _l2: Dictionary = _l1["data"] if _l1["ok"] and _l1["data"] is Dictionary else {}
-	var _l3: Variant = _l2.get("check")
-	var _l4 := bool(_l2.get("required", false))
-	if _l3 is Dictionary and not str(_l3.get("token", "")).is_empty():
-		ctl.set_check(str(_l3["token"]), str(_l3.get("question", "")), _l3.get("options", []), _l4)
+	var c: Variant = _l2.get("check")
+	var _l3 := bool(_l2.get("required", false))
+	if c is Dictionary and not str(c.get("token", "")).is_empty():
+		ctl.set_check(str(c["token"]), str(c.get("question", "")), c.get("options", []), _l3)
 	else:
-		ctl.set_check("", "", [], _l4)
+		ctl.set_check("", "", [], _l3)
 
 func _after_send(_l0: Dictionary) -> void:
-	var _l1: Variant = TygaZenGameCenterClient.refusal(_l0)["check"]
-	if _l1 != null:
-		ctl.set_check(str(_l1["token"]), str(_l1.get("question", "")), _l1.get("options", []), ctl.check_required)
+	var c: Variant = TygaZenGameCenterClient.refusal(_l0)["check"]
+	if c != null:
+		ctl.set_check(str(c["token"]), str(c.get("question", "")), c.get("options", []), ctl.check_required)
 	else:
 		ctl.clear_check()
 
@@ -3769,7 +3891,8 @@ func _close(_l0) -> void:
 		_body_preview.morph.set_process(false)
 	var _l1 := on_done
 	on_done = Callable()
-	queue_free()
+	if not _close_page():
+		queue_free()
 	if _l1.is_valid():
 		_l1.call(_l0)
 
@@ -3845,8 +3968,8 @@ func _preview(_l0: float) -> Control:
 	else:
 		_l1.custom_minimum_size = Vector2(0, _l0)
 	_l1.resized.connect(func() -> void:
-		var _l4 := roundf(minf(_l1.size.x, _l1.size.y) * _l2)
-		_l3.size = Vector2(_l4, _l4)
+		var s := roundf(minf(_l1.size.x, _l1.size.y) * _l2)
+		_l3.size = Vector2(s, s)
 		_l3.position = ((_l1.size - _l3.size) * 0.5).floor())
 	return _l1
 
@@ -4049,60 +4172,60 @@ func _fit_rows(_l0: ScrollContainer) -> void:
 	var _l5: Array[float] = []
 	var _l6: Array[float] = []
 	var _l7: Control = null
-	for _l8 in _l2.get_children():
-		var _l9 := _l8 as Control
-		if _l9 == null or not _l9.visible or _l9.size.y <= 0.0:
+	for c in _l2.get_children():
+		var _l8 := c as Control
+		if _l8 == null or not _l8.visible or _l8.size.y <= 0.0:
 			continue
-		if absf(_l9.size.x - float(_l1.cell)) > 1.0:
+		if absf(_l8.size.x - float(_l1.cell)) > 1.0:
 			_fit_rows_retry(_l0, _l1)
 			return
 		if _l7 == null:
-			_l7 = _l9
-		var _l10 := -1
-		for _l11 in _l5.size():
-			if absf(_l5[_l11] - _l9.position.y) < 1.0:
-				_l10 = _l11
-		if _l10 >= 0:
-			_l6[_l10] = maxf(_l6[_l10], _l9.position.y + _l9.size.y)
+			_l7 = _l8
+		var _l9 := -1
+		for _l10 in _l5.size():
+			if absf(_l5[_l10] - _l8.position.y) < 1.0:
+				_l9 = _l10
+		if _l9 >= 0:
+			_l6[_l9] = maxf(_l6[_l9], _l8.position.y + _l8.size.y)
 		else:
-			_l5.append(_l9.position.y)
-			_l6.append(_l9.position.y + _l9.size.y)
+			_l5.append(_l8.position.y)
+			_l6.append(_l8.position.y + _l8.size.y)
 	if _l5.size() < 2:
 		if _l5.is_empty():
 			_fit_rows_retry(_l0, _l1)
 		return
 	_l5.sort()
 	_l6.sort()
-	var _l12 := 0
-	while _l12 < _l5.size() and _l6[_l12] - _l5[0] <= _l3 + 0.5:
-		_l12 += 1
-	if _l12 >= _l5.size():
+	var _l11 := 0
+	while _l11 < _l5.size() and _l6[_l11] - _l5[0] <= _l3 + 0.5:
+		_l11 += 1
+	if _l11 >= _l5.size():
 		return
-	var _l13 := _l5[1] - _l5[0]
-	var _l14 := (_l3 - (_l5[_l12] - _l5[0])) / _l13
-	var _l15 := 2.0 * float(_l1.pad)
-	if _l14 >= 0.5 - 1e-3:
-		var _l16: Callable = _l7.get_meta(CELL_H_META) if _l7.has_meta(CELL_H_META) else Callable()
-		var _l17: float = _l7.get_meta(CELL_MIN_META, MIN_HIT)
-		var _l18 := float(_l12 + 1)
-		var _l8 := floorf(float(_l1.cell))
-		while _l8 >= _l17 and _l18 * (_row_h(_l16, _l8) + _l4) > _l3 + 0.01:
-			_l8 -= 1.0
-		if _l8 >= _l17:
-			_l1.cap = _l8
-			_l1.cell = _l8
+	var _l12 := _l5[1] - _l5[0]
+	var _l13 := (_l3 - (_l5[_l11] - _l5[0])) / _l12
+	var _l14 := 2.0 * float(_l1.pad)
+	if _l13 >= 0.5 - 1e-3:
+		var _l15: Callable = _l7.get_meta(CELL_H_META) if _l7.has_meta(CELL_H_META) else Callable()
+		var _l16: float = _l7.get_meta(CELL_MIN_META, MIN_HIT)
+		var _l17 := float(_l11 + 1)
+		var c := floorf(float(_l1.cell))
+		while c >= _l16 and _l17 * (_row_h(_l15, c) + _l4) > _l3 + 0.01:
+			c -= 1.0
+		if c >= _l16:
+			_l1.cap = c
+			_l1.cell = c
 			_l1.snapped = true
-			for _l19 in _l2.get_children():
-				if _l19.has_meta(CELL_FIT_META):
-					(_l19.get_meta(CELL_FIT_META) as Callable).call(_l8)
-				elif _l19 is Control:
-					(_l19 as Control).custom_minimum_size = Vector2(_l8, _l8)
-			_hold(_l0, _l18 * (_row_h(_l16, _l8) + _l4) + _l15)
+			for _l18 in _l2.get_children():
+				if _l18.has_meta(CELL_FIT_META):
+					(_l18.get_meta(CELL_FIT_META) as Callable).call(c)
+				elif _l18 is Control:
+					(_l18 as Control).custom_minimum_size = Vector2(c, c)
+			_hold(_l0, _l17 * (_row_h(_l15, c) + _l4) + _l14)
 			return
-	if _l12 == 0:
+	if _l11 == 0:
 		return
 	_l1.snapped = true
-	_hold(_l0, minf(_l5[_l12] - _l5[0], _l3) + _l15)
+	_hold(_l0, minf(_l5[_l11] - _l5[0], _l3) + _l14)
 	_close_gap(_l0, _l1)
 
 func _fit_rows_retry(_l0: ScrollContainer, _l1: Dictionary) -> void:
@@ -4110,8 +4233,8 @@ func _fit_rows_retry(_l0: ScrollContainer, _l1: Dictionary) -> void:
 		_l1.tries = int(_l1.tries) + 1
 		_fit_rows_later(_l0)
 
-static func _row_h(_l0: Callable, _l1: float) -> float:
-	return float(_l0.call(_l1)) if _l0.is_valid() else _l1
+static func _row_h(_l0: Callable, c: float) -> float:
+	return float(_l0.call(c)) if _l0.is_valid() else c
 
 func _hold(_l0: ScrollContainer, _l1: float) -> void:
 	var _l2: Dictionary = _l0.get_meta(GRID_FILL_META)
@@ -4121,11 +4244,11 @@ func _hold(_l0: ScrollContainer, _l1: float) -> void:
 	_l2.held = _l1
 	_resort(_l3)
 
-func _resort(_l0: Control) -> void:
-	var up := _l0.get_parent() as Container
+func _resort(c: Control) -> void:
+	var up := c.get_parent() as Container
 	if up != null:
 		up.queue_sort()
-	_l0.update_minimum_size()
+	c.update_minimum_size()
 
 func _close_gap(_l0: ScrollContainer, _l1: Dictionary) -> void:
 	if _compact:
@@ -4206,17 +4329,17 @@ func _refill(_l0: ScrollContainer) -> void:
 	if _l5 == null:
 		return
 	var _l6 := _l4
-	for _l7 in _l5.get_children():
-		if _l7.has_meta(CELL_FIT_META):
-			_l6 = (_l7.get_meta(CELL_FIT_META) as Callable).call(_l4)
+	for c in _l5.get_children():
+		if c.has_meta(CELL_FIT_META):
+			_l6 = (c.get_meta(CELL_FIT_META) as Callable).call(_l4)
 		else:
-			(_l7 as Control).custom_minimum_size = Vector2(_l4, _l4)
-	var _l8 := ceili(int(_l1.count) / float(maxi(1, _l3)))
-	var _l9 := _l0.get_parent() as Control
-	_l1.ceiling = _l8 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0
+			(c as Control).custom_minimum_size = Vector2(_l4, _l4)
+	var _l7 := ceili(int(_l1.count) / float(maxi(1, _l3)))
+	var _l8 := _l0.get_parent() as Control
+	_l1.ceiling = _l7 * (_l6 + float(_l1.gap)) + 2.0 * float(_l1.pad) + 1.0
 	_l1.snapped = false
-	FX.max_main(_l9, float(_l1.ceiling))
-	FX.pref_main(_l9, float(_l1.ceiling))
+	FX.max_main(_l8, float(_l1.ceiling))
+	FX.pref_main(_l8, float(_l1.ceiling))
 
 func _cell_radius() -> float:
 	return S2 if theme.panel_radius > 0 else 0.0
@@ -4249,18 +4372,18 @@ func _cell(_l0: Texture2D, _l1: bool, _l2: Callable, _l3: float) -> Button:
 	_l4.set_meta(SELECTED_META, _l1)
 	return _l4
 
-func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
-	var _l3 := Button.new()
-	_l3.focus_mode = Control.FOCUS_NONE
-	_l3.text = w(_l0)
-	_l3.set_meta(ROLE_META, TR.CAPTION)
-	_l3.custom_minimum_size = Vector2(MIN_HIT, MIN_HIT)
-	_l3.add_theme_font_size_override("font_size", _rs(TR.CAPTION))
-	_l3.add_theme_font_override("font", _font(theme.body, theme.role_bold(TR.CAPTION, true), 0.0 if _compact and _chip_pad < S2 else 0.5))
-	for _l4 in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
-		_l3.add_theme_color_override(_l4, theme.pill_label(true)[0] if _l1 else theme.ink)
+func _chip(_l0: String, _l1: bool, _l2: Callable, _l3: bool = false) -> Button:
+	var _l4 := Button.new()
+	_l4.focus_mode = Control.FOCUS_NONE
+	_l4.text = w(_l0)
+	_l4.set_meta(ROLE_META, TR.CAPTION)
+	_l4.custom_minimum_size = Vector2(MIN_HIT, MIN_HIT)
+	_l4.add_theme_font_size_override("font_size", _chip_fs if _l3 and _chip_fs > 0 else _rs(TR.CAPTION))
+	_l4.add_theme_font_override("font", _font(theme.body, theme.role_bold(TR.CAPTION, true), 0.0 if _compact and _chip_pad < S2 else 0.5))
+	for c in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color", "font_hover_pressed_color"]:
+		_l4.add_theme_color_override(c, theme.pill_label(true)[0] if _l1 else theme.ink)
 	if _l1:
-		TygaZenCandyButton.button_outline(_l3, theme.pill_label(true)[1])
+		TygaZenCandyButton.button_outline(_l4, theme.pill_label(true)[1])
 	var _l5 := _flat(theme.accent if _l1 else theme.field, S2 if theme.panel_radius > 0 else 0.0)
 	_l5.set_border_width_all(2 if _l1 else 1)
 	if _l1:
@@ -4272,15 +4395,27 @@ func _chip(_l0: String, _l1: bool, _l2: Callable) -> Button:
 	_l5.content_margin_top = 0
 	_l5.content_margin_bottom = 0
 	for _l7 in ["normal", "hover", "pressed", "focus"]:
-		_l3.add_theme_stylebox_override(_l7, _l5)
+		_l4.add_theme_stylebox_override(_l7, _l5)
 	var _l8: Array = theme.shadow(Color(0, 0, 0, 0.5), Vector2(0, 1)) if _l1 else []
 	if not _l8.is_empty():
-		_l3.add_theme_color_override("font_shadow_color", _l8[0])
+		_l4.add_theme_color_override("font_shadow_color", _l8[0])
 		if theme.text_shadow_color.a > 0.0:
-			_l3.add_theme_constant_override("shadow_offset_x", roundi(_l8[1].x))
-		_l3.add_theme_constant_override("shadow_offset_y", roundi(_l8[1].y))
-	_l3.pressed.connect(_l2)
-	return _l3
+			_l4.add_theme_constant_override("shadow_offset_x", roundi(_l8[1].x))
+		_l4.add_theme_constant_override("shadow_offset_y", roundi(_l8[1].y))
+	_l4.pressed.connect(_l2)
+	if theme.gloss and _l3:
+		var _l9: Array = theme.pill_label(_l1)
+		_candy_dress(_l4, MIN_HIT, S2 if theme.panel_radius > 0 else 0.0, theme.accent if _l1 else theme.secondary, _l9[0], _l9[1])
+	return _l4
+
+func _candy_dress(_l0: Button, _l1: float, _l2: float, _l3: Color, _l4: Color, _l5: Color) -> TygaZenCandyPill:
+	_l0.set_meta(CANDY_META, true)
+	return TygaZenCandyPill.dress(_l0, _l1, _l2, _l3, _l4, _l5, reduced_motion, Color(0, 0, 0, 0), "")
+
+const CANDY_META := "tz_candy"
+
+static func candy_of(_l0: Node) -> TygaZenCandyPill:
+	return TygaZenCandyPill.of(_l0)
 
 func _chip_width(_l0: Button) -> float:
 	var _l1: Font = _l0.get_theme_font("font")
@@ -4365,63 +4500,63 @@ func _tab_rows(_l0: Array, _l1: float) -> Control:
 
 func _even_lines(_l0: Array, _l1: float) -> int:
 	var _l2 := 0.0
-	for _l3 in _l0:
-		var _l4 := _l3 as Button
-		_l4.add_theme_font_size_override("font_size", _rs(TR.BUTTON))
-		_l2 = maxf(_l2, _chip_width(_l4))
-	var _l5 := _l0.size()
-	var _l6 := 1
-	while _l6 < _l5 and (_l1 - (ceili(_l5 / float(_l6)) - 1) * S1) / ceili(_l5 / float(_l6)) < _l2:
-		_l6 += 1
-	return _l6
+	for c in _l0:
+		var _l3 := c as Button
+		_l3.add_theme_font_size_override("font_size", _rs(TR.BUTTON))
+		_l2 = maxf(_l2, _chip_width(_l3))
+	var _l4 := _l0.size()
+	var _l5 := 1
+	while _l5 < _l4 and (_l1 - (ceili(_l4 / float(_l5)) - 1) * S1) / ceili(_l4 / float(_l5)) < _l2:
+		_l5 += 1
+	return _l5
 
 func _packed_lines(_l0: Array, _l1: float, _l2: int) -> Array[int]:
 	var _l3 := S1
 	var _l4: Array[float] = []
-	for _l5 in _l0:
-		var _l6 := _l5 as Button
-		_l6.add_theme_font_size_override("font_size", _rs(_l2))
-		_l4.append(_chip_width(_l6))
-	var _l7 := _l4.size()
-	var _l8 := 1
-	var _l9 := 0.0
+	for c in _l0:
+		var _l5 := c as Button
+		_l5.add_theme_font_size_override("font_size", _rs(_l2))
+		_l4.append(_chip_width(_l5))
+	var _l6 := _l4.size()
+	var _l7 := 1
+	var _l8 := 0.0
 	for x in _l4:
-		if _l9 > 0.0 and _l9 + _l3 + x > _l1 + 0.5:
-			_l8 += 1
-			_l9 = x
+		if _l8 > 0.0 and _l8 + _l3 + x > _l1 + 0.5:
+			_l7 += 1
+			_l8 = x
 		else:
-			_l9 += (_l3 if _l9 > 0.0 else 0.0) + x
-	var _l10 := 1e9
+			_l8 += (_l3 if _l8 > 0.0 else 0.0) + x
+	var _l9 := 1e9
+	var _l10: Array = []
 	var _l11: Array = []
-	var _l12: Array = []
-	for _l13 in _l8 + 1:
-		var _l14: Array[float] = []
-		var _l15: Array[int] = []
-		_l14.resize(_l7 + 1)
-		_l15.resize(_l7 + 1)
-		_l14.fill(_l10)
-		_l15.fill(0)
+	for _l12 in _l7 + 1:
+		var _l13: Array[float] = []
+		var _l14: Array[int] = []
+		_l13.resize(_l6 + 1)
+		_l14.resize(_l6 + 1)
+		_l13.fill(_l9)
+		_l14.fill(0)
+		_l10.append(_l13)
 		_l11.append(_l14)
-		_l12.append(_l15)
-	_l11[0][0] = 0.0
-	for _l13 in range(1, _l8 + 1):
-		for _l16 in range(1, _l7 + 1):
-			var _l17 := 0.0
-			for _l18 in range(_l16 - 1, -1, -1):
-				_l17 += _l4[_l18] + (_l3 if _l18 < _l16 - 1 else 0.0)
-				if _l17 > _l1 + 0.5:
+	_l10[0][0] = 0.0
+	for _l12 in range(1, _l7 + 1):
+		for _l15 in range(1, _l6 + 1):
+			var _l16 := 0.0
+			for _l17 in range(_l15 - 1, -1, -1):
+				_l16 += _l4[_l17] + (_l3 if _l17 < _l15 - 1 else 0.0)
+				if _l16 > _l1 + 0.5:
 					break
-				var _l19 := maxf(float(_l11[_l13 - 1][_l18]), _l17)
-				if _l19 < float(_l11[_l13][_l16]):
-					_l11[_l13][_l16] = _l19
-					_l12[_l13][_l16] = _l18
-	var _l20: Array[int] = []
-	var _l16 := _l7
-	for _l13 in range(_l8, 0, -1):
-		var _l18: int = _l12[_l13][_l16]
-		_l20.push_front(_l16 - _l18)
-		_l16 = _l18
-	return _l20
+				var _l18 := maxf(float(_l10[_l12 - 1][_l17]), _l16)
+				if _l18 < float(_l10[_l12][_l15]):
+					_l10[_l12][_l15] = _l18
+					_l11[_l12][_l15] = _l17
+	var _l19: Array[int] = []
+	var _l15 := _l6
+	for _l12 in range(_l7, 0, -1):
+		var _l17: int = _l11[_l12][_l15]
+		_l19.push_front(_l15 - _l17)
+		_l15 = _l17
+	return _l19
 
 func _packed_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int) -> Control:
 	var _l5 := _packed_lines(_l0, _l1, _l4)
@@ -4448,40 +4583,40 @@ func _packed_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int) -> 
 func _even_rows(_l0: Array, _l1: float, _l2: String, _l3: float, _l4: int = 99) -> Control:
 	var _l5 := S1
 	var _l6 := 0.0
-	for _l7 in _l0:
-		var _l8 := _l7 as Button
-		_l8.add_theme_font_size_override("font_size", _rs(TR.BUTTON))
-		_l8.set_meta(ROLE_META, TR.BUTTON)
-		_l6 = maxf(_l6, _chip_width(_l8))
-	var _l9 := _l0.size()
-	var _l10 := 1
-	while _l10 < _l9:
-		var _l11 := ceili(_l9 / float(_l10))
-		if (_l1 - (_l11 - 1) * _l5) / _l11 >= _l6:
+	for c in _l0:
+		var _l7 := c as Button
+		_l7.add_theme_font_size_override("font_size", _rs(TR.BUTTON))
+		_l7.set_meta(ROLE_META, TR.BUTTON)
+		_l6 = maxf(_l6, _chip_width(_l7))
+	var _l8 := _l0.size()
+	var _l9 := 1
+	while _l9 < _l8:
+		var _l10 := ceili(_l8 / float(_l9))
+		if (_l1 - (_l10 - 1) * _l5) / _l10 >= _l6:
 			break
-		_l10 += 1
-	if _l10 > _l4:
+		_l9 += 1
+	if _l9 > _l4:
 		return null
-	var _l12 := VBoxContainer.new()
-	_l12.name = _l2
-	_l12.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l12.add_theme_constant_override("separation", roundi(_l5))
-	var _l13 := 0
-	for _l14 in _l10:
-		var _l15 := ceili((_l9 - _l13) / float(_l10 - _l14))
-		var _l16 := HBoxContainer.new()
-		_l16.name = _l2 + "-row"
-		_l16.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_l16.add_theme_constant_override("separation", roundi(_l5))
-		var _l17 := floorf((_l1 - (_l15 - 1) * _l5) / _l15)
-		for _l18 in _l15:
-			var _l8 := _l0[_l13 + _l18] as Button
-			_l8.custom_minimum_size = Vector2(maxf(_l6, _l17), _l3)
-			_l8.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			_l16.add_child(_l8)
-		_l13 += _l15
-		_l12.add_child(_l16)
-	return _l12
+	var _l11 := VBoxContainer.new()
+	_l11.name = _l2
+	_l11.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l11.add_theme_constant_override("separation", roundi(_l5))
+	var _l12 := 0
+	for _l13 in _l9:
+		var _l14 := ceili((_l8 - _l12) / float(_l9 - _l13))
+		var _l15 := HBoxContainer.new()
+		_l15.name = _l2 + "-row"
+		_l15.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l15.add_theme_constant_override("separation", roundi(_l5))
+		var _l16 := floorf((_l1 - (_l14 - 1) * _l5) / _l14)
+		for _l17 in _l14:
+			var _l7 := _l0[_l12 + _l17] as Button
+			_l7.custom_minimum_size = Vector2(maxf(_l6, _l16), _l3)
+			_l7.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			_l15.add_child(_l7)
+		_l12 += _l14
+		_l11.add_child(_l15)
+	return _l11
 
 func _button(_l0: String, _l1: Callable, _l2: bool) -> TygaZenCandyButton:
 	var _l3 := TygaZenCandyButton.make(w(_l0), theme, _l2, _rs(TR.BUTTON), _pill_h(), ceili(min_text()), reduced_motion)
@@ -4491,15 +4626,18 @@ func _button(_l0: String, _l1: Callable, _l2: bool) -> TygaZenCandyButton:
 	_l3.pressed.connect(_l1)
 	return _l3
 
-func _heading(_l0: String, _l1: int, _l2: bool = true) -> Label:
-	var t := w(_l0)
-	var _l3 := _text(t.to_upper() if _l2 and theme.upper_headings else t, _l1, theme.heading, true, false)
-	var _l4: Array = theme.shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5))
-	if not _l4.is_empty():
-		_l3.label_settings.shadow_size = 2
-		_l3.label_settings.shadow_color = _l4[0]
-		_l3.label_settings.shadow_offset = _l4[1]
-	return _l3
+func _heading(s: String, _l0: int, _l1: bool = true) -> Label:
+	var t := w(s)
+	var _l2 := _text(t.to_upper() if _l1 and theme.upper_headings else t, _l0, theme.heading, true, false)
+	if _l0 == TR.TITLE and title_look_on():
+		_title_look(_l2, float(_l2.label_settings.font_size))
+		return _l2
+	var _l3: Array = theme.shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5))
+	if not _l3.is_empty():
+		_l2.label_settings.shadow_size = 2
+		_l2.label_settings.shadow_color = _l3[0]
+		_l2.label_settings.shadow_offset = _l3[1]
+	return _l2
 
 func _link(_l0: String, _l1: Callable) -> Button:
 	var _l2 := Button.new()
@@ -4525,6 +4663,15 @@ func _link(_l0: String, _l1: Callable) -> Button:
 	var _l6 := _l5.label_settings
 	var _l7 := _l6.font.get_string_size(_l5.text, HORIZONTAL_ALIGNMENT_LEFT, -1, _l6.font_size).x
 	_l2.custom_minimum_size = Vector2(maxf(MIN_HIT, ceilf(_l7) + 2.0 * QUIET_PAD), MIN_HIT)
+	if theme.gloss:
+		var _l8: Array = theme.pill_label(false)
+		var c := _candy_dress(_l2, MIN_HIT, -1.0, theme.secondary, _l8[0], _l8[1])
+		var _l9 := TygaZenCandyPill.label_inks(theme.secondary, _l8[0], _l8[1])
+		_l6.font_color = _l9[0]
+		if _l9[1].a > 0.0:
+			_l6.outline_color = _l9[1]
+			_l6.outline_size = TygaZenCandyButton.PILL_OUTLINE_SIZE
+		c.carry(_l5)
 	FX.margin_top(_l2, S2)
 	FX.align(_l2, FX.Align.CENTER)
 	_l2.pressed.connect(_l1)
@@ -4541,22 +4688,22 @@ func _font(_l0: Font, _l1: bool, _l2: float) -> FontVariation:
 	_l3.spacing_glyph = roundi(_l2)
 	return _l3
 
-func _text(_l0: String, _l1: int, _l2: Color, _l3: bool = false, _l4: bool = true) -> Label:
-	var _l5 := Label.new()
-	_l5.text = w(_l0) if _l4 else _l0
-	_l5.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l5.set_meta(ROLE_META, _l1)
-	var _l6 := LabelSettings.new()
-	_l6.font_size = _rs(_l1)
-	_l6.font_color = _l2
-	var _l7 := _l1 in [TR.TITLE, TR.HEADING, TR.BUTTON]
-	var _l8: Font = theme.role_font(_l1, theme.display if _l7 and theme.display != null else theme.body)
-	_l6.font = _font(_l8, theme.role_bold(_l1, _l3), 0.0)
-	_l5.label_settings = _l6
-	_line_height(_l5, _l1)
-	TygaZenTheme.hold_reference(_l5, _l0, _l1, _tier, _l3, _l7, _ref_dx())
-	return _l5
+func _text(s: String, _l0: int, _l1: Color, _l2: bool = false, _l3: bool = true) -> Label:
+	var _l4 := Label.new()
+	_l4.text = w(s) if _l3 else s
+	_l4.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.set_meta(ROLE_META, _l0)
+	var _l5 := LabelSettings.new()
+	_l5.font_size = _rs(_l0)
+	_l5.font_color = _l1
+	var _l6 := _l0 in [TR.TITLE, TR.HEADING, TR.BUTTON]
+	var _l7: Font = theme.role_font(_l0, theme.display if _l6 and theme.display != null else theme.body)
+	_l5.font = _font(_l7, theme.role_bold(_l0, _l2), 0.0)
+	_l4.label_settings = _l5
+	_line_height(_l4, _l0)
+	TygaZenTheme.hold_reference(_l4, s, _l0, _tier, _l2, _l6, _ref_dx())
+	return _l4
 
 func _ref_dx() -> float:
 	var _l0 := _inner_w()
@@ -4581,14 +4728,14 @@ func _one_line(_l0: Label) -> void:
 	_l0.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
 	_l0.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 
-func _label(_l0: String, _l1: bool = false) -> Label:
-	var _l2 := _text(w(_l0).to_upper(), TR.CAPTION, theme.heading, true, false)
-	_spacing(_l2, 1.0)
-	_l2.set_meta(FIELD_LABEL_META, true)
-	if _l1:
-		_l2.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	FX.margins(_l2, S2 if _compact else S3, S1)
-	return _l2
+func _label(s: String, _l0: bool = false) -> Label:
+	var _l1 := _text(w(s).to_upper(), TR.CAPTION, theme.heading, true, false)
+	_spacing(_l1, 1.0)
+	_l1.set_meta(FIELD_LABEL_META, true)
+	if _l0:
+		_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margins(_l1, S2 if _compact else S3, S1)
+	return _l1
 
 static func balance_lines(_l0: Label, _l1 := 0) -> void:
 	_l0.set_meta(BALANCE_META, _l0.text.replace("\n", " "))
@@ -4635,11 +4782,11 @@ func _balanced(_l0: Label) -> Label:
 	balance_lines(_l0)
 	return _l0
 
-func _hint(_l0: String) -> Label:
-	var _l1 := _text(_l0, TR.BODY, theme.muted)
-	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	FX.margin_top(_l1, S1)
-	return _l1
+func _hint(s: String) -> Label:
+	var _l0 := _text(s, TR.BODY, theme.muted)
+	_l0.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	FX.margin_top(_l0, S1)
+	return _l0
 
 func _field(_l0: String, _l1: int) -> LineEdit:
 	var _l2 := LineEdit.new()
@@ -4696,3 +4843,633 @@ static func _flat(_l0: Color, _l1: float) -> StyleBoxFlat:
 	_l2.set_corner_radius_all(roundi(_l1))
 	_l2.anti_aliasing = true
 	return _l2
+
+const MOTION_SCREEN := "signup"
+const CROWD_BOARD_NAME := "tz-crowd-board"
+const GLASS_GRAB_NAME := "tz-glass-grab"
+const GLASS_TINT_NAME := "tz-glass-tint"
+const MONTAGE_NAME := "tz-montage"
+const SPAWN_LINKS_NAME := "tz-links"
+const GLASS_HEADING_NAME := "tz-heading"
+const STRAPLINE_NAME := "tz-strapline"
+const PICKS_NAME := "tz-picks"
+const PICK_NAME := "tz-pick"
+const HERO_HALF_NAME := "tz-hero-half"
+const WORK_HALF_NAME := "tz-work-half"
+const HERO_FILL_NAME := "tz-hero-fill"
+const DIVIDER_NAME := "tz-divider"
+const FRAME_OVER_NAME := "tz-frame-over"
+const GLASS_PICKS := 4
+const GLASS_HALF_MAX := 420.0
+const GLASS_COLUMN_MAX := 480.0
+const GLASS_HERO_SHARE := 0.86
+const WALL_HERO_STEP := 0.5
+const WALL_BLEED := 0.5
+const PICK_MAX := 96.0
+const GLASS_FACE_TINT := 0.15
+
+var _base_theme: TygaZenTheme
+var _glass_theme: TygaZenTheme
+var _glass := {}
+var _grab: TygaZenGlassGrab.Shot
+var _grab_for := Vector2i(-1, -1)
+var _crowd: TygaZenCrowd
+var _crowd_asked := false
+var _montage: Control
+var _hero: Control
+var _work: Control
+
+func first_page() -> bool:
+	var _l0 := TygaZenWizardController.Step
+	return ctl.step in [_l0.WELCOME, _l0.ROLL] and not ctl.edit_only and not ctl.login_only
+
+func light_glass_on() -> bool:
+	return first_page() or (_base_theme != null and _base_theme.panel.a < 0.95)
+
+func crowd_on() -> bool:
+	if not first_page() or theme.crowd_count <= 0.0:
+		return false
+	for _l0 in TygaZenCrowdLayout.tiers(maxf(1.0, _panel_w()), maxf(1.0, _panel_h()), theme.crowd_count):
+		if int(_l0[0]) > 0:
+			return true
+	return false
+
+func glass_tint_alpha() -> float:
+	return float(_glass.get("alpha", 1.0))
+
+func glass_behind() -> Array:
+	return [_glass.get("dark", Color.BLACK), _glass.get("light", Color.WHITE)]
+
+func glass_fill() -> Color:
+	return _glass.get("fill", theme.panel)
+
+func crowd_view() -> TygaZenCrowd:
+	return _crowd
+
+func grab() -> TygaZenGlassGrab.Shot:
+	return _grab
+
+func _page_theme() -> void:
+	if theme != _glass_theme or _base_theme == null:
+		_base_theme = theme
+	theme = _base_theme
+	_glass = {}
+	if light_glass_on():
+		_take_grab()
+		_glass = TygaZenGlassGrab.light_glass(_base_theme, _src_theme if _src_theme != null else _base_theme, _grab)
+		_glass_theme = _glass["theme"]
+		theme = _glass_theme
+
+var _src_theme: TygaZenTheme
+
+func _take_grab() -> void:
+	var _l0 := Vector2i(get_viewport().get_visible_rect().size) if is_inside_tree() else Vector2i.ZERO
+	if _grab_for == _l0 and (_grab != null or not _base_theme.dim_over_game):
+		return
+	_grab_for = _l0
+	_grab = null
+	if not _base_theme.dim_over_game:
+		return
+	var _l1: Image = _game_frame
+	_grab = TygaZenGlassGrab.take(_l1, ceili(_panel_w() / TygaZenGlassGrab.POINTS_PER_TEXEL),
+		ceili(_panel_h() / TygaZenGlassGrab.POINTS_PER_TEXEL), Color(0, 0, 0, _base_theme.dim_alpha))
+
+var _game_frame: Image
+
+func _grab_game_frame() -> void:
+	_game_frame = null
+	if DisplayServer.get_name() == "headless" or get_viewport() == null:
+		return
+	var _l0 := get_viewport().get_texture()
+	if _l0 != null:
+		var _l1 := _l0.get_image()
+		if _l1 != null and not _l1.is_empty():
+			_game_frame = _l1
+
+func _crowd_board(_l0: float) -> Control:
+	var _l1 := Control.new()
+	_l1.name = CROWD_BOARD_NAME
+	_l1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l2 := Panel.new()
+	_l2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l2.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l2.add_theme_stylebox_override("panel", _flat(Color.WHITE, _l0))
+	_l2.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	_l1.add_child(_l2)
+	if _grab != null and _grab.texture != null:
+		var _l3 := TextureRect.new()
+		_l3.name = GLASS_GRAB_NAME
+		_l3.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l3.texture = _grab.texture
+		_l3.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_l3.stretch_mode = TextureRect.STRETCH_SCALE
+		_l2.add_child(_l3)
+		var _l4 := func() -> void:
+			if not is_instance_valid(_l3) or not _l3.is_inside_tree() or _frame == null:
+				return
+			_l3.size = Vector2(_panel_w(), _panel_h())
+			var _l5 := _frame.get_global_transform().affine_inverse() * _l1.get_global_rect().position
+			_l3.position = -_l5.round()
+		_l1.resized.connect(_l4)
+		_l1.item_rect_changed.connect(_l4)
+	var _l6 := ColorRect.new()
+	_l6.name = GLASS_TINT_NAME
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l6.color = Color(1, 1, 1, glass_tint_alpha())
+	_l6.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l2.add_child(_l6)
+	return _l1
+
+func _add_crowd(_l0: Control) -> void:
+	if not crowd_on():
+		return
+	var _l1 := config.title_slug if config != null else ""
+	var _l2: TygaZenSession.PlayerRef = session.current() if session != null else null
+	var _l3 := _l2.persona_key if _l2 != null else ""
+	var _l4 := _l2.handle if _l2 != null else ""
+	if _crowd == null or not is_instance_valid(_crowd):
+		_crowd = TygaZenCrowd.new()
+		_crowd.use(theme.crowd_count, theme.crowd_dim, TygaZenMotion.reduced(theme))
+		_crowd.show_faces(TygaZenCrowd.initial(_l1, _l3, _l4))
+	else:
+		_crowd.use(theme.crowd_count, theme.crowd_dim, TygaZenMotion.reduced(theme))
+	if _crowd.get_parent() != null:
+		_crowd.get_parent().remove_child(_crowd)
+	_l0.add_child(_crowd)
+	_l0.move_child(_crowd, 0)
+	if not _crowd_asked and config != null and client != null and is_inside_tree():
+		_crowd_asked = true
+		_fresh_crowd(_l1, _l3, _l4)
+
+func _fresh_crowd(_l0: String, _l1: String, _l2: String) -> void:
+	var _l3 := TygaZenRoster.new(config, self)
+	await TygaZenCrowd.fresh(self, _l3, _l0, _l1, _l2)
+
+static var _opaque_bounds := {}
+
+static func opaque_bounds(_l0: Texture2D) -> Rect2:
+	if _l0 == null:
+		return Rect2(0, 0, 1, 1)
+	if _opaque_bounds.has(_l0):
+		return _opaque_bounds[_l0]
+	var _l1 := Rect2(0, 0, 1, 1)
+	var _l2 := _l0.get_image()
+	if _l2 != null and not _l2.is_empty():
+		if _l2.is_compressed():
+			_l2.decompress()
+		var w := _l2.get_width()
+		var _l3 := _l2.get_height()
+		var _l4 := w
+		var _l5 := _l3
+		var _l6 := -1
+		var _l7 := -1
+		for _l8 in _l3:
+			for x in w:
+				if _l2.get_pixel(x, _l8).a > 0.1:
+					_l4 = mini(_l4, x)
+					_l6 = maxi(_l6, x)
+					_l5 = mini(_l5, _l8)
+					_l7 = maxi(_l7, _l8)
+		if _l6 >= _l4:
+			_l1 = Rect2(float(_l4) / w, float(_l5) / _l3, float(_l6 - _l4 + 1) / w, float(_l7 - _l5 + 1) / _l3)
+	_opaque_bounds[_l0] = _l1
+	return _l1
+
+func _glass_gutter() -> float:
+	return S1 if _land and _compact else S4
+
+func _build_glass_page() -> TygaZenCandyButton:
+	var _l0 := _glass_gutter()
+	var _l1 := theme.shadow_offset
+	var _l2 := floorf(_panel_w() - _insets.x - _insets.z - 2.0 * _l0 - _l1)
+	var _l3 := floorf(_panel_h() - _insets.y - _insets.w - 2.0 * _l0 - _l1)
+	var _l4 := MarginContainer.new()
+	_l4.name = "tz-root"
+	_l4.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_face_shift = Vector2(_l1, _l1) * 0.5
+	_l4.add_theme_constant_override("margin_left", roundi(_insets.x + _l0 + _face_shift.x))
+	_l4.add_theme_constant_override("margin_top", roundi(_insets.y + _l0 + _face_shift.y))
+	_l4.add_theme_constant_override("margin_right", roundi(_insets.z + _l0 - _face_shift.x))
+	_l4.add_theme_constant_override("margin_bottom", roundi(_insets.w + _l0 - _face_shift.y))
+	_frame.add_child(_l4)
+	_root_margin = _l4
+	_base_top = _insets.y + _l0
+	_base_foot = _insets.w + _l0
+	var _l5 := CenterContainer.new()
+	_l5.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l4.add_child(_l5)
+
+	var _l6 := Control.new()
+	_l6.name = "tz-shadow"
+	_l6.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l5.add_child(_l6)
+	_card_box = _l6
+	_card = PanelContainer.new()
+	_card.name = CARD_NAME
+	var _l7 := _flat(Color(0, 0, 0, 0), theme.panel_radius)
+	_l7.set_border_width_all(1)
+	_l7.border_color = theme.panel_stroke
+	_card.add_theme_stylebox_override("panel", _l7)
+	var _l8 := TygaZenThemeSlot.apply(_card, theme.panel_frame, false)
+	var _l9 := theme.panel_frame
+	var _l10 := _pad()
+	var _l11 := _l10 + (float(_l9.border_left) if _l8 else 0.0)
+	var _l12 := _l10 + (float(_l9.border_right) if _l8 else 0.0)
+	var _l13 := _l10 + (float(_l9.border_top) if _l8 else 0.0)
+	var _l14 := _l10 + (float(_l9.border_bottom) if _l8 else 0.0)
+	var _l15 := 0.0 if _l8 else 1.0
+	var _l16: StyleBox = _card.get_theme_stylebox("panel")
+	for _l17 in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		_l16.set_content_margin(_l17, 0.0)
+	_card.clip_contents = true
+	var _l18 := _l11 + _l12 + 2.0 * _l15
+	var _l19 := _l13 + _l14 + 2.0 * _l15
+	var _l20 := _l3 - _l19
+
+	var _l21 := floorf(minf(minf((_l2 - _l18 - COL_GAP) * 0.5, GLASS_HALF_MAX), _l20 * 1.2)) if _land \
+		else floorf(minf(_l2 - _l18, GLASS_COLUMN_MAX))
+	var _l22 := w("Become a " + theme.brand)
+	var _l23 := theme.welcome_subtitle
+	var _l24 := float(_rs(TR.TITLE))
+	var _l25 := float(_rs(TR.BODY))
+	var _l26 := (34.0 if _tier == TT.PHONE else (42.0 if _tier == TT.TABLET else 52.0)) * 0.9 / 0.72
+	_l24 = maxf(_l24, floorf(minf(_l26, 2.0 * _l21 / maxf(1.0, _l22.length() * 0.62))))
+	var _l27 := maxf(1.0, ceilf(_l22.length() * 0.68 * _l24 / _l21)) * _l24 * 1.15
+	var _l28 := 0.0 if _l23.is_empty() else S1 + maxf(1.0, ceilf(_l23.length() * 0.55 * _l25 / _l21)) * _l25 * 1.3
+	var _l29 := S2 if _compact else S4
+	var _l30 := _l29 + _pill_h() + maxf(1.0, _l1) + S2 + MIN_HIT
+	var _l31 := floorf(minf(PICK_MAX, (_l21 - (GLASS_PICKS - 1) * S2) / GLASS_PICKS))
+	if _land:
+		_l31 = minf(_l31, floorf(_l20 - _l27 - _l28 - _l29 - _l30 - S2))
+	_l31 = maxf(MIN_HIT, _l31)
+	var _l32 := _l27 + _l28 + _l29 + _l31 + _l30
+	var _l33 := _l21
+	var _l34 := minf(_l21, _l20) if _land else floorf(clampf(_l20 - _l32 - S3 - S2, 2.0 * MIN_HIT, _l21))
+	var _l35 := (2.0 * _l21 + COL_GAP + _l18) if _land else (_l21 + _l18)
+	_card.custom_minimum_size = Vector2(_l35, 0)
+
+	var _l36 := 0.0
+	var _l37 := 0.0
+	var _l38 := 0.0
+	var _l39 := 0.0
+	if _l8 and _l9.texture != null:
+		var _l40 := opaque_bounds(_l9.texture)
+		var _l41 := _l9.texture.get_size()
+		_l36 = floorf(_l40.position.x * _l41.x)
+		_l37 = floorf(_l40.position.y * _l41.y)
+		_l38 = floorf((1.0 - _l40.end.x) * _l41.x)
+		_l39 = floorf((1.0 - _l40.end.y) * _l41.y)
+
+	var _l42 := maxf(0.0, theme.panel_radius - _l15)
+	var _l43 := Panel.new()
+	_l43.name = MONTAGE_NAME
+	_l43.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var _l44 := _flat(Color.WHITE, 0.0)
+	if _land:
+		_l44.corner_radius_top_left = roundi(_l42)
+		_l44.corner_radius_bottom_left = roundi(_l42)
+	else:
+		_l44.corner_radius_top_left = roundi(_l42)
+		_l44.corner_radius_top_right = roundi(_l42)
+	_l43.add_theme_stylebox_override("panel", _l44)
+	_l43.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+	_montage = _l43
+	var _l45 := Control.new()
+	_l45.name = "tz-wall"
+	_l45.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l45.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l43.add_child(_l45)
+	_add_crowd(_l45)
+	var _l46 := floorf(GLASS_HERO_SHARE * minf(_l33, _l34))
+	var _l47 := Control.new()
+	_l47.name = PREVIEW_NAME
+	_l47.set_meta(PLAYER_META, true)
+	_l47.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l43.add_child(_l47)
+	_hero = _l47
+	var _l48 := func(s: float) -> void:
+		for c in _l47.get_children():
+			_l47.remove_child(c)
+			c.queue_free()
+		_l47.size = Vector2(s, s)
+		var _l49: Control = _framed(_face_texture(), s, false)
+		_l49.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if TygaZenThemeSlot.is_set(theme.avatar_frame):
+			var _l50 := theme.avatar_frame.inner_window
+			var _l51 := Panel.new()
+			_l51.name = HERO_FILL_NAME
+			_l51.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_l51.position = Vector2(_l50.position.x * s, _l50.position.y * s)
+			_l51.size = Vector2(_l50.size.x * s, _l50.size.y * s)
+			_l51.add_theme_stylebox_override("panel", _flat(glass_fill(), 0.5 * minf(_l50.size.x, _l50.size.y) * s))
+			_l47.add_child(_l51)
+		_l47.add_child(_l49)
+	_l48.call(_l46)
+	if _crowd != null:
+		_crowd.glass(GLASS_FACE_TINT, glass_fill())
+
+	var _l52 := FX.make(false, WORK_HALF_NAME)
+	_l52.justify = FX.Justify.CENTER
+	_l52.custom_minimum_size.x = _l21
+	_work = _l52
+	var _l53 := _heading("Become a " + theme.brand, TR.TITLE)
+	_l53.name = GLASS_HEADING_NAME
+	_l53.label_settings.font_size = roundi(_l24)
+	_l53.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l52.add_child(_l53)
+	if title_look_on():
+		_title_look(_l53, _l24)
+	if not _l23.is_empty():
+		var _l54 := _balanced(_hint(_l23))
+		_l54.name = STRAPLINE_NAME
+		_l52.add_child(_l54)
+	var _l55 := HBoxContainer.new()
+	_l55.name = PICKS_NAME
+	_l55.alignment = BoxContainer.ALIGNMENT_CENTER
+	_l55.add_theme_constant_override("separation", roundi(S2))
+	FX.margin_top(_l55, _l29)
+	var _l56 := []
+	for _l57 in ctl.deal.size():
+		if _l56.size() >= GLASS_PICKS:
+			break
+		_l56.append(_l57)
+	if ctl.deal_index >= GLASS_PICKS and ctl.deal_index < ctl.deal.size() and not _l56.is_empty():
+		_l56[_l56.size() - 1] = ctl.deal_index
+	for _l58 in _l56:
+		var c := _cell(_thumb(ctl.deal[_l58]), _l58 == ctl.deal_index, ctl.pick_deal.bind(_l58), _l31)
+		c.name = PICK_NAME
+		for _l54 in ["normal", "hover", "pressed", "focus"]:
+			var _l59 := c.get_theme_stylebox(_l54) as StyleBoxFlat
+			if _l59 != null:
+				_l59.bg_color = Color(0, 0, 0, 0)
+		_l55.add_child(c)
+	_l52.add_child(_l55)
+	var _l60 := _button("Reroll", ctl.reroll, false)
+	var _l61 := _button("That's me", ctl.this_is_me, true)
+	_pills = FX.make(true, PILLS_NAME)
+	FX.margin_top(_pills, _l29)
+	_pills.add_child(_l60)
+	_pills.add_child(_l61)
+	_layout_pills(_l60, _l61, true, _l21)
+	_pill_pair = [_l60, _l61]
+	_pill_row = true
+	_pill_host_w = _l21
+	_l52.add_child(_pills)
+	if not ctl.error.is_empty():
+		var _l62 := _text(ctl.error, TR.BODY, theme.field_error, true)
+		_l62.name = ERROR_NAME
+		_l62.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		FX.margin_top(_l62, S2)
+		_l52.add_child(_l62)
+	var _l63 := HFlowContainer.new()
+	_l63.name = SPAWN_LINKS_NAME
+	quiet_row(_l63)
+	_l63.add_child(_link("Not now", back_pressed))
+	_l63.add_child(_link("Log in", ctl.start_login.bind(false)))
+	FX.margin_top(_l63, S2)
+	_l52.add_child(_l63)
+
+	var _l64 := theme.panel_stroke
+	if _land:
+		var _l65 := HBoxContainer.new()
+		_l65.name = "tz-cols"
+		_l65.add_theme_constant_override("separation", 0)
+		_l43.custom_minimum_size = Vector2(_l21 + _l11 + (COL_GAP - 1.0) * 0.0, _l34)
+		_l43.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		var _l66 := Control.new()
+		_l66.name = HERO_HALF_NAME
+		_l66.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l66.custom_minimum_size = Vector2(_l21 + _l11 - _l36, _l34)
+		_l66.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		_l43.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_l43.offset_left = _l36
+		_l43.offset_top = _l37
+		_l43.offset_bottom = -_l39
+		_l66.add_child(_l43)
+		_l65.add_child(_l66)
+		var _l67 := ColorRect.new()
+		_l67.name = DIVIDER_NAME
+		_l67.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l67.color = _l64
+		_l67.custom_minimum_size = Vector2(1, 0)
+		_l65.add_child(_l67)
+		var _l68 := MarginContainer.new()
+		_l68.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l68.add_theme_constant_override("margin_left", roundi(COL_GAP - 1.0))
+		_l68.add_theme_constant_override("margin_right", roundi(_l12))
+		_l68.add_theme_constant_override("margin_top", roundi(_l13))
+		_l68.add_theme_constant_override("margin_bottom", roundi(_l14))
+		_l68.add_child(_l52)
+		_l65.add_child(_l68)
+		_card.add_child(_l65)
+		_card.custom_minimum_size.y = minf(_l3, maxf(_l34 + _l13 + _l14, 0.0))
+	else:
+		var _l69 := VBoxContainer.new()
+		_l69.name = "tz-cols"
+		_l69.add_theme_constant_override("separation", 0)
+		var _l70 := Control.new()
+		_l70.name = HERO_HALF_NAME
+		_l70.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l70.custom_minimum_size = Vector2(0, _l34 + _l13 - _l37)
+		_l43.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		_l43.offset_left = _l36
+		_l43.offset_top = _l37
+		_l43.offset_right = -_l38
+		_l70.add_child(_l43)
+		_l69.add_child(_l70)
+		var _l67 := ColorRect.new()
+		_l67.name = DIVIDER_NAME
+		_l67.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l67.color = _l64
+		_l67.custom_minimum_size = Vector2(0, 1)
+		_l69.add_child(_l67)
+		var _l68 := MarginContainer.new()
+		_l68.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l68.add_theme_constant_override("margin_left", roundi(_l11))
+		_l68.add_theme_constant_override("margin_right", roundi(_l12))
+		_l68.add_theme_constant_override("margin_top", roundi(S3))
+		_l68.add_theme_constant_override("margin_bottom", roundi(_l14))
+		_l52.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_l68.add_child(_l52)
+		_l69.add_child(_l68)
+		_card.add_child(_l69)
+	if _l8:
+		var _l71 := Panel.new()
+		_l71.name = FRAME_OVER_NAME
+		_l71.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_l71.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		TygaZenThemeSlot.apply(_l71, theme.panel_frame, false)
+		_card.add_child(_l71)
+
+	var _l72 := _crowd_board(theme.panel_radius)
+	_l6.add_child(_l72)
+	_l6.add_child(_card)
+	var _l73 := func() -> void:
+		if not is_instance_valid(_card) or not is_instance_valid(_l6):
+			return
+		var _l74 := _card.get_combined_minimum_size()
+		_l74.y = minf(_l74.y, _l3)
+		_card.size = _l74
+		_card.position = Vector2.ZERO
+		_l72.position = Vector2.ZERO
+		_l72.size = _l74
+		_l6.custom_minimum_size = _l74 + Vector2(_l1, _l1)
+	_card.minimum_size_changed.connect(_l73)
+	_l73.call()
+
+	var _l75 := func() -> void:
+		if not is_instance_valid(_l43) or _l43.size.x < 1.0:
+			return
+		var _l76 := _l43.size
+		var _l77 := TygaZenCrowdLayout.tiers(_l76.x, _l76.y, theme.crowd_count)
+		var _l62 := roundf(WALL_BLEED * (int(_l77[_l77.size() - 1][1]) if _l77.size() > 0 else 32))
+		_l45.offset_left = -_l62
+		_l45.offset_top = -_l62
+		_l45.offset_right = _l62
+		_l45.offset_bottom = _l62
+		if _crowd != null and is_instance_valid(_crowd):
+			_crowd.edge(_l62 + _l76.x if _land else _l62 + _l76.y, _land)
+		var _l78 := _l76.x - (_l11 - _l36) - (0.0 if _land else (_l12 - _l38))
+		var _l79 := _l76.y - (_l13 - _l37) - ((_l14 - _l39) if _land else 0.0)
+		var _l80 := minf(_l76.x, _l76.y)
+		var s := floorf(lerpf(GLASS_HERO_SHARE * minf(_l78, _l79), _l80, WALL_HERO_STEP))
+		if s >= MIN_HIT and absf(s - _l47.size.x) > 0.5:
+			_l48.call(s)
+		_l47.position = ((_l76 - _l47.size) * 0.5).floor()
+		if _crowd != null and is_instance_valid(_crowd):
+			_crowd.pop_from(Vector2(_l62, _l62) + _l47.position + _l47.size * 0.5)
+	_l43.resized.connect(_l75)
+	return _l61
+
+var _last_title := ""
+
+static func title_look_on() -> bool:
+	return TygaZenTheme.default_title_font() != null
+
+func _title_look(_l0: Label, _l1: float) -> void:
+	var _l2: Font = theme.heading_font if theme.heading_font != null else TygaZenTheme.default_title_font()
+	if _l2 == null:
+		return
+	_l0.label_settings.font = _font(_l2, false, 1.0)
+	_l0.label_settings.font_size = roundi(_l1)
+	_l0.label_settings.line_spacing = TygaZenTheme.line_height(TR.TITLE) * _l0.label_settings.font_size - _l0.label_settings.font.get_height(_l0.label_settings.font_size)
+	_l0.label_settings.font_color = TygaZenTitleGlyphs.MID
+	_l0.label_settings.outline_size = 0
+	_l0.label_settings.shadow_size = 0
+	_l0.label_settings.shadow_color = Color(0, 0, 0, 0)
+	_l0.set_meta(TygaZenTitleGlyphs.LOOK_META, true)
+	if _l0.has_meta(&"tz_ref_y"):
+		_l0.custom_minimum_size.y = float(_l0.get_meta(&"tz_ref_base", 0.0))
+		_l0.remove_meta(&"tz_ref_y")
+	var _l3 := TygaZenTitleGlyphs.attach(_l0)
+	if not TygaZenMotion.reduced(theme) and _l0.text != _last_title:
+		_last_title = _l0.text
+		_l3.pop(TygaZenMotion.now_ms())
+
+static var page_motion := true
+
+var _opened := false
+var _open_at := -1.0
+var _close_at := -1.0
+var _built_step := -1
+var _step_at := -1.0
+var _step_fading := false
+var _card_moving := false
+var _burst: TygaZenMotion.Burst
+var _burst_state := 0
+var _gone := false
+
+func _after_build(_l0: Control) -> void:
+	var _l1 := TygaZenMotion.now_ms()
+	if not _opened:
+		_opened = true
+		_open_at = _l1 if page_motion else -1.0
+		TygaZenMotion.raise_open(MOTION_SCREEN)
+	elif _built_step >= 0 and _built_step != ctl.step and page_motion:
+		_step_at = _l1
+		_step_fading = true
+	_built_step = ctl.step
+	if _burst != null:
+		_burst.attach(_frame)
+	if ctl.step == TygaZenWizardController.Step.DONE and _burst_state < 2 and _l0 != null and not ctl.logging_in \
+			and not ctl.edit_only:
+		_burst_state = 1
+		var _l2 := _l0
+		var _l3 := func() -> void:
+			if _burst_state == 1 and is_instance_valid(_l2) and _l2.is_inside_tree():
+				_start_burst(_l2)
+		_l2.resized.connect(_l3, CONNECT_ONE_SHOT | CONNECT_DEFERRED)
+	_apply_motion()
+
+func _start_burst(_l0: Control) -> void:
+	_burst_state = 2
+	var _l1: Control = _l0.candy if _l0 is TygaZenCandyButton and (_l0 as TygaZenCandyButton).candy != null else _l0
+	TygaZenMotion.raise_success(MOTION_SCREEN, _l1.get_global_rect())
+	if theme.burst != TygaZenTheme.BURST_DEFAULT or TygaZenMotion.reduced(theme):
+		return
+	var _l2 := _step_at + TygaZenMotion.dur(TygaZenMotion.STEP_MS, theme) if _step_fading else TygaZenMotion.now_ms()
+	var c := _l1.get_global_rect().get_center()
+	var _l3 := _frame.get_global_transform().affine_inverse() * c
+	_burst = TygaZenMotion.Burst.new(_l3, theme, _l2)
+	_burst.attach(_frame)
+	_burst.tick()
+
+func _close_page() -> bool:
+	if not page_motion or not is_inside_tree() or _card_box == null or TygaZenMotion.dur(TygaZenMotion.CLOSE_MS, theme) <= 0.0:
+		TygaZenMotion.raise_close(MOTION_SCREEN)
+		return false
+	TygaZenMotion.raise_close(MOTION_SCREEN)
+	_close_at = TygaZenMotion.now_ms()
+	_backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_frame.propagate_call("set_mouse_filter", [Control.MOUSE_FILTER_IGNORE])
+	_apply_motion()
+	return true
+
+func _apply_motion() -> void:
+	if _gone or _card_box == null or not is_instance_valid(_card_box):
+		return
+	var _l0 := TygaZenMotion.reduced(theme)
+	var _l1 := TygaZenMotion.now_ms()
+	var _l2 := Vector2.ONE
+	var _l3 := false
+	if _close_at >= 0.0:
+		var _l4 := _l1 - _close_at
+		_l2 = TygaZenMotion.close(_l4, theme, _l0)
+		_l3 = true
+		if _l4 >= TygaZenMotion.dur(TygaZenMotion.CLOSE_MS, theme):
+			_gone = true
+			_l2.y = 0.0
+			queue_free()
+	elif _open_at >= 0.0:
+		var _l4 := _l1 - _open_at
+		_l2 = TygaZenMotion.open(_l4, theme, _l0)
+		_l3 = true
+		if _l4 >= TygaZenMotion.dur(TygaZenMotion.OPEN_MS, theme):
+			_open_at = -1.0
+			_l3 = false
+	if _l3 or _card_moving:
+		var s := _l2.x if _l3 else 1.0
+		var _l5 := _l2.y if _l3 else 1.0
+		_card_box.pivot_offset = _card_box.size * 0.5
+		_card_box.scale = Vector2(s, s)
+		_card_box.modulate.a = _l5
+		var _l6 := Color(0, 0, 0, theme.dim_alpha) if theme.dim_over_game else theme.background
+		_backdrop.color = Color(_l6.r, _l6.g, _l6.b, _l6.a * _l5)
+		if _crowd != null and is_instance_valid(_crowd):
+			_crowd.modulate.a = _l5 if _l3 and _close_at >= 0.0 else 1.0
+		_card_moving = _l3
+	if _step_fading and _card != null and _close_at < 0.0:
+		var _l4 := _l1 - _step_at
+		var _l7 := TygaZenMotion.step(_l4, theme)
+		var _l8 := _l4 >= TygaZenMotion.dur(TygaZenMotion.STEP_MS, theme)
+		for c in _card.get_children():
+			if c is CanvasItem:
+				(c as CanvasItem).modulate.a = 1.0 if _l8 else _l7
+		if _l8:
+			_step_fading = false
+			_step_at = -1.0
+	if _burst != null:
+		_burst.tick()
+		if _burst.over:
+			_burst = null

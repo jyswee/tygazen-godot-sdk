@@ -69,6 +69,18 @@ func resolve(_l0: TygaZenTheme, _l1: bool) -> TygaZenTheme:
 
 func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 	var _l2 := _l1
+	if _l0.motion_scale != null:
+		_l2.motion_scale = _l0.motion_scale
+	if _l0.motion_speed != null:
+		_l2.motion_speed = _l0.motion_speed
+	if not _l0.motion_burst.is_empty():
+		_l2.burst = {"none": TygaZenTheme.BURST_NONE, "game": TygaZenTheme.BURST_GAME}.get(_l0.motion_burst, TygaZenTheme.BURST_DEFAULT)
+	if _l0.motion_reduced == true:
+		_l2.reduced_motion = true
+	if _l0.crowd_count != null:
+		_l2.crowd_count = _l0.crowd_count
+	if _l0.crowd_dim != null:
+		_l2.crowd_dim = _l0.crowd_dim
 	var _l3: Dictionary = _l0.colors
 	if _l3.has("page"):
 		_l2.background = _l3["page"]

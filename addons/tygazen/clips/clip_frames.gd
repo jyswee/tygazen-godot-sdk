@@ -28,6 +28,16 @@ static func rgba(_l0: Image, _l1: Rect2i, _l2: Rect2i, _l3: Vector2i) -> PackedB
 	_l5.blit_rect(_l4, Rect2i(Vector2i.ZERO, _l2.size), _l2.position)
 	return _l5.get_data()
 
+const NO_ASYNC := "this renderer has no asynchronous read-back (the Compatibility renderer): recording would stall " + \
+	"the game, so nothing is recorded (use Forward+ or Mobile)"
+
+static var async_override := -1
+
+static func async_readback() -> bool:
+	if async_override >= 0:
+		return async_override == 1
+	return RenderingServer.get_rendering_device() != null
+
 static func read_async(_l0: Texture2D, _l1: Callable) -> bool:
 	var _l2 := RenderingServer.get_rendering_device()
 	if _l2 == null or _l0 == null:

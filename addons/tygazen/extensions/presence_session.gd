@@ -158,7 +158,7 @@ func watch(_l0: Variant) -> Dictionary:
 	for _l6 in _l5:
 		_watch_worker(_l1, _l3, _l4)
 	if not _l4.is_open():
-		await _l4.opened
+		await TygaZenExit.until(_l4.opened)
 	return _watch_answer(_l3)
 
 func _watch_answer(_l0: Dictionary) -> Dictionary:
@@ -470,7 +470,9 @@ func _wait(_l0: Callable) -> Variant:
 		_l2.create_timer(_timeout_ms / 1000.0, true, false, true).timeout.connect(
 			func() -> void: _l1.open("the realtime client did not answer in %d ms" % _timeout_ms))
 	if not _l1.is_open():
-		await _l1.opened
+		await TygaZenExit.until(_l1.opened)
+		if not _l1.is_open():
+			return "quitting"
 	return _l1.value
 
 func _wait_pair(_l0: Callable) -> Array:

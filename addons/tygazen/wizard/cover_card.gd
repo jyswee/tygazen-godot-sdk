@@ -7,6 +7,9 @@ const EDIT_NAME := "tz-cover-edit"
 const FACE_NAME := "tz-cover-face"
 const HANDLE_NAME := "tz-cover-handle"
 const LINE_NAME := "tz-cover-line"
+const BODY_NAME := "tz-cover-card-body"
+const TEXT_NAME := "tz-cover-card-text"
+const DROP_NAME := "tz-cover-face-drop"
 const PICTURE_NAME := "tz-cover-picture"
 const EDIT_SIZE := 44.0
 const EDIT_INSET := 8.0
@@ -156,59 +159,78 @@ func _compose() -> void:
 		_banner.add_child(_pencil())
 
 	var _l7 := face_size()
-	var _l8 := MarginContainer.new()
-	_l8.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l8.add_theme_constant_override("margin_left", 16)
-	_l8.add_theme_constant_override("margin_right", 16)
-	_l8.add_theme_constant_override("margin_bottom", 14)
-	_l2.add_child(_l8)
-	var _l9 := HBoxContainer.new()
-	_l9.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l9.add_theme_constant_override("separation", 12)
-	_l8.add_child(_l9)
-	var _l10 := Control.new()
-	_l10.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l10.custom_minimum_size = Vector2(_l7, _l7)
-	_l10.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	_l9.add_child(_l10)
-	var _l11 := face_well(_l7, str(opts.get("avatarUrl", "")) if pictures and opts.get("avatarUrl") is String else "")
-	_l11.name = FACE_NAME
-	(_l11.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(3)
-	(_l11.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = style.accent
-	_l11.position = Vector2(0, -_l7 / 2.0)
-	_l11.size = Vector2(_l7, _l7)
-	var _l12 := text(TygaZenFoundersWall.initial(str(opts.get("handle")) if opts.get("handle") is String else ""),
-		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), initial_ink(style), true, null, true, TygaZenTheme.TypeRole.HEADING)
-	_l12.name = TygaZenCoverPicker.INITIAL_NAME
-	_l12.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l12.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_l12.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l11.add_child(_l12)
-	_l11.move_child(_l12, 0)
-	for _l13 in _l11.get_children():
-		if _l13 is TextureRect:
-			var _l14 := _l13 as TextureRect
-			_l14.draw.connect(func() -> void:
-				if _l14.texture != null and is_instance_valid(_l12) and not _l12.is_queued_for_deletion():
-					_l12.queue_free())
-	_l10.add_child(_l11)
-	var _l15 := VBoxContainer.new()
+	var _l8 := tier == TygaZenTheme.TextTier.PHONE
+	var _l9 := 16.0 if _l8 else 24.0
+	var _l10 := 0.59 if _l8 else 0.53
+	var _l11 := 2 if _l8 else 4
+	var _l12 := MarginContainer.new()
+	_l12.name = BODY_NAME
+	_l12.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l12.add_theme_constant_override("margin_left", int(_l9))
+	_l12.add_theme_constant_override("margin_right", int(_l9))
+	_l12.add_theme_constant_override("margin_top", 8)
+	_l12.add_theme_constant_override("margin_bottom", int(_l9))
+	_l12.custom_minimum_size.y = _l7 * (1.0 - _l10) + _l9
+	_l2.add_child(_l12)
+	var _l13 := HBoxContainer.new()
+	_l13.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l13.add_theme_constant_override("separation", 12)
+	_l13.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_l12.add_child(_l13)
+	var _l14 := Control.new()
+	_l14.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l14.custom_minimum_size = Vector2(_l7, 0)
+	_l14.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	_l13.add_child(_l14)
+	var _l15 := Control.new()
+	_l15.name = DROP_NAME
 	_l15.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l15.add_theme_constant_override("separation", 0)
-	_l15.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_l9.add_child(_l15)
-	_l15.add_child(gap(6))
-	var _l16: Font = style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body)
-	var _l17 := text(str(opts.get("handle", "")) if opts.get("handle") is String else "",
-		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true, _l16, true, TygaZenTheme.TypeRole.HEADING)
-	_l17.name = HANDLE_NAME
-	wrap_when_cut(_l17)
-	_l15.add_child(_l17)
+	_l15.position = Vector2(0, -8.0 - _l7 * _l10)
+	_l15.size = Vector2(_l7, _l7)
+	_l15.draw.connect(func() -> void:
+		for _l16 in 3:
+			var _l17 := 2.0 * _l16
+			_l15.draw_circle(Vector2(_l7 / 2.0, _l7 / 2.0 + 4.0), _l7 / 2.0 + _l17, Color(0, 0, 0, 0.11), true, -1.0, true))
+	_l14.add_child(_l15)
+	var _l18 := face_well(_l7, str(opts.get("avatarUrl", "")) if pictures and opts.get("avatarUrl") is String else "")
+	_l18.name = FACE_NAME
+	(_l18.get_theme_stylebox("panel") as StyleBoxFlat).set_border_width_all(_l11)
+	(_l18.get_theme_stylebox("panel") as StyleBoxFlat).border_color = Color(style.panel, 1.0)
+	(_l18.get_theme_stylebox("panel") as StyleBoxFlat).bg_color = style.accent
+	_l18.position = Vector2(0, -8.0 - _l7 * _l10)
+	_l18.size = Vector2(_l7, _l7)
+	var _l19 := text(TygaZenFoundersWall.initial(str(opts.get("handle")) if opts.get("handle") is String else ""),
+		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), initial_ink(style), true, null, true, TygaZenTheme.TypeRole.HEADING)
+	_l19.name = TygaZenCoverPicker.INITIAL_NAME
+	_l19.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l19.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_l19.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l18.add_child(_l19)
+	_l18.move_child(_l19, 0)
+	for _l20 in _l18.get_children():
+		if _l20 is TextureRect:
+			var _l21 := _l20 as TextureRect
+			_l21.draw.connect(func() -> void:
+				if _l21.texture != null and is_instance_valid(_l19) and not _l19.is_queued_for_deletion():
+					_l19.queue_free())
+	_l14.add_child(_l18)
+	var _l22 := VBoxContainer.new()
+	_l22.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l22.add_theme_constant_override("separation", 0)
+	_l22.name = TEXT_NAME
+	_l22.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_l13.add_child(_l22)
+	var _l23: Font = style.role_font(TygaZenTheme.TypeRole.HEADING, style.display if style.display != null else style.body)
+	var _l24 := text(str(opts.get("handle", "")) if opts.get("handle") is String else "",
+		style.role_size(TygaZenTheme.TypeRole.HEADING, tier), style.ink, true, _l23, true, TygaZenTheme.TypeRole.HEADING)
+	_l24.name = HANDLE_NAME
+	wrap_when_cut(_l24)
+	_l22.add_child(_l24)
 	if opts.get("line") is String and not (opts["line"] as String).is_empty():
-		var _l18 := wrapped(text(opts["line"], style.role_size(TygaZenTheme.TypeRole.CAPTION, tier), style.muted, false, null,
+		var _l25 := wrapped(text(opts["line"], style.role_size(TygaZenTheme.TypeRole.CAPTION, tier), style.muted, false, null,
 			true, TygaZenTheme.TypeRole.CAPTION), false)
-		_l18.name = LINE_NAME
-		_l15.add_child(_l18)
+		_l25.name = LINE_NAME
+		_l22.add_child(_l25)
 	_load_banner()
 
 func _pencil() -> Button:

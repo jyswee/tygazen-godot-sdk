@@ -580,6 +580,7 @@ func _heading(_l0: String) -> Label:
 		_l1.label_settings.shadow_size = 2
 		_l1.label_settings.shadow_color = _l2[0]
 		_l1.label_settings.shadow_offset = _l2[1]
+	TygaZenTitleGlyphs.treat(_l1, theme, float(_l1.label_settings.font_size))
 	return _l1
 
 func _body(_l0: String) -> Label:
@@ -893,6 +894,15 @@ func _link(_l0: String, _l1: String, _l2: Callable) -> Button:
 	_l3.add_child(_l6)
 	_size_link(_l3, _l6)
 	_l3.pressed.connect(_l2)
+	if theme.gloss:
+		var _l7: Array = theme.pill_label(false)
+		var _l8 := TygaZenCandyPill.label_inks(theme.secondary, _l7[0], _l7[1])
+		var _l9 := TygaZenCandyPill.dress(_l3, MIN_HIT, -1.0, theme.secondary, _l7[0], _l7[1], theme.reduced_motion, Color(0, 0, 0, 0), "")
+		_l6.label_settings.font_color = _l8[0]
+		if _l8[1].a > 0.0:
+			_l6.label_settings.outline_color = _l8[1]
+			_l6.label_settings.outline_size = 1
+		_l9.carry(_l6)
 	return _l3
 
 func _size_link(_l0: Button, _l1: Label) -> void:

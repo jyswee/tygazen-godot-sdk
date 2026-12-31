@@ -236,27 +236,51 @@ func themed_pill(_l0: Button, _l1: bool, _l2: float, _l3: int, _l4: float, _l5: 
 	_l0.text = _l0.text.to_upper()
 	if not _l8.gloss:
 		return
-	_l0.add_theme_color_override("font_shadow_color", TygaZenTheme.darken(_l9, 0.55))
-	_l0.add_theme_constant_override("shadow_offset_x", 0)
-	_l0.add_theme_constant_override("shadow_offset_y", 2)
-	var _l20 := Label.new()
-	_l20.name = PILL_LABEL_NAME
-	_l20.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_l20.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_l20.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_l20.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var _l21 := LabelSettings.new()
-	_l21.font = _l18
-	_l21.font_size = _l3
-	_l21.font_color = _l11
-	_l21.shadow_color = TygaZenTheme.darken(_l9, 0.55)
-	_l21.shadow_offset = Vector2(0, 2)
-	if _l12.a > 0.0:
-		_l21.outline_color = _l12
-		_l21.outline_size = pill_outline_size(_l3)
-	_l20.label_settings = _l21
-	_l0.add_child(_l20)
+	for _l15 in ["normal", "hover", "pressed", "focus", "disabled"]:
+		var _l20 := StyleBoxEmpty.new()
+		_l20.content_margin_left = _l5 if _l5 >= 0.0 else _l7[0]
+		_l20.content_margin_right = _l5 if _l5 >= 0.0 else _l7[1]
+		_l0.add_theme_stylebox_override(_l15, _l20)
+	var _l21 := TygaZenCandyPill.new()
+	_l21.fill = Color(_l9, 1.0)
+	_l21.radius = -1.0 if _l8.button_radius < 0 else _l8.button_radius
+	_l21.reduced = _l8.reduced_motion
+	_l0.add_child(_l21)
+	_l0.move_child(_l21, 0)
+	var _l22 := TygaZenCandyPill.label_inks(_l21.fill, _l11, _l12)
+	var _l23 := Label.new()
+	_l23.name = PILL_LABEL_NAME
+	_l23.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_l23.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_l23.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_l23.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var _l24 := LabelSettings.new()
+	_l24.font = _l18
+	_l24.font_size = _l3
+	_l24.font_color = _l22[0]
+	if _l22[1].a > 0.0:
+		_l24.outline_color = _l22[1]
+		_l24.outline_size = pill_outline_size(_l3)
+	_l23.label_settings = _l24
+	_l0.add_child(_l23)
+	_l21.carry(_l23)
+	_l0.button_down.connect(func() -> void: _l21.press(true))
+	_l0.button_up.connect(func() -> void: _l21.press(false))
+	_l0.mouse_entered.connect(func() -> void: _l21.set_hover(not _l0.disabled))
+	_l0.mouse_exited.connect(func() -> void: _l21.set_hover(false))
 	set_pill_text(_l0, _l0.text)
+
+func candy(_l0: Button, _l1: Color, _l2: Color, _l3: float, _l4: float) -> TygaZenCandyPill:
+	if not theme_l().gloss:
+		return null
+	_l1.a = 1.0
+	var _l5: Array = TygaZenTheme.pill_ink(_l2, _l1)
+	return TygaZenCandyPill.dress(_l0, _l3, _l4, _l1, _l5[0], _l5[1], opts.get("reducedMotion") == true or theme_l().reduced_motion,
+		Color(0, 0, 0, 0), "")
+
+static func styled_heading_reads(_l0: Color) -> bool:
+	_l0.a = 1.0
+	return maxf(TygaZenTheme.contrast(TygaZenTitleGlyphs.MID, _l0), TygaZenTheme.contrast(TygaZenTitleGlyphs.EDGE, _l0)) >= 3.0
 
 const WRAPPED_META := "tz_kept_whole"
 

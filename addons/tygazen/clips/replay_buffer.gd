@@ -70,6 +70,9 @@ func begin(_l0: TygaZenGameCenterConfig, _l1: Viewport = null, _l2: TygaZenClipE
 	if _l4.x <= 0 or _l4.y <= 0:
 		_why = "the viewport has no picture to read back (a headless run, or the dummy renderer)"
 		return false
+	if read_frame == _default_read and not TygaZenClipFrames.async_readback():
+		_why = TygaZenClipFrames.NO_ASYNC
+		return false
 	var _l5 := TygaZenClipFrames.size_for(_l4, _l0.clips_record_height)
 	var _l6 := _l0.clips_record_fps
 	var _l7 := clampi(int(round(_l5.x * _l5.y * _l6 * 0.12)), 800000, 12000000)

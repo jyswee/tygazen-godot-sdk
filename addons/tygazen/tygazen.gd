@@ -1,6 +1,6 @@
 extends Node
 
-const VERSION := "0.39.1"
+const VERSION := "0.40.0"
 const MY_FACE_FILE := TygaZenWizardScreen.MY_FACE_FILE
 
 var Config: TygaZenGameCenterConfig
@@ -72,6 +72,12 @@ func _init() -> void:
 	Speech = SpeechApi.new(self)
 	Seat = SeatApi.new(self)
 
+func _enter_tree() -> void:
+	TygaZenExit.entered()
+
+func _exit_tree() -> void:
+	TygaZenExit.left()
+
 func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable = Callable()) -> void:
 	TygaZenFoundersWall.forget_last_walls()
 	if not _session.signed_out.is_connected(_forget_member_on_device):
@@ -93,9 +99,7 @@ func Init(_l0: TygaZenGameCenterConfig, _l1: TygaZenTheme = null, _l2: Callable 
 	if _clips == null and TygaZenClipsRuntime.configured(_l0):
 		_clips = TygaZenClipsRuntime.new()
 		_clips.name = "Clips"
-		_clips.member = func() -> String:
-			var p := _session.current()
-			return "" if _session.is_guest() or p == null else (p.persona_key if not p.persona_key.is_empty() else p.id)
+		_clips.member = _clip_member
 		add_child(_clips)
 		if not _clips.start(_l0, _player_token):
 			_clips.queue_free()
@@ -200,7 +204,7 @@ class SessionApi:
 	func Renew(_l0: Callable = Callable()) -> String:
 		var _l1 := ""
 		if _renewing:
-			_l1 = await _renewed
+			_l1 = str(await TygaZenExit.until(_renewed, ""))
 		else:
 			_renewing = true
 			_l1 = await _renew_once()
@@ -743,8 +747,11 @@ class AvatarApi:
 		if _l5.request(url) != OK:
 			_l5.queue_free()
 			return null
-		var _l6: Array = await _l5.request_completed
-		_l5.queue_free()
+		var _l6: Array = await TygaZenExit.request(_l5)
+		if is_instance_valid(_l5):
+			_l5.queue_free()
+		if TygaZenExit.exiting:
+			return null
 		if _l6[0] != HTTPRequest.RESULT_SUCCESS or _l6[1] != 200:
 			push_warning("[Tygazen] face fetch failed " + url + ": " + str(_l6[1]))
 			return null
@@ -755,6 +762,12 @@ class AvatarApi:
 		_textures[_l2] = _l7
 		return _l7
 
+func _clip_member() -> String:
+	if _session == null or _session.is_guest():
+		return ""
+	var p = _session.current()
+	return "" if p == null else str(p.persona_key)
+
 class ClipsApi:
 	var _z
 	func _init(_l0) -> void:
@@ -764,25 +777,26 @@ class ClipsApi:
 			return _z._clips != null and _z._clips.enabled()
 	var Consent: String:
 		get:
-			return TygaZenClipsConsent.name_of(TygaZenClipsConsent.answer())
+			return TygaZenClipsConsent.name_of(TygaZenClipsConsent.answer(_z._clip_member()))
 	var RecordingAllowed: bool:
 		get:
-			return TygaZenClipsConsent.answer() == TygaZenClipsConsent.YES
+			return TygaZenClipsConsent.answer(_z._clip_member()) == TygaZenClipsConsent.YES
 	var Recording: bool:
 		get:
 			return _z._clips != null and _z._clips.replay != null and _z._clips.replay.available()
 	func SetRecording(_l0: bool) -> void:
 		if _z._clips != null:
 			_z._clips.set_recording(_l0)
-		else:
-			TygaZenClipsConsent.set_answer(_l0)
+		elif not TygaZenClipsConsent.set_answer(_z._clip_member(), _l0):
+			push_warning("[Tygazen] Clips.SetRecording: no Tygazen is signed in, so there is nobody to keep the answer " +
+				"for. Guests are never recorded; ask again once a member signs in.")
 	func AskConsent(_l0: Callable = Callable()) -> void:
-		var _l1 := TygaZenClipsConsent.answer()
+		var _l1 := TygaZenClipsConsent.answer(_z._clip_member())
 		if _l1 != TygaZenClipsConsent.UNKNOWN:
 			if _l0.is_valid():
 				_l0.call(_l1 == TygaZenClipsConsent.YES)
 			return
-		if _z._session.is_guest():
+		if _z._clip_member().is_empty():
 			if _l0.is_valid():
 				_l0.call(false)
 			return
@@ -896,6 +910,9 @@ class RosterApi:
 		return await _roster().get_persona(_l0)
 	func All(_l0: Dictionary = {}) -> Dictionary:
 		return await _roster().all(_l0)
+	func Showcase(_l0: int, _l1: Array = []) -> Dictionary:
+		var _l2: String = _z._clip_member()
+		return await _roster().pick(clampi(_l0, 1, 12), _l2, _l1)
 	func Scaffolding(_l0: String) -> bool:
 		return TygaZenRules.scaffolding(_l0)
 

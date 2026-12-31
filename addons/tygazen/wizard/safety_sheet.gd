@@ -100,7 +100,7 @@ func _init_with(_l0: TygaZenSafetyTarget, _l1: Callable, _l2: TygaZenTheme) -> v
 
 func _enter_tree() -> void:
 	super._enter_tree()
-	style = (given if given != null else style).legible()
+	style = (given if given != null else style).opaque_card().legible()
 	danger_text = TygaZenTheme.readable(style.danger, 4.5, [style.panel])
 
 func close() -> void:
@@ -319,7 +319,7 @@ func redraw() -> void:
 	match step:
 		"reason":
 			_head()
-			_top.add_child(_after(_t(TygaZenSafetyCopy.why(who), TygaZenTheme.TypeRole.HEADING, style.heading, true), "head_heading"))
+			_top.add_child(_after(_styled(_t(TygaZenSafetyCopy.why(who), TygaZenTheme.TypeRole.HEADING, style.heading, true)), "head_heading"))
 			_offline_chip(offline)
 			_error_line()
 			for r in TygaZenSafetyCopy.REASONS:
@@ -328,7 +328,7 @@ func redraw() -> void:
 			_foot.add_child(_pill("back", TygaZenSafetyCopy.BACK, "sec", not busy.is_empty()))
 		"note":
 			_head()
-			_top.add_child(_after(_t(TygaZenSafetyCopy.reason_label(reason), TygaZenTheme.TypeRole.HEADING, style.heading, true), "head_heading"))
+			_top.add_child(_after(_styled(_t(TygaZenSafetyCopy.reason_label(reason), TygaZenTheme.TypeRole.HEADING, style.heading, true)), "head_heading"))
 			_offline_chip(offline)
 			_error_line()
 			_note_field()
@@ -680,7 +680,22 @@ func _pill(_l0: String, _l1: String, _l2: String, _l3: bool, _l4 := false, _l5 :
 		_l32.timeout.connect(_l31)
 		_l29.add_child(_l32)
 	_l6.pressed.connect(func() -> void: press(_l0))
+	var _l33: TygaZenCandyPill = null
+	if style.gloss:
+		var _l34: Color = style.accent_ink if _l2 == "pri" else (danger_text if _l2 == "dan" else style.secondary_ink)
+		var _l35: Array = TygaZenTheme.pill_ink(_l34, _l8)
+		_l33 = TygaZenCandyPill.dress(_l6, _l7, -1.0 if style.button_radius < 0 else style.button_radius, _l8, _l35[0], _l35[1],
+			style.reduced_motion, danger_text if _l2 == "dan" else Color(0, 0, 0, 0), "")
+		var _l36 := _l6.get_node_or_null(BLOCK_ICON_NAME)
+		if _l36 != null:
+			_l6.move_child(_l36, _l6.get_child_count() - 1)
 	if _l3:
 		_l6.disabled = true
 		_l6.modulate.a = 0.45
+		if _l33 != null:
+			_l33.set_disabled(true)
 	return _l6
+
+func _styled(_l0: Label) -> Label:
+	TygaZenTitleGlyphs.treat(_l0, style, style.role_size(TygaZenTheme.TypeRole.HEADING, tier))
+	return _l0
