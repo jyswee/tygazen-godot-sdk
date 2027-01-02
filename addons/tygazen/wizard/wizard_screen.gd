@@ -22,6 +22,7 @@ const COL_GAP := S6
 const GUTTER := S4
 const MIN_HIT := 44.0
 const BODY_LEFT_SHARE := 0.55
+const CLAIM_TIGHT_SHARE := 0.30
 const CLAIM_PREVIEW_SHARE := 0.46
 const INBOX_PREVIEW_SHARE := 0.30
 const DONE_PREVIEW_SHARE := 0.30
@@ -572,7 +573,9 @@ func _left_w() -> float:
 		return _single_w()
 	if not _land:
 		return _inner_w()
-	var _l0 := BODY_LEFT_SHARE if ctl.step == TygaZenWizardController.Step.BODY and not _compact else 0.40
+	var _l0 := BODY_LEFT_SHARE if ctl.step == TygaZenWizardController.Step.BODY and not _compact \
+		else CLAIM_TIGHT_SHARE if _compact and ctl.step == TygaZenWizardController.Step.CLAIM and claim_tight_level() >= 2 \
+		else 0.40
 	return floorf((_inner_w() - COL_GAP) * _l0)
 
 func _right_w() -> float:
@@ -826,7 +829,10 @@ func _rebuild() -> void:
 			_right.add_child(_l19)
 			_l28.add_child(_right)
 		else:
-			if _l22:
+			if _l22 and claim_tight():
+				_l27.add_child(_l19)
+				_l27.move_child(_l19, 0)
+			elif _l22:
 				_l28.add_child(_l19)
 			if _l2:
 				FX.grow(_right, 1.0)
@@ -3749,6 +3755,7 @@ func _add_check(_l0: Control, _l1: float) -> void:
 		_balance_check_row(_l6, _l1)
 		_l0.add_child(_l6)
 		_chip_fs = 0
+		_watch_claim_fit(_l6)
 		return
 	_chip_pad = S2
 	var _l9 := _check_chips()
@@ -3766,23 +3773,111 @@ func _add_check(_l0: Control, _l1: float) -> void:
 			_l11 += w
 	_balance_check_row(_l9, _l1)
 	_l0.add_child(_l9)
+	_watch_claim_fit(_l9)
+
+var _claim_tight_for := ""
+var _claim_tight_level := 0
+
+func claim_tight_level() -> int:
+	return _claim_tight_level if not _claim_tight_for.is_empty() and _claim_tight_for == _claim_tight_key() else 0
+
+func claim_tight() -> bool:
+	return claim_tight_level() > 0
+
+func _claim_tight_key() -> String:
+	var v: Vector2 = get_viewport().get_visible_rect().size if is_inside_tree() else Vector2.ZERO
+	return "%dx%d:%s" % [roundi(v.x), roundi(v.y), "|".join(ctl.check_options)]
+
+func _watch_claim_fit(_l0: Control) -> void:
+	if not _compact or ctl.step != TygaZenWizardController.Step.CLAIM or claim_tight_level() >= 2:
+		return
+	var at := _card
+	var _l1 := _claim_tight_key()
+	var _l2 := claim_tight_level()
+	var _l3 := {"stepped": false, "confirming": false}
+	var _l4 := func() -> bool:
+		return not _l3["stepped"] and not _closed_or_gone(_l0) and _card == at and claim_tight_level() == _l2 \
+				and ctl.step == TygaZenWizardController.Step.CLAIM
+	var _l5 := func() -> void:
+		if not _l4.call() or _l3["confirming"] or not claim_answers_over_fold(_l0):
+			return
+		_l3["confirming"] = true
+		await get_tree().process_frame
+		await get_tree().process_frame
+		_l3["confirming"] = false
+		if _l4.call() and claim_answers_over_fold(_l0):
+			_l3["stepped"] = true
+			_claim_tight_for = _l1
+			_claim_tight_level = _l2 + 1
+			_rebuild.call_deferred()
+	var _l6 := func(c: Control) -> void:
+		if c != null and not c.resized.is_connected(_l5):
+			c.resized.connect(_l5)
+	_l6.call(_l0)
+	for c in _l0.get_children():
+		_l6.call(c as Control)
+	if at != null:
+		_l6.call(at)
+	var _l7 := func() -> void:
+		var _l8: Node = _l0.get_parent()
+		while _l8 != null:
+			if _l8 is ScrollContainer or _l8.name == FOLD_CLIP_NAME:
+				_l6.call(_l8 as Control)
+			_l8 = _l8.get_parent()
+	if _l0.is_inside_tree():
+		_l7.call()
+	else:
+		_l0.tree_entered.connect(_l7, CONNECT_ONE_SHOT)
+	for _l9 in [0, 60, 250, 500, 1000]:
+		get_tree().create_timer(_l9 / 1000.0, true, false, true).timeout.connect(_l5)
+
+func _closed_or_gone(c: Control) -> bool:
+	return _closed or not is_instance_valid(c) or not c.is_inside_tree() or not is_inside_tree()
+
+static func claim_answers_over_fold(_l0: Control) -> bool:
+	if _l0 == null or not _l0.is_inside_tree() or _l0.get_child_count() == 0:
+		return false
+	var _l1: ScrollContainer = null
+	var _l2 := INF
+	var _l3: Node = _l0.get_parent()
+	while _l3 != null:
+		if _l3 is ScrollContainer and _l1 == null:
+			_l1 = _l3
+			_l2 = minf(_l2, (_l3 as Control).get_global_rect().end.y)
+		elif _l3.name == FOLD_CLIP_NAME:
+			_l2 = minf(_l2, (_l3 as Control).get_global_rect().end.y)
+		_l3 = _l3.get_parent()
+	if _l1 == null or _l1.size.y < 1.0:
+		return false
+	var _l4 := -INF
+	for c in _l0.get_children():
+		var _l5 := c as Control
+		if _l5 == null or not _l5.visible:
+			continue
+		var _l6 := _l5.get_global_rect()
+		if _l6.size.y < 1.0:
+			return false
+		_l4 = maxf(_l4, _l6.end.y)
+	if _l4 == -INF:
+		return false
+	return _l4 + maxf(0.0, _l1.scroll_vertical) > _l2 + 0.5
 
 func _balance_check_row(_l0: HFlowContainer, _l1: float) -> void:
 	var _l2: Array = (_l0.get_meta("tz_widths") as Array).duplicate()
 	var _l3 := 0.0
 	for w in _l2:
 		_l3 += float(w)
-	if _l3 <= _l1 + 0.5 or _l2.size() < 2:
+	if _l3 - S1 <= _l1 + 0.5 or _l2.size() < 2:
 		return
 	var _l4 := 2
 	while _l4 < _l2.size():
 		_l2.sort()
 		_l2.reverse()
 		var _l5 := (_l2.size() + _l4 - 1) / _l4
-		var _l6 := 0.0
+		var _l6 := -S1
 		for i in _l5:
 			_l6 += float(_l2[i])
-		if _l6 <= _l1:
+		if _l6 <= _l1 + 0.5:
 			_l0.custom_minimum_size.x = ceilf(_l6) + 2.0
 			FX.align(_l0, FX.Align.START)
 			return
@@ -4915,11 +5010,11 @@ var _src_theme: TygaZenTheme
 
 func _take_grab() -> void:
 	var at := Vector2i(get_viewport().get_visible_rect().size) if is_inside_tree() else Vector2i.ZERO
-	if _grab_for == at and (_grab != null or not _base_theme.dim_over_game):
+	if _grab_for == at and (_grab != null or not TygaZenGlassGrab.on(_base_theme)):
 		return
 	_grab_for = at
 	_grab = null
-	if not _base_theme.dim_over_game:
+	if not TygaZenGlassGrab.on(_base_theme):
 		return
 	var _l0: Image = _game_frame
 	_grab = TygaZenGlassGrab.take(_l0, ceili(_panel_w() / TygaZenGlassGrab.POINTS_PER_TEXEL),
@@ -4929,7 +5024,7 @@ var _game_frame: Image
 
 func _grab_game_frame() -> void:
 	_game_frame = null
-	if DisplayServer.get_name() == "headless" or get_viewport() == null:
+	if DisplayServer.get_name() == "headless" or get_viewport() == null or (theme != null and not theme.glass_grab):
 		return
 	var _l0 := get_viewport().get_texture()
 	if _l0 != null:

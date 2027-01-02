@@ -5,6 +5,7 @@ extends Resource
 @export var dim_over_game := false
 @export_range(0.0, 1.0) var dim_alpha := 0.55
 @export var background := Color(DEFAULT_BACKGROUND)
+@export var glass_grab := true
 
 @export_group("Page")
 @export var page := Color(0, 0, 0, 0)
@@ -248,13 +249,26 @@ static func match_line(_l0: FontVariation, _l1: int) -> void:
 		return
 	_l0.spacing_bottom = ceili(DEFAULT_LINE_EM * _l1 - 0.001) - roundi(_l0.get_height(_l1))
 
+const SDK_FACE_META := "tz_sdk_face"
+
 static func set_face(_l0: FontVariation, _l1: Font, _l2: bool) -> bool:
+	while _l1 is FontVariation and _l1.has_meta(SDK_FACE_META):
+		_l1 = (_l1 as FontVariation).base_font
 	if _l1 != null and (_l1 == default_face(false) or _l1 == default_face(true)):
 		_l1 = null
 	var _l3 := _l1 == null and _l2 and DEFAULT_BOLD_IS_SEMIBOLD
 	_l0.base_font = _l1 if _l1 != null else default_face(_l3)
+	_l0.set_meta(SDK_FACE_META, true)
 	var _l4 := _l2 and not _l3
-	_l0.variation_embolden = 0.6 if _l4 else 0.0
+	var _l5 := 0.0
+	if _l1 is FontVariation:
+		var _l6 := _l1 as FontVariation
+		_l0.variation_opentype = _l6.variation_opentype.duplicate()
+		_l0.variation_face_index = _l6.variation_face_index
+		_l0.variation_transform = _l6.variation_transform
+		_l0.opentype_features = _l6.opentype_features.duplicate()
+		_l5 = _l6.variation_embolden
+	_l0.variation_embolden = maxf(_l5, 0.6 if _l4 else 0.0)
 	return _l4
 
 static func line_height(_l0: int) -> float:

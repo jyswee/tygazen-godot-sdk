@@ -15,6 +15,8 @@ class Shot:
 	var mean := Color.BLACK
 	var for_screen := Vector2i.ZERO
 
+const FLAT_RATIO := 1.03
+
 static var source_override: Callable = Callable()
 
 static func take(_l0: Image, _l1: int, _l2: int, _l3: Color) -> Shot:
@@ -57,9 +59,18 @@ static func take(_l0: Image, _l1: int, _l2: int, _l3: Color) -> Shot:
 			_l11 += Vector3(c.r, c.g, c.b)
 	_l11 /= maxf(1.0, _l1 * _l2)
 	_l8.mean = Color(_l11.x, _l11.y, _l11.z, 1.0)
+	if flat(_l8):
+		push_warning("[Tygazen] glass backdrop is one flat colour (nothing of the game in the frame); the card keeps its tint")
+		return null
 	_l8.image = _l5
 	_l8.texture = ImageTexture.create_from_image(_l5)
 	return _l8
+
+static func flat(_l0: Shot) -> bool:
+	return _l0 == null or TygaZenTheme.contrast(_l0.lightest, _l0.darkest) < FLAT_RATIO
+
+static func on(_l0: TygaZenTheme) -> bool:
+	return _l0 != null and _l0.dim_over_game and _l0.glass_grab
 
 static func blur(_l0: Image, _l1: float) -> void:
 	if _l1 <= 0.01:
@@ -173,7 +184,7 @@ static func light_glass(_l0: TygaZenTheme, _l1: TygaZenTheme, _l2: Shot) -> Dict
 		mean = Color(-1, -1, -1, 1)
 	var _l5 := dark_ink(_l1)
 	var _l6 := tint_alpha(_l5, _l3)
-	if _l2 == null and _l0.dim_over_game:
+	if _l2 == null and _l0.dim_over_game and _l0.glass_grab:
 		while _l6 < 1.0 and hud_contrast(_l6) > HUD_HIDDEN:
 			_l6 = minf(1.0, snappedf(_l6 + HUD_STEP, 0.0001))
 	var _l7 := over(_l3, _l6)

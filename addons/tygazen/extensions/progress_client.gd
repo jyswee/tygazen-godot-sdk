@@ -703,6 +703,7 @@ static func normalise_board(d: Dictionary) -> void:
 		if _l0 is Dictionary:
 			_int(_l0, "rank")
 			_int(_l0, "globalRank")
+			_handle_at(_l0, "avatarUrl")
 	_friends_of(d)
 	for _l1 in ["count", "total", "seededCount", "schemaVersion"]:
 		_int(d, _l1)

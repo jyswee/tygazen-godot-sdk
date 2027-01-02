@@ -575,13 +575,34 @@ func _heading(_l0: String) -> Label:
 	var _l1 := _text(w(_l0).to_upper(), TR.TITLE, theme.heading, true, true, TR.HEADING, false)
 	_l1.name = HEADING_NAME
 	_l1.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var _l2: Array = theme.shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5))
-	if not _l2.is_empty():
+	_l1.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_l1.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	var _l2 := float(ceili(theme.min_text(_tier)))
+	_l1.resized.connect(func() -> void: fit_longest_word(_l1, _l2))
+	var _l3: Array = theme.shadow(Color(0, 0, 0, 0.55), Vector2(0, 1.5))
+	if not _l3.is_empty():
 		_l1.label_settings.shadow_size = 2
-		_l1.label_settings.shadow_color = _l2[0]
-		_l1.label_settings.shadow_offset = _l2[1]
+		_l1.label_settings.shadow_color = _l3[0]
+		_l1.label_settings.shadow_offset = _l3[1]
 	TygaZenTitleGlyphs.treat(_l1, theme, float(_l1.label_settings.font_size))
 	return _l1
+
+static func fit_longest_word(_l0: Label, _l1: float) -> void:
+	var _l2 := _l0.label_settings
+	var _l3 := _l0.size.x
+	if _l2 == null or _l2.font == null or _l0.text.strip_edges().is_empty() or _l3 <= 1.0:
+		return
+	var _l4 := 0.0
+	for _l5 in _l0.text.split(" ", false):
+		_l4 = maxf(_l4, _l2.font.get_string_size(_l5, HORIZONTAL_ALIGNMENT_LEFT, -1, _l2.font_size).x)
+	if _l4 <= _l3 + 0.5:
+		return
+	var _l6 := maxi(int(_l1), floori(_l2.font_size * _l3 / _l4))
+	if _l6 < _l2.font_size:
+		_l2.line_spacing += TygaZenTheme.line_height(TR.HEADING) * (_l6 - _l2.font_size) \
+			- _l2.font.get_height(_l6) + _l2.font.get_height(_l2.font_size)
+		_l2.font_size = _l6
+		_l0.set_meta(TygaZenCandyButton.SHRUNK_META, true)
 
 func _body(_l0: String) -> Label:
 	var _l1 := _text(_l0, TR.BODY, theme.ink)

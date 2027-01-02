@@ -41,6 +41,7 @@ var motion_scale: Variant = null
 var motion_speed: Variant = null
 var motion_burst := ""
 var motion_reduced: Variant = null
+var glass_grab: Variant = null
 var crowd_count: Variant = null
 var crowd_dim: Variant = null
 var raw := ""
@@ -147,11 +148,12 @@ static func parse(_l0: Variant) -> TygaZenTitleTheme:
 		if _l25 in ["default", "none", "game"]:
 			_l1.motion_burst = _l25
 		_l1.motion_reduced = _bool(_l24, "reduced")
+	_l1.glass_grab = _bool(_l0, "glassGrab")
 	var _l26: Variant = _l0.get("crowd")
 	_l1.crowd_count = _num(_l26, "count", 0, 1)
 	_l1.crowd_dim = _num(_l26, "dim", 0, 1)
 
-	var _l27 := _l1.motion_scale != null or _l1.motion_speed != null or not _l1.motion_burst.is_empty() \
+	var _l27 := _l1.glass_grab != null or _l1.motion_scale != null or _l1.motion_speed != null or not _l1.motion_burst.is_empty() \
 		or _l1.motion_reduced != null or _l1.crowd_count != null or _l1.crowd_dim != null or _l1.has_chrome() or not _l1.display_family.is_empty() or not _l1.body_family.is_empty() \
 		or not _l1.heading_family.is_empty() or not _l1.button_family.is_empty() or not _l1.bold.is_empty() \
 		or not _l1.pixel_family.is_empty() or _l1.floor_phone != null or _l1.floor_tablet != null or _l1.floor_desktop != null \

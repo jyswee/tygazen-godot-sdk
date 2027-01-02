@@ -4,7 +4,13 @@ extends Container
 enum Justify { START, CENTER, END }
 enum Align { STRETCH, START, CENTER, END }
 
-@export var row := false
+@export var row := false:
+	set(v):
+		if row == v:
+			return
+		row = v
+		update_minimum_size()
+		queue_sort()
 @export var justify := Justify.START
 @export var align_items := Align.STRETCH
 

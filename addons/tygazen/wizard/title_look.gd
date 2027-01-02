@@ -77,6 +77,8 @@ func over(_l0: TygaZenTitleTheme, _l1: TygaZenTheme) -> TygaZenTheme:
 		_l2.burst = {"none": TygaZenTheme.BURST_NONE, "game": TygaZenTheme.BURST_GAME}.get(_l0.motion_burst, TygaZenTheme.BURST_DEFAULT)
 	if _l0.motion_reduced == true:
 		_l2.reduced_motion = true
+	if _l0.glass_grab != null:
+		_l2.glass_grab = _l0.glass_grab
 	if _l0.crowd_count != null:
 		_l2.crowd_count = _l0.crowd_count
 	if _l0.crowd_dim != null:
